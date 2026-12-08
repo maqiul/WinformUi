@@ -41,10 +41,18 @@
 
 | 目标框架 | 说明 |
 | --- | --- |
-| `net46` | .NET Framework 4.6+(4.6 ~ 4.8 均可直接引用) |
+| `net46` | .NET Framework 4.6 / 4.6.1 以下按此资产引用 |
+| `net461` | .NET Framework 4.6.1 ~ 4.7.1 |
+| `net472` | .NET Framework 4.7.2 |
+| `net48` | .NET Framework 4.8 / 4.8.1 |
 | `net6.0-windows` | .NET 6 |
+| `net7.0-windows` | .NET 7 |
 | `net8.0-windows` | .NET 8 |
+| `net9.0-windows` | .NET 9 |
 | `net10.0-windows` | .NET 10 |
+
+九个 TFM 各有一份程序集,消费端按 NuGet 规则取「不高于自己框架版本的最近资产」,
+因此 4.6 到 10 的任意项目都能拿到精确匹配,不会出现 NU1701 之类的框架回退告警。
 
 操作系统:Windows 10 及以上可正常运行。Mica / Acrylic / Tabbed 系统背景为可选项
 (`BackdropType`,需要 Windows 11 22H2+);因 GDI 渲染与全客户区 glass 合成在部分
@@ -228,6 +236,15 @@ Gallery 左侧导航覆盖全部控件分类,Settings 页可切换浅色 / 深�
 
 ## 版本说明
 
+### 1.6.0
+
+- **全框架显式资产**:目标框架由 4 个扩到 9 个 —— `net46` / `net461` / `net472` / `net48` 与
+  `net6.0-windows` ~ `net10.0-windows`。此前 .NET 7 / 9 与 4.6.2 ~ 4.7.1 的项目会落到相邻资产
+  (并可能触发 NU1701 框架回退),现在每个框架都取精确匹配的程序集:4.6.2 ~ 4.7.1 命中 `net461`,
+  4.8.1 命中 `net48`,.NET 7 / 9 命中各自的 windows 目标。库内仅有 `#if NETFRAMEWORK` 分支,
+  新增 TFM 未改动任何代码;代价是包体由约 9.9MB 增至约 21MB。
+- 代码内容与 1.5.0 相同。
+
 ### 1.5.0
 
 - **导航参数与页面缓存**:`FluentFrame.Navigate(pageType, parameter)` 与泛型重载把导航参数纳入
@@ -276,6 +293,16 @@ FluentWrapPanel / FluentUniformGrid / FluentGridView / FluentTreeGrid / FluentTi
 Gallery 补充小组件与布局页,工具箱清单与中英文参考手册同步。
 
 ## Release notes
+
+### 1.6.0
+
+- **Explicit assets for every framework**: the target list grows from four to nine — `net46` / `net461` /
+  `net472` / `net48` plus `net6.0-windows` through `net10.0-windows`. Before, a .NET 7 or .NET 9 project
+  landed on a neighbouring asset (and 4.6.2 ~ 4.7.1 on `net46`), which can surface NU1701 framework
+  fallback; now every framework resolves to its exact match: 4.6.2 ~ 4.7.1 to `net461`, 4.8.1 to `net48`,
+  .NET 7 / 9 to their own windows target. The library only branches on `#if NETFRAMEWORK`, so no code
+  changed — the cost is package size, from about 9.9 MB to about 21 MB.
+- Source is identical to 1.5.0.
 
 ### 1.5.0
 
@@ -350,13 +377,13 @@ dotnet build WinformUi.slnx
 dotnet pack src/WinformUi/WinformUi.csproj -c Release
 ```
 
-包内包含四个 TFM 的程序集、内嵌图标字体、XML 文档、本 README 与
+包内包含九个 TFM 的程序集、内嵌图标字体、XML 文档、本 README 与
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 
 发布到 nuget.org(需要自己的账号与 API Key):
 
 ```bash
-dotnet nuget push src/WinformUi/bin/Release/WinformUi.1.5.0.nupkg \
+dotnet nuget push src/WinformUi/bin/Release/WinformUi.1.6.0.nupkg \
     --api-key <YOUR_API_KEY> --source https://api.nuget.org/v3/index.json
 ```
 
