@@ -10,8 +10,8 @@ namespace WinformUi.Controls
 {
     /// <summary>
     /// Fluent shield: a two-segment status badge with a subject on the dark side and the verdict on
-    /// the coloured side (the reference Shield). Build servers, licence states and health indicators
-    /// fit it; the control sizes itself to its content.
+    /// the coloured side. Build servers, licence states and health indicators fit it; the control
+    /// sizes itself to its content.
     /// </summary>
     [ToolboxItem(true)]
     [DefaultProperty("Status")]
@@ -62,6 +62,15 @@ namespace WinformUi.Controls
                 SizeToContent();
                 Invalidate();
             }
+        }
+
+        /// <summary>Alias of <see cref="Status"/>, so assigning the inherited text reaches the verdict segment.</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public override string Text
+        {
+            get { return _status; }
+            set { Status = value; }
         }
 
         /// <summary>Selects the colour of the verdict segment.</summary>

@@ -266,7 +266,7 @@ Controls.Add(filters);
 ### 备注
 
 - 默认尺寸 240x34、手型光标、背景透明。外壳内边距 3px、段间 1px、每段最小宽 56px、文本左右各留 14px;段宽先按内容分配再拉伸填满控件宽度,空间不足时改为等宽并用省略号裁剪文本。控件不启用自动尺寸,请按项数给足 `Width`。
-- 选择状态有两套口径:`SelectedIndex` 只记录"焦点段",`ActiveIndices`/`ActiveItems` 才是视觉上的活动集合。Single 模式下两者始终一致;Multiple 模式下点击只增删活动集合、不改 `SelectedIndex`(它可以一直是 -1),只有当被取消的恰好是焦点段时它才退到剩余活动段的最小索引,没有活动段时为 -1。
+- 选择状态有两套口径:`SelectedIndex` 记录"焦点段",`ActiveIndices`/`ActiveItems` 才是视觉上的活动集合。Single 模式下两者始终一致;Multiple 模式下点击同样增删活动集合,并且 `SelectedIndex` 跟随最后一次被切开的段;把当前焦点段关掉时,它退到剩余活动段中最小的索引,全部关掉后为 -1。每次焦点段变化都会触发 `SelectedIndexChanged`,所以订阅者总能用 `SelectedIndex` 指回一个活动段。
 - 以下操作会静默清空选择、且不触发 `SelectedIndexChanged`:替换 `Items`、更换 `DataSource` 导致底层列表对象变化、切换 `SelectionMode`。绑定态下仅增删项时只剔除越界索引,不重置选择。
 - 键盘:Left/Right 移动焦点段(Right 到末段后回到第 0 段,Left 到第 0 段为止),Enter/Space 切换焦点段的活动状态并触发 `ItemClicked`;获得焦点且显示焦点框时会绘制焦点视觉。`TabStop` 默认 true。
 - 禁用态下不响应悬停,活动段文字色在 Primary 外观下用 TextOnAccentDisabled,其余用 TextFillDisabled。
@@ -404,7 +404,7 @@ Controls.Add(broken);
 
 ### 备注
 
-- 文本取自 `Subject`/`Status`,控件自身的 `Text` 属性不参与绘制,别用它设文案。
+- 文案取自 `Subject`/`Status`。继承来的 `Text` 是 `Status` 的别名:写 `shield.Text = "1.7.0"` 等同写 `Status`,读回也是右段文本;它标了 `Browsable(false)` 与隐藏序列化,不会在属性窗口里与 `Status` 重复出现,序列化仍走 `Status`。
 - 构造函数设置 `AutoSize = true`、`TabStop = false`、默认光标、背景透明;度量用 BodyStrong 字重,左右内边距 8px、图标框 12px、段间距 6px,均为逻辑像素并按 DPI 缩放,高度取 Max(20, 字体高 + 6)。更换 `Font` 后需要手动调用 `SizeToContent()`。
 - 右段配色映射:Success→SystemFillSuccess、Danger→SystemFillCritical、Caution→SystemFillCaution、Info→SystemFillAttention、Primary→AccentFillDefault、Dark→固定深灰、Light→固定浅灰、Secondary 与 Transparent→ControlStrongFillDefault。右段文字按填充亮度自动在深/浅之间选择,保证可读。
 - 左段固定使用深色底 ControlStrongFillDefault 与 TextOnAccentPrimary,因此 `Appearance` 不会改变左段。
@@ -422,7 +422,7 @@ Controls.Add(broken);
 | Target | Control | null | 被滚动的控件;设计器提供同窗体控件下拉(ReferenceConverter)。未设置时点击无任何效果。 |
 | Step | int | 96 | 每次激活移动的距离,单位是设备像素;赋值钳制到最小 1。 |
 | Duration | int | 220 | 滑行时长(毫秒);0 表示不动画、一次跳到位;赋值钳制到非负。 |
-| Direction | FluentGotoTopDirection | FluentGotoTopDirection.Up | 滚动方向;赋值同时把 Icon 改成 ArrowUp24/ArrowDown24。 |
+| Direction | FluentGotoTopDirection | FluentGotoTopDirection.Up | 滚动方向;图标仍是内置箭头时一并换成 ArrowUp24/ArrowDown24,自定义图标不受影响。 |
 | IsScrolling | bool | false | 只读,滑行是否仍在进行。 |
 
 继承属性(`Appearance`、`Icon`、`CornerRadius`)见 FluentButton 一节。
@@ -475,7 +475,7 @@ Controls.Add(gotoBottom);
 ### 备注
 
 - 构造函数把 `Text` 置空、`Icon` 设为 ArrowUp24,即默认是纯图标按钮;继承的 `AutoSize` 此时只算出内边距宽度,请显式给定 `Size`(如 40x40)或设置 `Text`。
-- 修改 `Direction` 会覆盖 `Icon`,想自定义图标请在设置 `Direction` 之后再赋 `Icon`。
+- 修改 `Direction` 只在图标仍是内置箭头(ArrowUp24/ArrowDown24)时替换字形;一旦你把 `Icon` 换成别的符号,之后改 `Direction` 不再覆盖它,滚动方向仍然生效。
 - 滑行由 15ms 一拍的 WinForms Timer 驱动,采用三次缓出曲线(1 - (1 - t)^3)按累计偏移增量滚动,结束时补齐余量;`Duration = 0` 则单步到位。滑行期间 `IsScrolling` 为 true。
 - `Target` 的类型决定滚动方式:开启 `AutoScroll` 的 ScrollableControl 走 `AutoScrollPosition`;ListBox 走 `TopIndex`;DataGridView 走 `FirstDisplayedScrollingRowIndex`;TextBox/RichTextBox 通过 EM_LINESCROLL 消息按行滚;TreeView 逐可见节点推进 `TopNode`;其他控件向句柄投递 WM_MOUSEWHEEL(每 120 单位一格)。目标必须是这些类型之一或自身处理滚轮消息,否则不动。
 - `Step` 是设备像素,不随 DPI 自动缩放;高 DPI 下想保持视觉距离需自行按比例放大。
@@ -773,7 +773,7 @@ Controls.Add(typed);
 | Gap | int | 6 | 芯片之间的水平与垂直间距(像素);赋值钳制到非负并立即重排。 |
 | MaxRows | int | 0 | 行数上限,0 表示不限行数、全部显示;赋值钳制到非负并重排。 |
 | CanRemoveTags | bool | true | 容器级移除策略,施加到所有未显式设置过 CanRemove 的芯片。 |
-| Tags | IList&lt;FluentTag&gt; | 空集合 | 只读属性,当前托管的标签列表(返回内部列表引用,仅供遍历)。 |
+| Tags | ReadOnlyCollection&lt;FluentTag&gt; | 空集合 | 只读视图,当前托管的标签列表;任何增删操作都会抛 `NotSupportedException`。 |
 | HiddenCount | int | 0 | 只读,被收进 `+N` 芯片的标签数量。 |
 | Padding | Padding | 6 | 构造函数设定的内容内边距,参与布局与溢出判定。 |
 
@@ -829,7 +829,8 @@ Controls.Add(editable);
 
 ### 备注
 
-- `AddTag` 是唯一正确的入口:直接 `Controls.Add(tag)` 的芯片不进 `Tags`、不参与换行布局、也不接受容器策略;删除请用 `RemoveTag`,用 `Controls.Remove` 会在 `Tags` 里留下悬挂引用且不触发 `TagRemoved`。
+- 芯片有两条等价入口:`AddTag`(直接调用即可)与把 `FluentTag` 放进容器 `Controls`(设计器生成的代码走这条)。后者会被容器自动收养——登记进 `Tags`、套用容器移除策略、参与换行布局并触发 `TagAdded`;反之 `Controls.Remove` 与 `RemoveTag` 都只走一条路,`Tags` 不会残留悬挂引用,`TagRemoved` 恰好触发一次。容器 `Dispose` 时子控件自行脱落,不再向订阅者抛事件。
+- `Tags` 返回 `ReadOnlyCollection<FluentTag>` 快照式视图,任何增删都会抛 `NotSupportedException`;要改集合请用 `AddTag`/`RemoveTag` 或直接操作 `Controls`。
 - 布局按 `Width - Padding` 判定换行:仅由容器宽度和 `MaxRows` 决定,与容器 `Height` 无关。高度不足时后面的行会被裁掉,需要自己给足高度。
 - 达到 `MaxRows` 时在末行剩余位置画 `+N`(N = HiddenCount,最小宽 34px、高度取当前行高且不小于 22px),并把其余芯片 `Visible = false`。若末行已无空间容纳该芯片,溢出芯片会占用最后一个已放置标签的矩形并把它隐藏(仅有一个标签时退化为从 Padding.Left 起画)。
 - 溢出芯片只是绘制在容器表面,不是子控件:它只在 `HiddenCount > 0` 时可点,且点击不会自动展开,请在 `OverflowClicked` 里自行放宽 `MaxRows` 或加高容器。

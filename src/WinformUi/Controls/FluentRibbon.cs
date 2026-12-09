@@ -587,6 +587,7 @@ namespace WinformUi.Controls
         private bool _showScrollButtons = true;
         private Rectangle _leftChevron = Rectangle.Empty;
         private Rectangle _rightChevron = Rectangle.Empty;
+        private ToolTip _tip;
 
         /// <summary>Raised when the shown tab changes.</summary>
         public event EventHandler SelectedTabChanged;
@@ -647,7 +648,10 @@ namespace WinformUi.Controls
             set { _showScrollButtons = value; Invalidate(); }
         }
 
-        /// <summary>Pixel height of the command panel below the headers.</summary>
+        /// <summary>
+        /// Pixel height of the command panel below the headers. The panel never grows past the space
+        /// the control actually has, so a taller control simply leaves its own surface below it.
+        /// </summary>
         [DefaultValue(92)]
         [Category("Fluent")]
         public int CommandHeight
@@ -814,6 +818,7 @@ namespace WinformUi.Controls
             {
                 _hoverItem = item;
                 _hoverTab = tab;
+                ShowTip(item);
                 Invalidate();
             }
         }
@@ -825,8 +830,53 @@ namespace WinformUi.Controls
             {
                 _hoverItem = -1;
                 _hoverTab = -1;
+                ShowTip(-1);
                 Invalidate();
             }
+        }
+
+        /// <summary>
+        /// Shows the hovered command's <see cref="FluentRibbonItem.Description"/> in a tooltip. Only
+        /// called when the hover target actually changes, so moving inside one item does not restart
+        /// the delay.
+        /// </summary>
+        private void ShowTip(int index)
+        {
+            string text = index >= 0 && index < _itemsShown.Count && index < _itemRects.Count
+                ? _itemsShown[index].Description
+                : null;
+            if (string.IsNullOrEmpty(text))
+            {
+                if (_tip != null)
+                {
+                    _tip.Hide(this);
+                }
+
+                return;
+            }
+
+            if (_tip == null)
+            {
+                _tip = new ToolTip();
+                _tip.IsBalloon = false;
+                _tip.InitialDelay = 400;
+                _tip.ReshowDelay = 120;
+                _tip.AutoPopDelay = 8000;
+            }
+
+            Rectangle rect = _itemRects[index];
+            _tip.Show(text, this, new Point(rect.Left, Math.Min(Height - 4, rect.Bottom + 2)), 4000);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && _tip != null)
+            {
+                _tip.Dispose();
+                _tip = null;
+            }
+
+            base.Dispose(disposing);
         }
 
         protected override void OnMouseWheel(MouseEventArgs e)
@@ -1042,7 +1092,7 @@ namespace WinformUi.Controls
             FluentPalette palette = Palette;
             int top = Scale(TabStripHeight);
             int status = string.IsNullOrEmpty(_statusText) ? 0 : Scale(20);
-            int height = Height - top - status;
+            int height = Math.Min(Height - top - status, Scale(_panelHeight));
             if (height < Scale(24))
             {
                 return;

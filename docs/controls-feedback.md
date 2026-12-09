@@ -211,9 +211,9 @@ Fluent 步骤条:一排带序号的圆点由一条连线串起来,每步有标�
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| Steps | StringCollection | 空集合 | 只读集合,按顺序给出每步标题。步数完全由它的条目数决定;集合本身没有变更通知,见备注。 |
-| Descriptions | StringCollection | 空集合 | 只读集合,与 `Steps` 按索引对齐的第二行说明;某步缺项则该步不画说明。 |
-| StepIndex | int | 0 | 当前步的从零开始的序号;序号小于它的步骤按"已完成"绘制(圆点变勾形)。赋值只保证不小于 0,不做上限钳制。类上标注 `[DefaultProperty("StepIndex")]`。 |
+| Steps | FluentStepCollection | 空集合 | 按顺序给出每步标题的集合(继承 `StringCollection`)。步数完全由它的条目数决定;集合的增删改会自动重绘控件,见备注。 |
+| Descriptions | FluentStepCollection | 空集合 | 与 `Steps` 按索引对齐的第二行说明,同样自动重绘;某步缺项则该步不画说明。 |
+| StepIndex | int | 0 | 当前步的从零开始的序号;序号小于它的步骤按"已完成"绘制(圆点变勾形)。赋值只保证不小于 0,绘制时再按实际步数收敛,类上标注 `[DefaultProperty("StepIndex")]`。 |
 | Status | FluentStepStatus | Progress | 当前步的标记方式,同时影响连线填充,见枚举表。 |
 | Orientation | FluentStepBarOrientation | Horizontal | 排列方向。 |
 | ShowDescriptions | bool | true | 是否绘制说明行;为 false 时即使 `Descriptions` 有内容也不画。 |
@@ -294,8 +294,8 @@ steps.Orientation = FluentStepBarOrientation.Vertical;
 
 ### 备注
 
-- `Steps`/`Descriptions` 是普通的 `StringCollection`,不带变更通知:请在控件首次绘制前把步骤填满,或者在运行期 `Add`/`Clear` 之后手动调用 `Invalidate()` 才会重绘。
-- `StepIndex` 没有上限钳制:赋一个超过最后一步的值会让**所有**步骤按已完成绘制(全部变勾)。流程收尾请用"StepIndex 停在最后一步 + `Status = Success`"。
+- `Steps`/`Descriptions` 的类型是 `FluentStepCollection`(继承 `System.Collections.Specialized.StringCollection`):`Add`/`AddRange`/`Insert`/`Remove`/`RemoveAt`/`Clear` 和索引器赋值都会自动让控件重绘,运行期填步骤不必再手动 `Invalidate()`。因为基类的这些方法是密封的,通知靠 `new` 隐藏实现——把变量声明成 `StringCollection` 再调用就不会重绘,所以请直接用 `stepBar.Steps.xxx` 或声明为 `FluentStepCollection`。
+- `StepIndex` 不做上限钳制,但绘制按"当前步 = `min(StepIndex, 步数-1)`"取值:赋一个超过最后一步的值只会停在最后一步,不会把整条流程画成已完成;稍后追加更多步骤时,当前步会自动落回该索引。想表达"全部完成"请用"StepIndex 停在最后一步 + `Status = Success`"。
 - 步数按 `max(1, Steps.Count)` 计算;`Steps` 为空时整个控件不绘制任何东西,连空轨道也没有。
 - 圆点直径固定 28 像素(随 DPI 缩放),连线粗细 2 像素;已完成圆点画勾形,进行中和未到达圆点画序号。
 - 水平模式按控件宽度均分:第一个圆点落在 `Width / (步数 × 2)`,其余按 `(Width - 首点 × 2) / (步数 - 1)` 排开,每步标题区最小 60 像素。步数多或标题长时相邻标题会互相挤压并省略号截断,此时应加大 `Width` 或改用 `Vertical`。

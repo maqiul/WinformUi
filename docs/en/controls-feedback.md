@@ -211,9 +211,9 @@ A Fluent step bar: numbered dots strung together by a connector line, each step 
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| Steps | StringCollection | empty collection | Read-only collection giving every step caption in order. The step count is exactly its entry count; the collection carries no change notification, see the notes. |
-| Descriptions | StringCollection | empty collection | Read-only collection of second-line descriptions, index-aligned with `Steps`; a step with no entry simply draws no description. |
-| StepIndex | int | 0 | Zero-based index of the current step; steps with a lower index are drawn as completed (the dot turns into a check). The setter only guarantees it is not negative — there is no upper clamp. The class is marked `[DefaultProperty("StepIndex")]`. |
+| Steps | FluentStepCollection | empty collection | Collection giving every step caption in order (it derives from `StringCollection`). The step count is exactly its entry count, and mutations repaint the control automatically, see the notes. |
+| Descriptions | FluentStepCollection | empty collection | Second-line descriptions, index-aligned with `Steps`, also repainting on change; a step with no entry simply draws no description. |
+| StepIndex | int | 0 | Zero-based index of the current step; steps with a lower index are drawn as completed (the dot turns into a check). The setter only guarantees it is not negative, and painting keeps the current step within the steps that exist. The class is marked `[DefaultProperty("StepIndex")]`. |
 | Status | FluentStepStatus | Progress | How the current step is marked, and it also affects how far the connector line is filled; see the enum table. |
 | Orientation | FluentStepBarOrientation | Horizontal | The direction the steps walk in. |
 | ShowDescriptions | bool | true | Whether the description line is drawn; when false nothing is painted even if `Descriptions` has entries. |
@@ -294,8 +294,8 @@ steps.Orientation = FluentStepBarOrientation.Vertical;
 
 ### Notes
 
-- `Steps`/`Descriptions` are plain `StringCollection` instances with no change notification: either fill the steps before the control paints for the first time, or call `Invalidate()` yourself after a runtime `Add`/`Clear`.
-- `StepIndex` has no upper clamp: a value past the last step makes **every** step render as completed (all checks). To wrap a flow up, keep `StepIndex` on the last step and set `Status = Success`.
+- `Steps`/`Descriptions` are `FluentStepCollection` instances (deriving from `System.Collections.Specialized.StringCollection`): `Add`/`AddRange`/`Insert`/`Remove`/`RemoveAt`/`Clear` and the indexer all repaint the control, so filling steps at run time needs no manual `Invalidate()`. The base members are sealed, so the notification works through `new` hiding - calling through a variable typed `StringCollection` instead of `FluentStepCollection` (or through `stepBar.Steps` directly) skips the repaint.
+- `StepIndex` is not clamped on assignment, but painting treats the current step as `min(StepIndex, count - 1)`: a value past the last step simply rests on the last step instead of marking the whole walk finished, and appending more steps later pulls the current step back to that index. To signal completion, keep `StepIndex` on the last step and set `Status = Success`.
 - The step count is `max(1, Steps.Count)`; when `Steps` is empty the control paints nothing at all, not even an empty track.
 - The dot diameter is fixed at 28 pixels (DPI-scaled) and the connector is 2 pixels wide; completed dots draw a checkmark, current and upcoming dots draw their number.
 - In horizontal mode the width is divided evenly: the first dot sits at `Width / (count × 2)` and the rest follow at `(Width - first × 2) / (count - 1)`, with each caption zone at least 60 pixels wide. Many steps or long captions squeeze each other and get ellipsized — widen `Width` or switch to `Vertical`.

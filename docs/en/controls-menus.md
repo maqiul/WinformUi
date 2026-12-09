@@ -201,7 +201,7 @@ All three collections derive from `System.Collections.CollectionBase`, so they o
 | Tabs | FluentRibbonTabCollection | empty collection | Read-only; the tabs in the header strip. `Add` onto it to create a page. The class is marked `[DefaultProperty("Tabs")]`. |
 | SelectedIndex | int | -1 | Index of the shown tab. Negative values collapse to -1 and out-of-range values clamp to the last page; -1 while no tab is visible. See the notes on index semantics. |
 | SelectedTab | FluentRibbonTab | null (empty ribbon) | Read-only; the tab currently shown. |
-| CommandHeight | int | 92 | Clamped to a minimum of 40 on assignment. See the notes: the painted panel height actually follows the control's `Height`. |
+| CommandHeight | int | 92 | Clamped to a minimum of 40 on assignment; it is the height the command panel wants, and the panel finally takes the smaller of this and the space the control actually has, see the notes. |
 | ShowScrollButtons | bool | true | Whether left/right chevrons appear once the groups overflow the panel, and whether the mouse wheel scrolls sideways. |
 | StatusText | string | "" | Text for a 20-pixel (DPI-scaled) status line along the bottom edge; when empty the line is skipped and the panel gains that height. |
 
@@ -237,7 +237,7 @@ Everything else is inherited from `FluentControlBase` (that is, from `Control`).
 | Kind | FluentRibbonItemKind | Button | Paint and interaction mode, see the table below. |
 | Enabled | bool | true | When false the glyph and caption use the disabled ink, a disabled fill is drawn, and clicks are ignored. |
 | Checked | bool | false | Latched state, meaningful only for `Kind = Toggle`; a checked item paints the `AccentFillSecondary` fill, and a small row adds an accent outline. |
-| Description | string | "" | Intended hover explanation. The painting code never reads it today, so nothing shows — see the notes. |
+| Description | string | "" | Hover explanation; after the pointer rests on a panel button for about 0.4 s a ToolTip appears, see the notes. |
 | Tag | object | null | Free-form payload, typically used to map a command back to a business object. |
 
 The `FluentRibbonItemKind` enum (in `WinformUi.Controls`):
@@ -341,10 +341,10 @@ ribbon.SelectedIndex = 0;   // a fresh ribbon has no page selected (-1); pick th
 
 - An empty ribbon shows no page and reports `SelectedIndex` = -1; after adding the first tab, set `SelectedIndex = 0` or call `SelectTab` explicitly, otherwise the panel stays blank.
 - `SelectedIndex` always numbers the **visible** tabs: a hidden tab takes no slot, so its position inside `Tabs` may differ from its `SelectedIndex`. To show a page, assign `SelectedIndex` directly (0-based, clamped to the last visible page) or hand the tab object to `SelectTab`; `SelectTab` silently ignores hidden tabs and tabs that belong to another ribbon.
-- To make the panel taller, change the control's `Height` (or use `Dock`). `CommandHeight` only feeds the internal measurement, and the measured group height is never used for drawing — painting uses the control's real remaining height — so changing it usually has no visible effect.
+- The panel height is `min(CommandHeight, the space actually left in the control)`: lowering `CommandHeight` shrinks the panel (60 gives a compact row), while a control that is too short never lets the panel spill over, so a taller panel still means growing `Height` (or `Dock`).
 - Item hit-test rectangles are produced during painting: clicking before the control has ever painted (no handle yet, or invisible) raises no event, and any property change on a group or item invalidates the whole surface rather than doing an incremental layout.
 - Only the left button activates a command, and it must be released **over the same item**; pressing on an item and releasing elsewhere does not count as activation.
-- `Description` currently produces no visible effect at all (neither a ToolTip nor a built-in hover strip); attach a `FluentToolTip` yourself if you need hover text.
+- A command's `Description` is shown through a built-in `ToolTip`: it appears after the pointer rests on a panel button for about 0.4 s, hides when the pointer leaves or the button is scrolled out of the painted area, and is disposed with the control. Buttons without a `Description` never open a tip.
 - Icons are stretched straight into their fixed box (30/16/18 pixels), so supply square bitmaps at least that large; the ribbon does not swap bitmap sources per DPI, a single high-resolution source is enough.
 - All colors come from `ApplicationThemeManager.Palette`, so after `ApplicationThemeManager.Apply(ApplicationTheme.Light|Dark)` the next repaint is correct — there is no need to rebuild the command list.
 - The control handles mouse and keyboard itself and creates no child controls. If you genuinely need hosted controls in the strip (an inline edit box, for instance), `FluentRibbon` is the wrong tool; use the `FluentToolStrip` family or your own panel.

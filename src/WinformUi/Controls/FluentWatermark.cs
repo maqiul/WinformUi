@@ -99,7 +99,7 @@ namespace WinformUi.Controls
         /// <summary>Mark color; <see cref="Color.Empty"/> follows the theme text color.</summary>
         [Category("Fluent")]
         [DefaultValue(typeof(Color), "")]
-        public Color Color
+        public Color WatermarkColor
         {
             get { return _color; }
             set { _color = value; Invalidate(); }

@@ -280,16 +280,23 @@ namespace WinformUi.Controls
             }
 
             bool changed = value ? _active.Add(index) : _active.Remove(index);
-            if (changed)
+            if (!changed)
             {
-                if (index == _selectedIndex && !_active.Contains(index))
-                {
-                    _selectedIndex = _active.Count > 0 ? MinActive() : -1;
-                    OnSelectedIndexChanged(EventArgs.Empty);
-                }
-
-                Invalidate();
+                return;
             }
+
+            // The focus segment follows whichever segment was last switched on, so SelectedIndex
+            // always names an active segment in Multiple mode, or -1 once none are left.
+            int focus = value
+                ? index
+                : _active.Contains(_selectedIndex) ? _selectedIndex : (_active.Count > 0 ? MinActive() : -1);
+            if (focus != _selectedIndex)
+            {
+                _selectedIndex = focus;
+                OnSelectedIndexChanged(EventArgs.Empty);
+            }
+
+            Invalidate();
         }
 
         public override Size GetPreferredSize(Size proposedSize)

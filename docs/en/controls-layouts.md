@@ -876,7 +876,7 @@ A tiled watermark container derived from `Panel`: it paints repeating rotated se
 | Tile | bool | true | True repeats the mark across the whole surface in a grid; false draws a single centred mark. |
 | TileWidth | int | 200 | Tile cell width in pixels; no less than 16. |
 | TileHeight | int | 140 | Tile cell height in pixels; no less than 16. |
-| Color | Color | Color.Empty | Mark colour; Color.Empty follows the current theme's TextFillSecondary text colour. |
+| WatermarkColor | Color | Color.Empty | Mark colour; Color.Empty follows the current theme's TextFillSecondary text colour. |
 | FontSize | float | 20 | Mark glyph size in pixels at 96 dpi (scaled internally by the control's DPI); no less than 6. |
 
 ### Events
@@ -912,6 +912,7 @@ overlay.BringToFront();
 - The marks are drawn in OnPaint: first the shared background paint (which lets the host show through while the background is transparent), then the text cell by cell. A Panel always renders its children above its own painting, so "marks behind the content" means adding the content as children of the watermark, while "marks over the content" means stacking the watermark over it as a sibling and bringing it to the front.
 - In the overlay role the watermark region intercepts mouse clicks (WinForms containers are not click-through); set Enabled = false or show it only briefly when clicks must pass through.
 - Tiling starts at cell (-1, -1) with columns = width/TileWidth + 2 and rows = height/TileHeight + 2, which keeps the rotated pattern seamless at the edges; density is set by TileWidth/TileHeight and is independent of the text length — long text is clipped inside its cell (drawn centred, NoWrap).
-- The final alpha = the base colour's own alpha × Opacity. With Color left empty the mark follows the theme, so light/dark switches flip the watermark automatically; an explicit Color stays fixed.
+- The final alpha = the base colour's own alpha × Opacity. With WatermarkColor left empty the mark follows the theme, so light/dark switches flip the watermark automatically; an explicit WatermarkColor stays fixed.
+- The colour property is named `WatermarkColor` rather than `Color`: a bare `Color` on a `Panel` is ambiguous next to the inherited `BackColor` and `ForeColor`, and the property browser reads better with the qualifier.
 - FontSize is scaled by the DPI of the hosting window (ControlHelper.DpiOf); TileWidth/TileHeight and Angle are not — grow the cells yourself on high-DPI displays.
 - The text is painted bold from the FluentTypography.BodyStrong font family; the control repaints automatically when ApplicationThemeManager switches themes (via ThemeSubscription).

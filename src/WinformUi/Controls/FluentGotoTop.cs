@@ -19,7 +19,7 @@ namespace WinformUi.Controls
 
     /// <summary>
     /// Scroll jump button: nudges a scrollable target a fixed distance with an animated glide,
-    /// in either direction (the reference GotoTop).
+    /// in either direction.
     /// </summary>
     [ToolboxItem(true)]
     [DefaultEvent("Click")]
@@ -77,6 +77,10 @@ namespace WinformUi.Controls
             set { _duration = Math.Max(0, value); }
         }
 
+        /// <summary>
+        /// Which end the button walks towards. Changing it swaps the glyph only while the icon is still
+        /// one of the two built-in arrows, so a customised <see cref="FluentButton.Icon"/> survives.
+        /// </summary>
         [DefaultValue(FluentGotoTopDirection.Up)]
         [Category("Fluent")]
         public FluentGotoTopDirection Direction
@@ -85,7 +89,17 @@ namespace WinformUi.Controls
             set
             {
                 _direction = value;
-                Icon = _direction == FluentGotoTopDirection.Up ? SymbolRegular.ArrowUp24 : SymbolRegular.ArrowDown24;
+                SyncIcon();
+            }
+        }
+
+        private void SyncIcon()
+        {
+            if (Icon == SymbolRegular.ArrowUp24 || Icon == SymbolRegular.ArrowDown24)
+            {
+                Icon = _direction == FluentGotoTopDirection.Up
+                    ? SymbolRegular.ArrowUp24
+                    : SymbolRegular.ArrowDown24;
             }
         }
 

@@ -877,7 +877,7 @@ Fluent 多选组合框:圆角外壳 + 下箭头,点击弹出可勾选的列表(�
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| Items | IList | 空的 List&lt;object&gt; | 项集合;设置 DataSource 后赋值抛 InvalidOperationException;重新赋值会清空全部勾选状态 |
+| Items | IList | 空的 List&lt;object&gt; | 项集合;设置 DataSource 后赋值抛 InvalidOperationException;重新赋值时保留仍在新列表里的对象的勾选状态 |
 | DataSource | object | null | 数据源,语义与 FluentComboBox 相同(IList/DataTable/DataSet/BindingSource…),含同款设计器智能标记 |
 | DataMember | string | "" | 绑定 DataSet 时的表名 |
 | DisplayMember | string | "" | 用作显示文本的项属性名;为空时 ToString() |
@@ -928,7 +928,7 @@ Controls.Add(tags);
 
 ### 备注
 
-- 勾选状态按"索引"记录:重新赋值 Items 或数据源整体切换会清空全部勾选;绑定列表增删导致项数减少时,只丢弃越界的索引,其余勾选保留(但含义可能已错位)。
+- 勾选状态按"对象本身"记录,不按索引:绑定列表在前面插入或删除某项后,其余勾选仍跟着原来那一项;换上一份新的 `Items`/数据源时,新旧列表里都存在的对象保持勾选,已经不存在的对象自动丢弃(不会残留成别的项)。
 - `CheckedItems` / `CheckedValues` 每次读取都构造新列表,修改返回的列表不会反过来改变控件状态,写回请用 `SetItemChecked`。
 - 下拉是独立的 FluentPopupForm,失活自动关闭并触发 `DropDownClosed`;`KeepDropDownOpen = false` 时勾选完一项即关闭。
 - 键盘:F4/空格/Enter 展开或收起下拉,Esc 关闭;进入下拉后焦点在勾选列表上。

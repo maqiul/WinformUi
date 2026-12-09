@@ -201,7 +201,7 @@ FluentRibbon
 | Tabs | FluentRibbonTabCollection | 空集合 | 只读,标题条上的选项卡;往它 `Add` 即可建页。类上标注 `[DefaultProperty("Tabs")]`。 |
 | SelectedIndex | int | -1 | 当前显示的选项卡序号;负数收敛为 -1,超过范围收敛为最后一项。功能区没有任何可见选项卡时为 -1。见备注中的索引语义。 |
 | SelectedTab | FluentRibbonTab | null(空功能区) | 只读,当前显示的选项卡。 |
-| CommandHeight | int | 92 | 赋值时钳制为不小于 40。见备注:当前绘制路径下面板高度实际由控件 `Height` 决定。 |
+| CommandHeight | int | 92 | 赋值时钳制为不小于 40,是命令面板想要的行高;面板最终取它与控件剩余高度的较小值,见备注。 |
 | ShowScrollButtons | bool | true | 组超出面板宽度时是否提供左右翻滚箭头,同时决定鼠标滚轮能否横向滚动。 |
 | StatusText | string | "" | 底边一条 20 像素高(随 DPI 缩放)状态栏的文字;为空则整条不绘制,面板高度相应变大。 |
 
@@ -237,7 +237,7 @@ FluentRibbon
 | Kind | FluentRibbonItemKind | Button | 绘制与交互类型,见下表。 |
 | Enabled | bool | true | false 时文字/图标转禁用色、背景画禁用填充,点击被忽略。 |
 | Checked | bool | false | 锁定状态,仅对 `Kind = Toggle` 有意义;勾选时底衬用 `AccentFillSecondary`,小项再叠一圈强调色描边。 |
-| Description | string | "" | 预留的悬停说明文本。当前绘制代码没有读取它,面板上不会出现任何提示,详见备注。 |
+| Description | string | "" | 悬停说明文本;命令面板上的按钮停稳约 0.4 秒后浮出 ToolTip,详见备注。 |
 | Tag | object | null | 自由负载,用于把命令映射回业务对象。 |
 
 `FluentRibbonItemKind` 枚举(定义于 `WinformUi.Controls`):
@@ -341,10 +341,10 @@ ribbon.SelectedIndex = 0;   // 新建后没有任何页被选中(-1),需要显�
 
 - 空的功能区不显示任何页面,`SelectedIndex` 为 -1;加完第一张选项卡后请显式设置 `SelectedIndex = 0` 或调用 `SelectTab`,否则面板是空的。
 - `SelectedIndex` 始终按**可见选项卡**编号:隐藏的选项卡不占位,`Tabs` 集合里的位置和 `SelectedIndex` 可以不同。要让某页显示出来,直接给它 `SelectedIndex`(0 起,超出可见范围会收敛到最后一个可见页)或把选项卡对象交给 `SelectTab`;`SelectTab` 对隐藏页与不属于本功能区的页都静默忽略。
-- 想让面板更高,改控件的 `Height`(或 `Dock`)。`CommandHeight` 只参与内部测量,测量出的组高度并不会用于绘制——绘制时用的是控件实际剩余高度,因此调整它通常看不到外观变化。
+- 面板高度取 `min(CommandHeight, 控件实际剩余高度)`:改 `CommandHeight` 会把面板压矮(例如 60 让按钮更紧凑),但控件本身不够高时不会溢出,想要更高的面板仍需加大 `Height`(或 `Dock`)。
 - 命中的项矩形在绘制阶段才生成:从未绘制过(控件未创建句柄/不可见)时点击不会触发事件;同理,组或项的属性改动只会触发整块重绘,没有增量布局。
 - 只有左键能激活命令,且必须**在同一个项上**抬起;按下后移开再抬起不算激活。
-- `Description` 目前不产生任何可见效果(既没有 ToolTip 也没有内建悬停条),需要悬停说明请自行配 `FluentToolTip`。
+- 命令项的 `Description` 通过内建 `ToolTip` 展示:鼠标停在面板按钮上约 0.4 秒浮出,移开或按钮画到边界外即隐藏;控件释放时一并销毁。没有填 `Description` 的按钮不会弹出提示。
 - 图标会被直接拉伸到固定方框(30/16/18 像素),请提供正方形且不小于该尺寸的位图;功能区不做 DPI 位图换源,只提供高分辨率源图即可。
 - 主题色全部取自 `ApplicationThemeManager.Palette`,切换 `ApplicationThemeManager.Apply(ApplicationTheme.Light|Dark)` 后重绘即生效,无需重建命令列表。
 - 该控件自己处理鼠标与键盘,内部不创建任何子控件;若需要真正把按钮宿主进来(例如内嵌输入框),`FluentRibbon` 不适用,应改用 `FluentToolStrip` 系或自绘面板。

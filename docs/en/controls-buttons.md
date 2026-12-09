@@ -266,7 +266,7 @@ Controls.Add(filters);
 ### Notes
 
 - Default size 240x34, hand cursor, transparent background. The shell has 3px inner padding, 1px between segments, each segment is at least 56px wide with 14px of horizontal margin around its text; segment widths start from their content and are then stretched to fill the control, and when there is not enough room they become equal width with ellipsis trimming. The control does not use auto sizing, so give it enough `Width` for the item count.
-- Selection has two vocabularies: `SelectedIndex` tracks only the "focused" segment, while `ActiveIndices`/`ActiveItems` are the visually active set. They always agree in Single mode; in Multiple mode a click only adds or removes an entry in the active set and leaves `SelectedIndex` untouched (it can well stay -1), and `SelectedIndex` falls back to the lowest remaining active index solely when the deactivated segment was the focused one (-1 when nothing stays active).
+- Selection has two vocabularies: `SelectedIndex` is the focused segment, while `ActiveIndices`/`ActiveItems` are the visually active set. They always agree in Single mode. In Multiple mode a click updates the active set and `SelectedIndex` follows the segment that was last switched on; turning off the focused segment moves it to the lowest remaining active index, or -1 when nothing stays active. Every change to the focused segment raises `SelectedIndexChanged`, so subscribers can always use `SelectedIndex` to point at an active segment.
 - The following silently clear the selection without raising `SelectedIndexChanged`: replacing `Items`, changing `DataSource` such that the underlying list object changes, and switching `SelectionMode`. Adding or removing items while bound only prunes out-of-range indices and keeps the selection.
 - Keyboard: Left/Right move the focused segment (Right wraps to segment 0 after the last one, Left stops at 0), Enter/Space toggles the active state of the focused segment and raises `ItemClicked`. The focus visual is drawn when the control is focused and focus cues are shown. `TabStop` is true by default.
 - When disabled, hover feedback is suppressed and the active segment's text uses TextOnAccentDisabled with the Primary appearance, TextFillDisabled otherwise.
@@ -404,7 +404,7 @@ Controls.Add(broken);
 
 ### Notes
 
-- The text comes from `Subject`/`Status`; the control's own `Text` property is never painted, so do not use it to set the wording.
+- The wording comes from `Subject`/`Status`. The inherited `Text` property is an alias of `Status`: `shield.Text = "1.7.0"` is the same as assigning `Status`, and reading it returns the verdict segment. It is marked `Browsable(false)` and hidden from serialization, so it never duplicates `Status` in the property window and the designer still writes `Status`.
 - The constructor sets `AutoSize = true`, `TabStop = false`, the default cursor and a transparent background. Measuring uses the BodyStrong weight with 8px horizontal padding, a 12px glyph box and a 6px segment gap, all logical pixels scaled by DPI; height is Max(20, font height + 6). After changing `Font`, call `SizeToContent()`.
 - Right segment fill mapping: Success→SystemFillSuccess, Danger→SystemFillCritical, Caution→SystemFillCaution, Info→SystemFillAttention, Primary→AccentFillDefault, Dark/Light→fixed dark/light grey, Secondary and Transparent→ControlStrongFillDefault. The verdict text color is picked automatically between dark and light from the fill luminance so it stays readable.
 - The left segment always uses the dark ControlStrongFillDefault fill with TextOnAccentPrimary text, so `Appearance` never changes it.
@@ -422,7 +422,7 @@ Scroll jump button (derives from FluentButton): each activation glides a scrolla
 | Target | Control | null | The control that gets scrolled; the designer offers a dropdown of controls on the same form (ReferenceConverter). Clicking does nothing while it is unset. |
 | Step | int | 96 | Distance travelled per activation, in device pixels; assignments are clamped to at least 1. |
 | Duration | int | 220 | Glide length in milliseconds; 0 jumps instantly with no animation; assignments are clamped to non-negative. |
-| Direction | FluentGotoTopDirection | FluentGotoTopDirection.Up | Scroll direction; assigning also rewrites Icon to ArrowUp24/ArrowDown24. |
+| Direction | FluentGotoTopDirection | FluentGotoTopDirection.Up | Scroll direction; while the icon is still a built-in arrow it also swaps to ArrowUp24/ArrowDown24, a custom icon is left untouched. |
 | IsScrolling | bool | false | Read-only; whether a glide is still running. |
 
 See the FluentButton section for the inherited `Appearance`, `Icon` and `CornerRadius`.
@@ -475,7 +475,7 @@ Controls.Add(gotoBottom);
 ### Notes
 
 - The constructor clears `Text` and sets `Icon` to ArrowUp24, so the button is icon-only by default; with the inherited auto sizing that leaves barely more than the horizontal padding, so set an explicit `Size` (40x40 is a good starting point) or give it `Text`.
-- Assigning `Direction` overwrites `Icon`; to keep a custom glyph, set `Direction` first and `Icon` afterwards.
+- Assigning `Direction` only swaps the glyph while the icon is still one of the built-in arrows (ArrowUp24/ArrowDown24). Once you set `Icon` to something else, changing `Direction` leaves it alone and only the scroll direction changes.
 - The glide is driven by a WinForms Timer ticking every 15ms with a cubic ease-out curve (1 - (1 - t)^3), scrolling the delta between eased positions and settling the remainder at the end; `Duration = 0` moves in a single step. `IsScrolling` is true for the duration of the animation.
 - The runtime type of `Target` decides how it scrolls: a ScrollableControl with `AutoScroll` uses `AutoScrollPosition`; ListBox uses `TopIndex`; DataGridView uses `FirstDisplayedScrollingRowIndex`; TextBox/RichTextBox receive an EM_LINESCROLL message in lines; TreeView walks visible nodes into `TopNode`; anything else receives a WM_MOUSEWHEEL message (120 units per notch). The target must be one of those or handle wheel messages itself, otherwise nothing moves.
 - `Step` is expressed in device pixels and is not scaled by DPI; raise it proportionally on high-DPI displays to keep the same visual distance.
@@ -773,7 +773,7 @@ Tag host (derives from Panel): lays FluentTag chips out in a wrapping flow and c
 | Gap | int | 6 | Horizontal and vertical distance between chips in pixels; assignments are clamped to non-negative and relayout immediately. |
 | MaxRows | int | 0 | Row cap; 0 means unlimited and shows every tag; assignments are clamped to non-negative and relayout. |
 | CanRemoveTags | bool | true | Container-wide remove policy, applied to every chip that has not assigned CanRemove itself. |
-| Tags | IList&lt;FluentTag&gt; | empty collection | Read-only property exposing the hosted chips (it returns the internal list reference and is meant for iteration only). |
+| Tags | ReadOnlyCollection&lt;FluentTag&gt; | empty collection | Read-only view of the hosted chips; any attempt to mutate it throws `NotSupportedException`. |
 | HiddenCount | int | 0 | Read-only number of tags collapsed behind the `+N` chip. |
 | Padding | Padding | 6 | Content padding set by the constructor; it participates in wrapping and overflow measurement. |
 
@@ -829,7 +829,8 @@ Controls.Add(editable);
 
 ### Notes
 
-- `AddTag` is the only correct entry point: a chip added through `Controls.Add` is not tracked in `Tags`, never laid out and never receives the container policy. Remove through `RemoveTag`; using `Controls.Remove` leaves a dangling entry in `Tags` and does not raise `TagRemoved`.
+- Chips have two equivalent entry points: calling `AddTag`, or placing a `FluentTag` into the container's `Controls` (which is what designer-generated code does). The second path is adopted automatically - the chip is tracked in `Tags`, given the container removal policy, laid out with the others and raises `TagAdded`. Likewise `Controls.Remove` and `RemoveTag` share one route: no dangling entry is left and `TagRemoved` fires exactly once. When the container itself is disposed, children detach without notifying subscribers.
+- `Tags` is a `ReadOnlyCollection<FluentTag>` view; mutate the chips through `AddTag`/`RemoveTag` or through `Controls`.
 - Wrapping is measured against `Width - Padding` and depends only on the container width and `MaxRows`, not on `Height`. If the height is too small the trailing rows are clipped, so size the container yourself.
 - Once `MaxRows` is reached, a `+N` chip (N = HiddenCount, at least 34px wide, as tall as the current row with a 22px floor) is painted in the remaining space of the last row and the rest of the chips are set to `Visible = false`. If there is no room for that chip, it takes over the rectangle of the last placed chip - cutting its width to the available right edge - and hides that chip instead (with a single chip present it falls back to starting at Padding.Left).
 - The overflow chip is only painted on the container surface, it is not a child control: it is clickable solely while `HiddenCount > 0`, and clicking it does not expand the list, so respond to `OverflowClicked` by relaxing `MaxRows` or growing the container.

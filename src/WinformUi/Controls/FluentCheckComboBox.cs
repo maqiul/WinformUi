@@ -20,7 +20,7 @@ namespace WinformUi.Controls
     [DefaultProperty("CheckedItems")]
     public class FluentCheckComboBox : Control
     {
-        private readonly Dictionary<int, bool> _checked = new Dictionary<int, bool>();
+        private readonly List<object> _checked = new List<object>();
         private readonly ListBinding _binding;
         private IList _items = new List<object>();
         private Func<object, string> _textSelector;
@@ -74,7 +74,7 @@ namespace WinformUi.Controls
 
                 _binding.UnboundItems = value ?? new List<object>();
                 _items = _binding.UnboundItems;
-                _checked.Clear();
+                PruneChecked();
                 SyncList();
                 Invalidate();
             }
@@ -243,8 +243,7 @@ namespace WinformUi.Controls
 
         public bool GetItemChecked(int index)
         {
-            bool value;
-            return index >= 0 && _checked.TryGetValue(index, out value) && value;
+            return index >= 0 && index < _items.Count && _checked.Contains(_items[index]);
         }
 
         public void SetItemChecked(int index, bool value)
@@ -262,11 +261,11 @@ namespace WinformUi.Controls
 
             if (value)
             {
-                _checked[index] = true;
+                _checked.Add(_items[index]);
             }
             else
             {
-                _checked.Remove(index);
+                _checked.Remove(_items[index]);
             }
 
             SyncList();
@@ -323,7 +322,10 @@ namespace WinformUi.Controls
             {
                 for (int i = 0; i < _items.Count; i++)
                 {
-                    _checked[i] = true;
+                    if (!_checked.Contains(_items[i]))
+                    {
+                        _checked.Add(_items[i]);
+                    }
                 }
             }
 
@@ -334,9 +336,34 @@ namespace WinformUi.Controls
 
         private List<int> SortedChecked()
         {
-            var indices = new List<int>(_checked.Keys);
-            indices.Sort();
+            var indices = new List<int>();
+            for (int i = 0; i < _items.Count; i++)
+            {
+                if (_checked.Contains(_items[i]))
+                {
+                    indices.Add(i);
+                }
+            }
+
             return indices;
+        }
+
+        /// <summary>Drops checked objects that are no longer offered, so state cannot leak across lists.</summary>
+        private void PruneChecked()
+        {
+            var stale = new List<object>();
+            foreach (object item in _checked)
+            {
+                if (!_items.Contains(item))
+                {
+                    stale.Add(item);
+                }
+            }
+
+            foreach (object item in stale)
+            {
+                _checked.Remove(item);
+            }
         }
 
         private string GetItemText(object item)
@@ -346,29 +373,10 @@ namespace WinformUi.Controls
 
         private void OnBindingListChanged(object sender, EventArgs e)
         {
-            bool swapped = !ReferenceEquals(_binding.CurrentItems, _items);
+            // Checks follow the items themselves, so an insert or a removal in the middle leaves the
+            // remaining selections on the entries they belong to.
             _items = _binding.CurrentItems;
-            if (swapped)
-            {
-                _checked.Clear();
-            }
-            else
-            {
-                List<int> stale = new List<int>();
-                foreach (KeyValuePair<int, bool> pair in _checked)
-                {
-                    if (pair.Key >= _items.Count)
-                    {
-                        stale.Add(pair.Key);
-                    }
-                }
-
-                foreach (int key in stale)
-                {
-                    _checked.Remove(key);
-                }
-            }
-
+            PruneChecked();
             SyncList();
             Invalidate();
         }
@@ -483,6 +491,11 @@ namespace WinformUi.Controls
 
             _list.ItemCheck += (s, args) =>
             {
+                if (args.Index < 0 || args.Index >= _items.Count)
+                {
+                    return;
+                }
+
                 bool value = args.NewValue != CheckState.Unchecked;
                 if (value == GetItemChecked(args.Index))
                 {
@@ -491,11 +504,11 @@ namespace WinformUi.Controls
 
                 if (value)
                 {
-                    _checked[args.Index] = true;
+                    _checked.Add(_items[args.Index]);
                 }
                 else
                 {
-                    _checked.Remove(args.Index);
+                    _checked.Remove(_items[args.Index]);
                 }
 
                 OnCheckedItemsChanged(EventArgs.Empty);

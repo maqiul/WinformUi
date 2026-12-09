@@ -10,9 +10,9 @@ using WinformUi.Theming;
 namespace WinformUi.Controls
 {
     /// <summary>
-    /// Split-flap clock: the digits are cards whose upper half folds down whenever a value changes, the
-    /// way the reference flip clock shows the time. Assign <see cref="Time"/> to drive it from anything
-    /// other than the system clock, such as a countdown.
+    /// Split-flap clock: the digits are cards whose upper half folds down whenever a value changes.
+    /// Assign <see cref="Time"/> to drive it from anything other than the system clock, such as a
+    /// countdown.
     /// </summary>
     [ToolboxItem(true)]
     [DefaultEvent("TimeChanged")]
@@ -21,8 +21,6 @@ namespace WinformUi.Controls
     {
         private const int TickInterval = 15;
         private const int MaximumDigits = 8;
-        private static readonly Color CardSurface = Color.FromArgb(255, 32, 32, 32);
-        private static readonly Color CardInk = Color.FromArgb(255, 248, 248, 248);
 
         private readonly Timer _systemTimer = new Timer();
         private readonly Timer _flipTimer = new Timer();
@@ -38,6 +36,8 @@ namespace WinformUi.Controls
         private bool _is24Hour = true;
         private Size _digitSize = new Size(46, 66);
         private int _flipDuration = 320;
+        private Color _cardBackColor = Color.Empty;
+        private Color _cardForeColor = Color.Empty;
         private Font _digitFont;
         private int _digitFontHeight;
 
@@ -166,6 +166,59 @@ namespace WinformUi.Controls
         {
             get { return _flipDuration; }
             set { _flipDuration = Math.Max(0, value); }
+        }
+
+        /// <summary>
+        /// Card surface colour; <see cref="Color.Empty"/> follows the theme, which keeps the cards in
+        /// contrast with the page in both light and dark.
+        /// </summary>
+        [Category("Fluent")]
+        [DefaultValue(typeof(Color), "")]
+        public Color CardBackColor
+        {
+            get { return _cardBackColor; }
+            set
+            {
+                _cardBackColor = value;
+                Invalidate();
+            }
+        }
+
+        /// <summary>Digit colour; <see cref="Color.Empty"/> follows the theme.</summary>
+        [Category("Fluent")]
+        [DefaultValue(typeof(Color), "")]
+        public Color CardForeColor
+        {
+            get { return _cardForeColor; }
+            set
+            {
+                _cardForeColor = value;
+                Invalidate();
+            }
+        }
+
+        private Color CardSurface
+        {
+            get { return _cardBackColor.IsEmpty ? Palette.ControlStrongFillDefault : _cardBackColor; }
+        }
+
+        private Color CardInk
+        {
+            get
+            {
+                if (!_cardForeColor.IsEmpty)
+                {
+                    return _cardForeColor;
+                }
+
+                // The card follows the strong-fill token, which inverts between themes, so the digit
+                // colour is measured off the composited card the same way FluentShield reads its subject
+                // segment: light digits on the dark card a light page produces, dark ones on the pale
+                // card a dark page produces.
+                Color card = AccentColor.Blend(CardSurface, ControlHelper.GetEffectiveBackground(this));
+                int luma = (int)(0.299d * card.R + 0.587d * card.G + 0.114d * card.B);
+                return luma > 150 ? Color.FromArgb(255, 24, 24, 24) : Palette.TextOnAccentPrimary;
+            }
         }
 
         private void OnSystemTick(object sender, EventArgs e)
@@ -375,7 +428,7 @@ namespace WinformUi.Controls
                 PaintFlap(g, bounds, half, shown, target, progress);
             }
 
-            using (var pen = new Pen(Color.FromArgb(120, 0, 0, 0), 1f))
+            using (var pen = new Pen(Color.FromArgb(120, CardInk), 1f))
             {
                 g.DrawLine(pen, bounds.Left + 1, bounds.Top + half, bounds.Right - 1, bounds.Top + half);
             }
@@ -423,7 +476,12 @@ namespace WinformUi.Controls
             try
             {
                 g.SetClip(clip, CombineMode.Replace);
-                using (var brush = new SolidBrush(CardInk))
+                Color ink = CardInk;
+                if (!Enabled && _cardForeColor.IsEmpty)
+                {
+                    ink = Color.FromArgb(119, ink.R, ink.G, ink.B);
+                }
+                using (var brush = new SolidBrush(ink))
                 using (var format = new StringFormat
                 {
                     Alignment = StringAlignment.Center,

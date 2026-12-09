@@ -33,8 +33,85 @@ namespace WinformUi.Controls
     }
 
     /// <summary>
+    /// Caption or description list of a <see cref="FluentStepBar"/>. Mutating it through the members
+    /// declared here repaints the owner, so steps can be filled in at run time without calling
+    /// <see cref="Control.Invalidate()"/> yourself.
+    /// </summary>
+    public sealed class FluentStepCollection : StringCollection
+    {
+        private readonly Action _changed;
+
+        internal FluentStepCollection(Action changed)
+        {
+            _changed = changed;
+        }
+
+        /// <summary>Appends one entry.</summary>
+        public new int Add(string value)
+        {
+            int index = base.Add(value);
+            Raise();
+            return index;
+        }
+
+        /// <summary>Appends several entries and repaints once.</summary>
+        public new void AddRange(string[] value)
+        {
+            base.AddRange(value);
+            Raise();
+        }
+
+        /// <summary>Inserts an entry at the given position.</summary>
+        public new void Insert(int index, string value)
+        {
+            base.Insert(index, value);
+            Raise();
+        }
+
+        /// <summary>Removes the first matching entry.</summary>
+        public new void Remove(string value)
+        {
+            base.Remove(value);
+            Raise();
+        }
+
+        /// <summary>Removes the entry at the given position.</summary>
+        public new void RemoveAt(int index)
+        {
+            base.RemoveAt(index);
+            Raise();
+        }
+
+        /// <summary>Empties the list.</summary>
+        public new void Clear()
+        {
+            base.Clear();
+            Raise();
+        }
+
+        /// <summary>Reads or replaces one entry.</summary>
+        public new string this[int index]
+        {
+            get { return base[index]; }
+            set
+            {
+                base[index] = value;
+                Raise();
+            }
+        }
+
+        private void Raise()
+        {
+            if (_changed != null)
+            {
+                _changed();
+            }
+        }
+    }
+
+    /// <summary>
     /// Wizard-style progress strip: numbered markers joined by a line, with a caption and
-    /// optional description per step (the reference StepBar).
+    /// optional description per step.
     /// </summary>
     [ToolboxItem(true)]
     [DefaultProperty("StepIndex")]
@@ -43,8 +120,8 @@ namespace WinformUi.Controls
         private const int MarkerSize = 28;
         private const float MarkerFontSize = 11f;
 
-        private readonly StringCollection _steps = new StringCollection();
-        private readonly StringCollection _descriptions = new StringCollection();
+        private readonly FluentStepCollection _steps;
+        private readonly FluentStepCollection _descriptions;
         private int _stepIndex;
         private FluentStepStatus _status = FluentStepStatus.Progress;
         private FluentStepBarOrientation _orientation = FluentStepBarOrientation.Horizontal;
@@ -55,6 +132,8 @@ namespace WinformUi.Controls
             Size = new Size(520, 92);
             TabStop = false;
             SetStyle(ControlStyles.Selectable, false);
+            _steps = new FluentStepCollection(OnStepListChanged);
+            _descriptions = new FluentStepCollection(OnStepListChanged);
         }
 
         /// <summary>Caption of every step, in order.</summary>
@@ -62,7 +141,7 @@ namespace WinformUi.Controls
         [Description("Caption of every step, in order.")]
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Content)]
         [Editor("System.Windows.Forms.Design.ListControlStringCollectionEditor, System.Design, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a", "System.Drawing.Design.UITypeEditor")]
-        public StringCollection Steps
+        public FluentStepCollection Steps
         {
             get { return _steps; }
         }
@@ -72,12 +151,16 @@ namespace WinformUi.Controls
         [Description("Optional second line under each step caption.")]
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Content)]
         [Editor("System.Windows.Forms.Design.ListControlStringCollectionEditor, System.Design, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a", "System.Drawing.Design.UITypeEditor")]
-        public StringCollection Descriptions
+        public FluentStepCollection Descriptions
         {
             get { return _descriptions; }
         }
 
-        /// <summary>Zero-based index of the current step; earlier steps read as finished.</summary>
+        /// <summary>
+        /// Zero-based index of the current step; earlier steps read as finished. Assigning a negative
+        /// value stores 0, and a value past the last step paints the last step rather than marking the
+        /// whole walk as finished.
+        /// </summary>
         [DefaultValue(0)]
         [Category("Data")]
         public int StepIndex
@@ -121,6 +204,17 @@ namespace WinformUi.Controls
             get { return Math.Max(1, _steps.Count); }
         }
 
+        /// <summary>The step the paint paths treat as current, held to the last step that exists.</summary>
+        private int CurrentStep
+        {
+            get { return Math.Min(_stepIndex, Math.Max(0, _steps.Count - 1)); }
+        }
+
+        private void OnStepListChanged()
+        {
+            Invalidate();
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
@@ -155,7 +249,7 @@ namespace WinformUi.Controls
                 {
                     int x = first + i * step + marker / 2;
                     int to = first + (i + 1) * step - marker / 2;
-                    if (i < _stepIndex || _status == FluentStepStatus.Success)
+                    if (i < CurrentStep || _status == FluentStepStatus.Success)
                     {
                         pen.Color = ControlHelper.BlendOverParent(this, Palette.SystemAccentColorPrimary);
                     }
@@ -192,7 +286,7 @@ namespace WinformUi.Controls
                 {
                     int y = first + i * step + marker / 2;
                     int to = first + (i + 1) * step - marker / 2;
-                    pen.Color = i < _stepIndex || _status == FluentStepStatus.Success
+                    pen.Color = i < CurrentStep || _status == FluentStepStatus.Success
                         ? ControlHelper.BlendOverParent(this, Palette.SystemAccentColorPrimary)
                         : ControlHelper.BlendOverParent(this, Palette.DividerStrokeDefault);
                     g.DrawLine(pen, x, y, x, Math.Max(y, to));
@@ -213,8 +307,8 @@ namespace WinformUi.Controls
         {
             int marker = Scale(MarkerSize);
             var bounds = new RectangleF(center.X - marker / 2f, center.Y - marker / 2f, marker, marker);
-            bool done = index < _stepIndex || _status == FluentStepStatus.Success;
-            bool current = index == _stepIndex && _status != FluentStepStatus.Success;
+            bool done = index < CurrentStep || _status == FluentStepStatus.Success;
+            bool current = index == CurrentStep && _status != FluentStepStatus.Success;
             bool failed = current && _status == FluentStepStatus.Error;
 
             Color fill;
@@ -268,7 +362,7 @@ namespace WinformUi.Controls
 
         private void PaintCaption(Graphics g, int index, RectangleF caption, int textWidth, float top)
         {
-            bool reached = index <= _stepIndex || _status == FluentStepStatus.Success;
+            bool reached = index <= CurrentStep || _status == FluentStepStatus.Success;
             Color titleColor = !Enabled
                 ? Palette.TextFillDisabled
                 : reached ? Palette.TextFillPrimary : Palette.TextFillSecondary;

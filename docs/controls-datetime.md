@@ -224,6 +224,8 @@ Controls.Add(clock);
 | Is24Hour | bool | true | 小时卡取值 00–23 或 12 小时制;12 小时制时在卡片行右侧绘制 AM/PM。 |
 | DigitSize | Size | 46×66 | 单张数字卡的基础尺寸(按 DPI 缩放);赋值时宽度至少 16、高度至少 24。 |
 | FlipDuration | int | 320 | 一次翻页的毫秒数;0 表示不做动画直接落定,负值被夹为 0。 |
+| CardBackColor | Color | Color.Empty | 卡片底色;Empty 跟随主题的 `ControlStrongFillDefault`(浅色主题为半透明深灰、深色主题为半透明浅灰),赋值后立即重绘。 |
+| CardForeColor | Color | Color.Empty | 数字颜色;Empty 时按合成后的卡片底色亮度自动选深/浅,赋值后固定使用该颜色。 |
 
 ### 事件
 
@@ -259,7 +261,7 @@ Controls.Add(flip);
 - 默认尺寸 320×92,`TabStop = false`,不响应鼠标与键盘;卡片行整体在控件内水平、垂直居中。
 - 内部有两个定时器:系统时间定时器间隔 1000ms(仅在 UseSystemTime=true 且 Enabled=true 且句柄已创建时运行,Visible=false 不停表);动画定时器间隔 15ms(约 66 fps),只在有卡片处于翻页中时启动,全部落定后自动停止。翻页按二次缓出减速,动画中途修改 FlipDuration 会在下一拍按已流逝时间重新计算进度。
 - 每张卡片由上半、下半与一个运动的"翻页翼"组成:前半程旧数字的上半向下折,后半程新数字的下半展开,翼面高度与数字随之压扁并叠加随折叠程度变化的阴影,卡片中部始终有一条折痕线。
-- 卡面(深灰)与数字(近白)是源码中的固定颜色常量,不跟随浅色/深色主题;数字用库内字体族的粗体;仅冒号分隔点与 AM/PM 文本取自调色板,Enabled=false 时改用禁用色。
+- 卡面默认取调色板的 `ControlStrongFillDefault`、数字按合成后的卡面亮度自动在深/浅之间选择,因此浅色与深色主题下都是"卡片与页面反差最强"的一组配色;折痕线取数字色的 47% 不透明度。仅冒号分隔点与 AM/PM 文本另取调色板,Enabled=false 时数字降到 47% 不透明度。
 - 修改 ShowSeconds 或 Is24Hour 会重置内部数字缓存,下一帧直接按新布局落定,不播放翻页动画。
 - 每张卡片独立跟踪自己的数字与进度:同一对卡片里只有变化的那一位会翻页,另一位不动。
 - 数字字号按卡片高度约 0.62 倍计算并缓存,卡片尺寸或 DPI 变化时自动重建字体;布局尺寸(卡片间隙 4、冒号列 14、AM/PM 列 30)都按 DPI 缩放。
@@ -269,7 +271,7 @@ Controls.Add(flip);
 - 两个定时器都是 WinForms 的 `System.Windows.Forms.Timer`,刻度与 TimeChanged 在 UI 线程派发。
 - 内部按最多 8 个数字位分配状态;时钟显示最多用到 6 位,不会触顶。
 - 显示只精确到秒,毫秒不参与布局与动画;卡片行按内容宽度居中且不会随控件缩小:控件窄于内容时两端被裁切,12 小时制时午夜 00 点的小时卡显示为 12。
-- 用 `ApplicationThemeManager.Apply(ApplicationTheme.Light|Dark)` 切换主题时,本控件只有分隔点与 AM/PM 部分有可见变化,卡片本身保持固定深色。
+- 用 `ApplicationThemeManager.Apply(ApplicationTheme.Light|Dark)` 切换主题时,卡片底色、数字、折痕线、分隔点与 AM/PM 全部跟随主题重算;若显式设过 `CardBackColor`/`CardForeColor`,对应部分则保持你给的颜色不变。
 
 ## FluentCalendarWithClock
 

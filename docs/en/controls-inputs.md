@@ -877,7 +877,7 @@ Fluent multi-selection combo box: a rounded shell with a chevron that opens a ch
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| Items | IList | Empty List&lt;object&gt; | Collection of items; assigning it while DataSource is set throws InvalidOperationException; reassigning clears every check |
+| Items | IList | Empty List&lt;object&gt; | Collection of items; assigning it while DataSource is set throws InvalidOperationException; reassigning keeps the checks for objects that survive into the new list |
 | DataSource | object | null | Data source, with the same semantics as in FluentComboBox (IList/DataTable/DataSet/BindingSource…), including the same designer smart tag |
 | DataMember | string | "" | Table name to use when binding a DataSet |
 | DisplayMember | string | "" | Name of the item property used as the display text; when empty, ToString() |
@@ -928,7 +928,7 @@ Controls.Add(tags);
 
 ### Notes
 
-- Checks are recorded by index: reassigning Items or switching the bound data source clears every check; when a bound list shrinks, only the out-of-range indices are dropped and the rest survive (though their meaning may have shifted with the reordering).
+- Checks are recorded against the items themselves, not their positions: inserting or removing an entry in a bound list keeps every remaining check on the object it belongs to, and handing the control a new `Items` list or data source keeps the checks for objects present in both lists while quietly dropping the ones that no longer exist.
 - `CheckedItems` / `CheckedValues` build a new list on every read; mutating the returned list does not change the control, use `SetItemChecked` to write state back.
 - The drop-down is a separate FluentPopupForm that closes automatically on deactivation and raises `DropDownClosed`; with `KeepDropDownOpen = false` it closes right after each tick.
 - Keyboard: F4/space/Enter expand or collapse the drop-down, Esc closes it; once open, the focus sits on the check list.

@@ -876,7 +876,7 @@ public sealed class BorderlessForm : Form
 | Tile | bool | true | true 按平铺网格铺满整个表面;false 只在正中画一个。 |
 | TileWidth | int | 200 | 平铺单元宽(像素);不小于 16。 |
 | TileHeight | int | 140 | 平铺单元高(像素);不小于 16。 |
-| Color | Color | Color.Empty | 水印颜色;Empty 跟随当前主题的 TextFillSecondary 文字色。 |
+| WatermarkColor | Color | Color.Empty | 水印颜色;Empty 跟随当前主题的 TextFillSecondary 文字色。 |
 | FontSize | float | 20 | 水印字号(96 dpi 下的像素值,内部按控件 DPI 缩放);不小于 6。 |
 
 ### 事件
@@ -912,6 +912,7 @@ overlay.BringToFront();
 - 绘制发生在 OnPaint:先走统一的背景绘制(背景透明时透出宿主),再逐格画文字;Panel 的子控件永远绘制在其上,所以"水印垫在内容下"就把内容做成它的子控件,"水印盖在内容上"就把它整体叠放为兄弟控件并 BringToFront。
 - 覆盖层用法下,水印区域会拦截鼠标点击(WinForms 容器不点击穿透),需要放行时置 Enabled = false 或按时序只短暂显示。
 - Tile 平铺从 (-1, -1) 格开始、行列数按 宽/TileWidth + 2 计算,保证旋转后边缘无缝;平铺密度由 TileWidth/TileHeight 控制,与 Text 长度无关,文字过长会在格内被裁切(绘制带 NoWrap、居中)。
-- 最终透明度 = 主题文字色(或自定 Color)自身 alpha × Opacity;Color 跟随主题,深浅色切换时水印自动反色,自定 Color 则固定不变。
+- 最终透明度 = 主题文字色(或自定 WatermarkColor)自身 alpha × Opacity;WatermarkColor 跟随主题,深浅色切换时水印自动反色,自定 WatermarkColor 则固定不变。
+- 颜色属性名为 `WatermarkColor` 而不是 `Color`:后者会与 `Control` 体系里"颜色"惯例混淆,且 Panel 本身已有 `BackColor`/`ForeColor`,单名 `Color` 在属性浏览器里含义不清。
 - FontSize 按控件所在窗口的 DPI 缩放(ControlHelper.DpiOf),TileWidth/TileHeight、Angle 不缩放;高 DPI 下想让格子同步变大需自行调整。
 - 文字用 FluentTypography.BodyStrong 字体族的粗体绘制;背景随 ApplicationThemeManager 换主题自动重绘(ThemeSubscription)。

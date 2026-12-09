@@ -224,6 +224,8 @@ Split-flap clock: each hour/minute/second digit sits on its own dark card, and a
 | Is24Hour | bool | true | The hour cards run 00–23 or 12-hour; in 12-hour mode an AM/PM label is drawn to the right of the card row. |
 | DigitSize | Size | 46×66 | Base size of one digit card (scaled by DPI); assignments clamp the width to at least 16 and the height to at least 24. |
 | FlipDuration | int | 320 | Milliseconds a flap takes to fold down; 0 snaps the digit with no animation, negative values clamp to 0. |
+| CardBackColor | Color | Color.Empty | Card surface colour; Color.Empty follows the theme's `ControlStrongFillDefault` (translucent dark grey in light, translucent pale grey in dark), and the control repaints on assignment. |
+| CardForeColor | Color | Color.Empty | Digit colour; while empty it is chosen dark or light from the composited card surface, and an explicit value is used as given. |
 
 ### Events
 
@@ -259,7 +261,7 @@ Controls.Add(flip);
 - Default size 320×92, `TabStop = false`, no mouse or keyboard handling; the card row is centered inside the control.
 - Two internal timers drive the control: the system-time timer runs at a 1000 ms interval (only while UseSystemTime = true, Enabled = true and the handle is created — hiding the control does not stop it), and the animation timer runs at 15 ms (about 66 fps), starting only while some card is mid-flap and stopping itself once all cards have landed. The fold decelerates with a quadratic ease-out, and changing FlipDuration mid-animation is picked up on the next tick from the already elapsed time.
 - Each card is built from a top half, a bottom half and a moving flap: during the first half of the fold the old digit's top swings down, during the second half the new digit's bottom unfolds, with the flap and its digit squeezed together and a shadow whose strength tracks the fold, over a permanent crease line.
-- The card surface (dark gray) and the digit ink (near white) are fixed color constants that do not follow the light/dark theme; the digits are bold in the library's resolved font family; only the colon separator dots and the AM/PM label read from the palette, switching to the disabled color when Enabled = false.
+- The card surface comes from the palette's `ControlStrongFillDefault` and the digit ink is picked dark or light from the composited card, so both themes get the strongest available contrast; the crease line is the ink at 47% opacity. The digits are bold in the library's resolved font family, and the colon separator dots and AM/PM label come from the palette as well. With `Enabled = false` the digits drop to 47% opacity.
 - Changing ShowSeconds or Is24Hour resets the internal digit cache, so the next frame lands on the new layout directly without playing a flip.
 - Each card tracks its own digit and fold progress: within a pair, only the position whose value changed flips while its neighbour stays put.
 - The digit font size is recomputed as roughly 0.62 × the card height and cached, rebuilt when the card size or the DPI changes; layout metrics (4-unit card gaps, a 14-unit colon column, a 30-unit AM/PM column) all scale with the DPI.
@@ -269,7 +271,7 @@ Controls.Add(flip);
 - Both timers are `System.Windows.Forms.Timer`; ticks and TimeChanged are dispatched on the UI thread.
 - Internal state is allocated for up to 8 digit slots; the clock display uses at most 6, so the cap is never reached.
 - The display is accurate to the second only — milliseconds affect neither layout nor animation; the row is laid out centered by its content width and does not scale down with the control, so a control narrower than the content clips the outer cards, and midnight 00 renders as 12 in 12-hour mode.
-- Switching themes with `ApplicationThemeManager.Apply(ApplicationTheme.Light|Dark)` only changes the separator dots and the AM/PM label here; the cards themselves stay dark by design.
+- Switching themes with `ApplicationThemeManager.Apply(ApplicationTheme.Light|Dark)` recomputes the card surface, the digits, the crease, the separator dots and the AM/PM label together; a colour you set through `CardBackColor` or `CardForeColor` stays exactly as given.
 
 ## FluentCalendarWithClock
 

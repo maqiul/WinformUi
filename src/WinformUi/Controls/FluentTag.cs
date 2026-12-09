@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
@@ -332,7 +333,7 @@ namespace WinformUi.Controls
 
     /// <summary>
     /// Wrapping host for <see cref="FluentTag"/> chips with an optional row cap that collapses
-    /// the rest behind a "+N" chip (the reference TagContainer).
+    /// the rest behind a "+N" chip.
     /// </summary>
     [ToolboxItem(true)]
     [DefaultEvent("TagRemoved")]
@@ -409,7 +410,7 @@ namespace WinformUi.Controls
 
         [Browsable(false)]
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-        public IList<FluentTag> Tags => _tags;
+        public IList<FluentTag> Tags => new ReadOnlyCollection<FluentTag>(_tags);
 
         /// <summary>Number of tags hidden behind the "+N" chip.</summary>
         [Browsable(false)]
@@ -442,22 +443,14 @@ namespace WinformUi.Controls
 
         public void RemoveTag(FluentTag tag)
         {
-            if (tag == null)
+            if (tag == null || !_tags.Contains(tag))
             {
                 return;
             }
 
-            int index = _tags.IndexOf(tag);
-            if (index < 0)
-            {
-                return;
-            }
-
-            _tags.RemoveAt(index);
+            // The bookkeeping lives in OnControlRemoved, so both removal paths share one route and
+            // cannot drift apart.
             Controls.Remove(tag);
-            PerformLayout();
-            Invalidate();
-            TagRemoved?.Invoke(this, new FluentTagEventArgs(tag));
             tag.Dispose();
         }
 
@@ -467,6 +460,44 @@ namespace WinformUi.Controls
             {
                 RemoveTag(tag);
             }
+        }
+
+        protected override void OnControlAdded(ControlEventArgs e)
+        {
+            base.OnControlAdded(e);
+            FluentTag tag = e.Control as FluentTag;
+            if (tag == null || _tags.Contains(tag))
+            {
+                return;
+            }
+
+            // A chip dropped straight into Controls is adopted rather than ignored, so it takes part
+            // in the wrapping layout and the container policy like any AddTag chip.
+            if (!tag.CanRemoveExplicit)
+            {
+                tag.SetRemovePolicy(_canRemoveTags);
+            }
+
+            _tags.Add(tag);
+            PerformLayout();
+            Invalidate();
+            TagAdded?.Invoke(this, new FluentTagEventArgs(tag));
+        }
+
+        protected override void OnControlRemoved(ControlEventArgs e)
+        {
+            base.OnControlRemoved(e);
+            FluentTag tag = e.Control as FluentTag;
+            int index = tag == null ? -1 : _tags.IndexOf(tag);
+            if (index < 0 || IsDisposed)
+            {
+                return;
+            }
+
+            _tags.RemoveAt(index);
+            PerformLayout();
+            Invalidate();
+            TagRemoved?.Invoke(this, new FluentTagEventArgs(tag));
         }
 
         protected override void OnLayout(LayoutEventArgs e)
