@@ -241,9 +241,34 @@ Gallery 左侧导航覆盖全部控件分类,Settings 页可切换浅色 / 深�
 
 ## 版本说明
 
+### 1.7.1
+
+- **修掉手册「备注」里记着的九处设计瑕疵**,都属于属性看着能设、实际不生效或改完不通知的那类:
+  - `FluentWatermark` 的颜色属性改名 `WatermarkColor`,不再与继承来的 `Control.Color` 同名混淆,
+    未赋值时留空并跟随主题。
+  - `FluentShield` 的 `Text` 现在写入 `Status`(读回也是右段文案),属性窗口与序列化仍只认 `Status`。
+  - `FluentGotoTop` 切换 `Direction` 时只在图标仍是内置箭头才换字形,自定义图标不再被覆盖。
+  - `FluentTagContainer.Tags` 改为只读集合:丢进 `Controls` 的芯片会被收养,从 `Controls` 移除不留
+    悬挂项,`TagAdded` / `TagRemoved` 恰好一次,容器 Dispose 期间不再补发通知。
+  - `FluentButtonGroup` 多选模式下 `SelectedIndex` 跟随最后激活的段,关掉该段后回落到仍在的段,
+    并照常抛 `SelectedIndexChanged`。
+  - `FluentStepBar` 的 `Steps` / `Descriptions` 换成会通知的集合,增删改后立即重绘、无需手动
+    `Invalidate`;`StepIndex` 越界时按末步绘制,之后新增的步骤会把编号拉回范围内。以
+    `StringCollection` 类型的变量调用仍走基类成员,不触发重绘。
+  - `FluentRibbon` 的 `CommandHeight` 真正约束命令面板高度,带 `Description` 的项给出悬停提示,
+    提示随控件一同释放。
+  - `FluentCheckComboBox` 的勾选按对象身份跟随,在前面插入、删除或整体换列表都不再错位。
+  - `FluentFlipClock` 的数字墨色改为按合成卡片底色取对比(沿用 `FluentShield` 的判据),浅色与
+    深色主题下都清晰可读,不再跟随强调色。
+- **三处破坏性 API 变更**:`FluentWatermark.Color` 更名为 `WatermarkColor`;`FluentTagContainer.Tags`
+  由可写集合改为 `ReadOnlyCollection<FluentTag>`,增删请改用 `AddTag` / `RemoveTag`;
+  `FluentStepBar.Steps` / `Descriptions` 的声明类型由 `StringCollection` 变为会通知的派生集合,
+  成员与旧写法兼容。
+- 中英文手册同步改写六个分类文件,九个目标框架的 Release 构建零警告零错误。
+
 ### 1.7.0
 
-- **新增 35 个控件**,把参考实现里尚缺的高频件一次补齐:
+- **新增 35 个控件**,把高频缺失的控件一次补齐:
   - 输入 —— `FluentSearchBar`(搜索模式与延迟触发)、`FluentCheckComboBox`(带勾选的下拉)、
     `FluentPinBox`(掩码 / 钉住明文的口令格)、`FluentRangeSlider`(双拇指区间)、`FluentTimeBar`(时间刻度带)
   - 按钮与标签 —— `FluentButtonGroup`(单选 / 多选成组)、`FluentProgressButton`(按钮内嵌进度)、
@@ -329,6 +354,38 @@ FluentWrapPanel / FluentUniformGrid / FluentGridView / FluentTreeGrid / FluentTi
 Gallery 补充小组件与布局页,工具箱清单与中英文参考手册同步。
 
 ## Release notes
+
+### 1.7.1
+
+- **Nine design defects recorded in the manual's notes are fixed**, all of them properties that looked
+  settable but were ignored or never notified the control:
+  - `FluentWatermark` renames its colour property to `WatermarkColor`, so it no longer competes with the
+    inherited `Control.Color`; it stays empty until a theme supplies a value.
+  - `FluentShield` routes the inherited `Text` into `Status`, and reading it returns the verdict segment;
+    the property grid and serialization still speak only of `Status`.
+  - `FluentGotoTop` swaps its glyph on a `Direction` change only while the icon is still one of the
+    built-in arrows, so a customised icon survives.
+  - `FluentTagContainer.Tags` becomes a read-only collection: a chip dropped into `Controls` is adopted,
+    removing it from `Controls` leaves no dangling entry, `TagAdded` / `TagRemoved` fire exactly once, and
+    no notification is raised while the container disposes.
+  - `FluentButtonGroup` in Multiple mode moves `SelectedIndex` to the segment last switched on, falls back
+    to a segment still active when that one is switched off, and raises `SelectedIndexChanged` for each.
+  - `FluentStepBar.Steps` / `Descriptions` become a notifying collection, so an add, insert, remove or
+    clear repaints without a manual `Invalidate`; a `StepIndex` past the last step paints the last step,
+    and a step added later pulls the index back into range. Calling through a variable typed as
+    `StringCollection` still reaches the base members and skips the repaint.
+  - `FluentRibbon.CommandHeight` now bounds the command panel, and an item carrying a `Description`
+    opens a hover tooltip that is disposed with the control.
+  - `FluentCheckComboBox` tracks checks by object identity, so inserting in front, removing or
+    reassigning `Items` no longer shifts a check onto the wrong item.
+  - `FluentFlipClock` measures its digit ink off the composited card the way `FluentShield` does, so the
+    digits stay readable in both themes instead of following the accent colour.
+- **Three breaking API changes**: `FluentWatermark.Color` is now `WatermarkColor`;
+  `FluentTagContainer.Tags` is a `ReadOnlyCollection<FluentTag>`, so use `AddTag` / `RemoveTag` to change
+  the chips; `FluentStepBar.Steps` / `Descriptions` are declared as the notifying derived collection instead
+  of `StringCollection`, and its members stay compatible with the old calls.
+- The Chinese manual and its English mirror are updated across six category files; the Release build is
+  clean on all nine target frameworks.
 
 ### 1.7.0
 
@@ -460,7 +517,7 @@ dotnet pack src/WinformUi/WinformUi.csproj -c Release
 发布到 nuget.org(需要自己的账号与 API Key):
 
 ```bash
-dotnet nuget push src/WinformUi/bin/Release/WinformUi.1.7.0.nupkg \
+dotnet nuget push src/WinformUi/bin/Release/WinformUi.1.7.1.nupkg \
     --api-key <YOUR_API_KEY> --source https://api.nuget.org/v3/index.json
 ```
 
