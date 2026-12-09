@@ -23,6 +23,7 @@ namespace WinformUi.Gallery
             _navigation.MenuItems.Add(new NavigationViewItem("Home", SymbolRegular.Home24, typeof(HomePage)));
             _navigation.MenuItems.Add(new NavigationViewItem("Buttons", SymbolRegular.Keyboard24, typeof(ButtonsPage)));
             _navigation.MenuItems.Add(new NavigationViewItem("Inputs", SymbolRegular.Code24, typeof(InputsPage)));
+            _navigation.MenuItems.Add(new NavigationViewItem("Input Plus", SymbolRegular.Search24, typeof(InputPlusPage)));
             _navigation.MenuItems.Add(new NavigationViewItem("Date & Time", SymbolRegular.Calendar24, typeof(DateTimePage)));
             _navigation.MenuItems.Add(new NavigationViewItem("Progress", SymbolRegular.Star24, typeof(ProgressPage)));
             _navigation.MenuItems.Add(new NavigationViewItem("Collections", SymbolRegular.List24, typeof(CollectionsPage)));
@@ -30,7 +31,10 @@ namespace WinformUi.Gallery
             _navigation.MenuItems.Add(new NavigationViewItem("Dialogs", SymbolRegular.Alert24, typeof(DialogsPage)));
             _navigation.MenuItems.Add(new NavigationViewItem("Menus", SymbolRegular.Navigation24, typeof(MenusPage)));
             _navigation.MenuItems.Add(new NavigationViewItem("Widgets", SymbolRegular.ClipboardTextLtr24, typeof(WidgetsPage)));
+            _navigation.MenuItems.Add(new NavigationViewItem("Media", SymbolRegular.Image24, typeof(MediaPage)));
             _navigation.MenuItems.Add(new NavigationViewItem("Layouts", SymbolRegular.DataUsageToolbox24, typeof(LayoutsPage)));
+            _navigation.MenuItems.Add(new NavigationViewItem("Layout Plus", SymbolRegular.Grid24, typeof(LayoutPlusPage)));
+            _navigation.MenuItems.Add(new NavigationViewItem("Action Plus", SymbolRegular.AppsListDetail24, typeof(ActionPage)));
             _navigation.MenuItems.Add(new NavigationViewItem("Navigation", SymbolRegular.PanelLeft24, typeof(NavigationPage)));
             _navigation.FooterMenuItems.Add(new NavigationViewItem("Settings", SymbolRegular.Settings24, typeof(SettingsPage)));
 

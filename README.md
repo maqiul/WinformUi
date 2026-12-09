@@ -13,6 +13,9 @@
   可绑 DataTable / DataSet / BindingSource / 对象列表;设计器智能标记与原生 ComboBox 同款:
   "使用数据绑定项"勾选切换绑定 / 未绑定模式,未绑定模式提供"编辑项..."字符串集合编辑器,
   绑定模式提供"选择数据源"下拉与成员字段(.NET Framework 与 .NET 进程外设计器均支持)
+- 工具箱清单收录 105 项,按「按钮 / 基础 / 输入 / 日期时间 / 集合 / 导航 / 容器 / 反馈 / 展示 / 菜单」
+  分十个分类挂进 Visual Studio 工具箱;属性网格按 Data / Appearance / Layout / Behavior / Fluent 归类,
+  集合类属性提供与设计器同款的集合编辑器
 - 附带 Gallery 演示程序,覆盖全部控件与两种主题
 
 ## 文档索引
@@ -22,16 +25,16 @@
 
 | 文档 | 内容 | English |
 | --- | --- | --- |
-| [控件·按钮与基础](docs/controls-buttons.md) | Button / Toggle / Hyperlink / Split / DropDown / Label / Separator / Rating 等 | [en](docs/en/controls-buttons.md) |
-| [控件·输入](docs/controls-inputs.md) | TextBox / PasswordBox / NumberBox / AutoSuggestBox / CheckBox / RadioButton / ToggleSwitch / Slider / ComboBox 等 | [en](docs/en/controls-inputs.md) |
-| [控件·日期时间颜色](docs/controls-datetime.md) | Calendar / CalendarDatePicker / DatePicker / TimePicker / ColorPicker | [en](docs/en/controls-datetime.md) |
-| [控件·集合](docs/controls-collections.md) | ListBox / ListView / TreeView / DataGridView | [en](docs/en/controls-collections.md) |
+| [控件·按钮与基础](docs/controls-buttons.md) | Button / Toggle / Hyperlink / Split / DropDown / Label / Separator / Rating / ButtonGroup / ProgressButton / Shield / GotoTop / Tag | [en](docs/en/controls-buttons.md) |
+| [控件·输入](docs/controls-inputs.md) | TextBox / PasswordBox / NumberBox / AutoSuggestBox / CheckBox / RadioButton / ToggleSwitch / Slider / ComboBox / SearchBar / CheckComboBox / PinBox / RangeSlider / TimeBar | [en](docs/en/controls-inputs.md) |
+| [控件·日期时间颜色](docs/controls-datetime.md) | Calendar / CalendarDatePicker / DatePicker / TimePicker / ColorPicker / Clock / FlipClock / CalendarWithClock | [en](docs/en/controls-datetime.md) |
+| [控件·集合](docs/controls-collections.md) | ListBox / ListView / TreeView / DataGridView / Transfer / Pagination / PropertyGrid | [en](docs/en/controls-collections.md) |
 | [控件·导航与容器](docs/controls-navigation.md) | NavigationView / TabControl / BreadcrumbBar / StatusBar / Card / Expander / ScrollViewer | [en](docs/en/controls-navigation.md) |
-| [控件·小组件](docs/controls-widgets.md) | Icon / PictureBox / CodeBlock / RichTextBox / ScrollBar / ToolStrip / NotifyIcon / Toast | [en](docs/en/controls-widgets.md) |
-| [控件·布局与窗口](docs/controls-layouts.md) | TabView / GridView / TreeGrid / WrapPanel / UniformGrid / TitleBar / ClientAreaBorder | [en](docs/en/controls-layouts.md) |
-| [控件·进度与反馈](docs/controls-feedback.md) | ProgressBar / ProgressRing / InfoBar / Badge / Snackbar / LoadingScreen / TaskbarProgress | [en](docs/en/controls-feedback.md) |
-| [控件·对话框与弹出](docs/controls-dialogs.md) | MessageBox / ContentDialog / Flyout / PopupForm / ToolTip | [en](docs/en/controls-dialogs.md) |
-| [控件·菜单](docs/controls-menus.md) | MenuStrip / ContextMenuStrip / Fluent 渲染器 | [en](docs/en/controls-menus.md) |
+| [控件·小组件](docs/controls-widgets.md) | Icon / PictureBox / CodeBlock / RichTextBox / ScrollBar / ToolStrip / NotifyIcon / Toast / Carousel / CoverFlow / CoverView / GifImage / CompareSlider / ChatBubble | [en](docs/en/controls-widgets.md) |
+| [控件·布局与窗口](docs/controls-layouts.md) | TabView / GridView / TreeGrid / WrapPanel / UniformGrid / FlexPanel / RelativePanel / CirclePanel / HoneycombPanel / WaterfallPanel / ElementGroup / TitleBar / ClientAreaBorder | [en](docs/en/controls-layouts.md) |
+| [控件·进度与反馈](docs/controls-feedback.md) | ProgressBar / ProgressRing / InfoBar / Badge / Snackbar / LoadingScreen / StepBar / TaskbarProgress | [en](docs/en/controls-feedback.md) |
+| [控件·对话框与弹出](docs/controls-dialogs.md) | MessageBox / ContentDialog / Flyout / PopupForm / Drawer / ToolTip | [en](docs/en/controls-dialogs.md) |
+| [控件·菜单](docs/controls-menus.md) | MenuStrip / ContextMenuStrip / Ribbon / Fluent 渲染器 | [en](docs/en/controls-menus.md) |
 | [窗口](docs/window.md) | FluentWindow、Mica/Acrylic/Tabbed 背景与回退 | [en](docs/en/window.md) |
 | [主题系统](docs/theming.md) | 主题 API、完整设计令牌表、强调色派生、字体排印、自定义控件接入 | [en](docs/en/theming.md) |
 
@@ -198,15 +201,17 @@ Color text = ApplicationThemeManager.Palette.TextFillPrimary;
 | 分类 | 控件 |
 | --- | --- |
 | 窗口 | `FluentWindow`(Mica/Acrylic/Tabbed 背景、深色标题栏) |
-| 按钮 | `FluentButton`(`Appearance` 九种外观、`Icon`)、`FluentToggleButton`、`FluentHyperlinkButton`、`FluentSplitButton`、`FluentDropDownButton` |
+| 按钮 | `FluentButton`(`Appearance` 九种外观、`Icon`)、`FluentToggleButton`、`FluentHyperlinkButton`、`FluentSplitButton`、`FluentDropDownButton`、`FluentButtonGroup`(单选 / 多选成组)、`FluentProgressButton`(按钮内嵌进度)、`FluentGotoTop`(滚动回顶按钮)、`FluentShield`、`FluentTag`、`FluentTagContainer` |
 | 基础 | `FluentLabel`、`FluentSeparator`、`FluentAnchor`、`FluentIcon`、`FluentPictureBox`、`FluentScrollBar`、`FluentCodeBlock` |
-| 输入 | `FluentTextBox`、`FluentRichTextBox`、`FluentMaskedTextBox`、`FluentPasswordBox`、`FluentNumberBox`、`FluentAutoSuggestBox`、`FluentCheckBox`、`FluentRadioButton`、`FluentToggleSwitch`、`FluentSlider`、`FluentComboBox`、`FluentDropDownList`、`FluentRatingControl`、`FluentThumbRate` |
-| 日期 / 时间 / 颜色 | `FluentCalendar`、`FluentCalendarDatePicker`、`FluentDatePicker`、`FluentTimePicker`、`FluentColorPicker` |
-| 集合 | `FluentListBox`、`FluentCheckedListBox`、`FluentListView`、`FluentTreeView`、`FluentDataGridView`、`FluentGridView`、`FluentTreeGrid` |
-| 导航 / 容器 | `FluentNavigationView`、`FluentPage`、`FluentFrame`、`FluentTabControl`、`FluentTabPage`、`FluentTabView`、`FluentBreadcrumbBar`、`FluentStatusBar`、`FluentStatusStrip`、`FluentSplitContainer`、`FluentWrapPanel`、`FluentUniformGrid`、`FluentCard`、`FluentCardAction`、`FluentCardColor`、`FluentExpander`、`FluentCardExpander`、`FluentScrollViewer`、`FluentTitleBar`、`FluentClientAreaBorder` |
-| 进度 / 反馈 | `FluentProgressBar`、`FluentProgressRing`、`FluentArc`、`FluentInfoBar`、`FluentBadge`、`FluentInfoBadge`、`FluentSnackbar`、`FluentLoadingScreen`、`FluentErrorProvider`、`FluentToast`、`FluentNotifyIcon`、`FluentTaskbarProgress`(组件) |
-| 对话框 / 弹出 | `FluentMessageBox`、`FluentContentDialog`、`FluentFlyout`、`FluentPopupForm`、`FluentToolTip` |
-| 菜单 | `FluentMenuStrip`、`FluentToolStrip`、`FluentContextMenuStrip`;原生 `ToolStrip` / `MenuStrip` 可换用 `FluentToolStripRenderer` + `FluentColorTable` |
+| 输入 | `FluentTextBox`、`FluentRichTextBox`、`FluentMaskedTextBox`、`FluentPasswordBox`、`FluentNumberBox`、`FluentAutoSuggestBox`、`FluentCheckBox`、`FluentRadioButton`、`FluentToggleSwitch`、`FluentSlider`、`FluentComboBox`、`FluentDropDownList`、`FluentRatingControl`、`FluentThumbRate`、`FluentSearchBar`、`FluentCheckComboBox`、`FluentPinBox`、`FluentRangeSlider`(双拇指区间)、`FluentTimeBar` |
+| 日期 / 时间 / 颜色 | `FluentCalendar`、`FluentCalendarDatePicker`、`FluentDatePicker`、`FluentTimePicker`、`FluentColorPicker`、`FluentClock`、`FluentFlipClock`、`FluentCalendarWithClock` |
+| 集合 | `FluentListBox`、`FluentCheckedListBox`、`FluentListView`、`FluentTreeView`、`FluentDataGridView`、`FluentGridView`、`FluentTreeGrid`、`FluentTransfer`、`FluentPagination`、`FluentPropertyGrid` |
+| 布局面板 | `FluentWrapPanel`、`FluentUniformGrid`、`FluentFlexPanel`(方向 / 对齐 / 换行)、`FluentRelativePanel`(链式相对约束)、`FluentCirclePanel`、`FluentHoneycombPanel`、`FluentWaterfallPanel`、`FluentElementGroup`、`FluentTransitioningContentControl`、`FluentWatermark` |
+| 展示 / 媒体 | `FluentCarousel`、`FluentCoverFlow`、`FluentCoverView`、`FluentGifImage`、`FluentCompareSlider`、`FluentPreviewSlider`、`FluentChatBubble` |
+| 导航 / 容器 | `FluentNavigationView`、`FluentPage`、`FluentFrame`、`FluentTabControl`、`FluentTabPage`、`FluentTabView`、`FluentBreadcrumbBar`、`FluentStatusBar`、`FluentStatusStrip`、`FluentSplitContainer`、`FluentCard`、`FluentCardAction`、`FluentCardColor`、`FluentExpander`、`FluentCardExpander`、`FluentScrollViewer`、`FluentTitleBar`、`FluentClientAreaBorder` |
+| 进度 / 反馈 | `FluentProgressBar`、`FluentProgressRing`、`FluentArc`、`FluentInfoBar`、`FluentBadge`、`FluentInfoBadge`、`FluentSnackbar`、`FluentLoadingScreen`、`FluentErrorProvider`、`FluentStepBar`、`FluentToast`、`FluentNotifyIcon`、`FluentTaskbarProgress`(组件) |
+| 对话框 / 弹出 | `FluentMessageBox`、`FluentContentDialog`、`FluentFlyout`、`FluentPopupForm`、`FluentDrawer`、`FluentToolTip` |
+| 菜单 / 命令区 | `FluentMenuStrip`、`FluentToolStrip`、`FluentContextMenuStrip`、`FluentRibbon`;原生 `ToolStrip` / `MenuStrip` 可换用 `FluentToolStripRenderer` + `FluentColorTable` |
 
 输入类控件提供圆角外壳、`PlaceholderText`、`Icon`(左侧符号图标);
 `FluentMaskedTextBox` 内嵌原生掩码编辑器,保留输入掩码、拒绝输入提示、类型校验与完整编辑行为。
@@ -235,6 +240,37 @@ Gallery 左侧导航覆盖全部控件分类,Settings 页可切换浅色 / 深�
 自定义强调色、切换窗口背景类型,所有页面两种主题均经过验证。
 
 ## 版本说明
+
+### 1.7.0
+
+- **新增 35 个控件**,把参考实现里尚缺的高频件一次补齐:
+  - 输入 —— `FluentSearchBar`(搜索模式与延迟触发)、`FluentCheckComboBox`(带勾选的下拉)、
+    `FluentPinBox`(掩码 / 钉住明文的口令格)、`FluentRangeSlider`(双拇指区间)、`FluentTimeBar`(时间刻度带)
+  - 按钮与标签 —— `FluentButtonGroup`(单选 / 多选成组)、`FluentProgressButton`(按钮内嵌进度)、
+    `FluentShield`(安全等级徽牌按钮)、`FluentGotoTop`(动画回顶)、`FluentTag`、`FluentTagContainer`(行数上限 + `+N` 溢出芯片)
+  - 布局面板 —— `FluentFlexPanel`(方向 / 对齐 / 换行)、`FluentRelativePanel`(链式相对约束)、
+    `FluentCirclePanel`、`FluentHoneycombPanel`、`FluentWaterfallPanel`、`FluentElementGroup`、
+    `FluentTransitioningContentControl`(转场换页)、`FluentWatermark`(平铺水印容器)
+  - 数据 —— `FluentTransfer`(双列移动)、`FluentPagination`(页码 / 汇总 / 省略号折叠)、
+    `FluentPropertyGrid`(反射驱动的属性网格,支持 `Category` / `DisplayName` / `Description` / `ReadOnly` 特性)
+  - 时间与媒体 —— `FluentClock`、`FluentFlipClock`、`FluentCalendarWithClock`、`FluentCarousel`、
+    `FluentCoverFlow`、`FluentCoverView`、`FluentGifImage`、`FluentCompareSlider`、`FluentPreviewSlider`、`FluentChatBubble`
+  - 命令与流程 —— `FluentRibbon`(选项卡 + 组 + 大小项)、`FluentStepBar`(线性步骤)、`FluentDrawer`(四边滑出面板)
+- **Gallery 新增四页**:Input Plus / Media / Layout Plus / Action Plus,35 个新控件逐个有可交互演示,
+  浅色与深色主题均已逐页截图核对。
+- **工具箱清单扩到 105 项**,新增「WinformUi 展示」分类;新控件的属性同样按 Data / Appearance /
+  Layout / Behavior / Fluent 归类,集类型属性(如 `FluentRibbon.Tabs`)走设计器集合编辑器。
+- **中英文参考手册**新增约 5100 行,每个新控件含属性表、事件表、枚举成员表、可照抄示例与备注,
+  中英两份逐节镜像。
+- **顺带修掉的问题**:`FluentFlexPanel` 在 `Direction = Column` 时对 AutoSize 子项仍沿 X 轴步进;
+  `FluentTagContainer` 的 `+N` 溢出芯片会被排到行数上限之外而看不见;`FluentTimeBar` 与
+  `FluentCoverFlow` 的标签在密排时互相压字(现按步距抽稀 / 限宽);`FluentPropertyGrid` 在
+  `IsReadOnly` 或属性自身 `[ReadOnly]` 时仍能用空格键、点击名称列翻转 bool;`FluentRibbon` 的
+  `SelectedIndex` 在存在隐藏选项卡时按原始集合编号写入而选错页(现统一为可见项编号);
+  `FluentTransitioningContentControl` 取快照失败时静默换页却不抛 `TransitionCompleted`;
+  `FluentCarousel.ItemClicked` 声明为 `EventHandler` 却传 `MouseEventArgs`(现为
+  `EventHandler<MouseEventArgs>`);`FluentClock` / `FluentFlipClock` 在控件隐藏后仍每秒走时。
+- 九个目标框架与 1.6.0 相同(`net46` ~ `net48` 加 `net6.0-windows` ~ `net10.0-windows`),无破坏性 API 变更。
 
 ### 1.6.0
 
@@ -293,6 +329,47 @@ FluentWrapPanel / FluentUniformGrid / FluentGridView / FluentTreeGrid / FluentTi
 Gallery 补充小组件与布局页,工具箱清单与中英文参考手册同步。
 
 ## Release notes
+
+### 1.7.0
+
+- **35 new controls**, closing the gaps that came up most often:
+  - Input — `FluentSearchBar` (search modes and debounced raising), `FluentCheckComboBox` (drop-down with
+    check boxes), `FluentPinBox` (masked pin field with a reveal latch), `FluentRangeSlider` (two thumbs on
+    one track), `FluentTimeBar` (tick strip with selectable span)
+  - Buttons and tags — `FluentButtonGroup` (single or multiple selection), `FluentProgressButton` (progress
+    painted inside the button), `FluentShield`, `FluentGotoTop` (animated scroll-to-top), `FluentTag`,
+    `FluentTagContainer` (row limit plus a `+N` overflow chip)
+  - Layout panels — `FluentFlexPanel` (direction, justification, wrapping), `FluentRelativePanel` (chained
+    relative constraints), `FluentCirclePanel`, `FluentHoneycombPanel`, `FluentWaterfallPanel`,
+    `FluentElementGroup`, `FluentTransitioningContentControl` (animated page swap), `FluentWatermark`
+  - Data — `FluentTransfer` (two columns with move buttons), `FluentPagination` (page buttons, summary,
+    ellipsis folding), `FluentPropertyGrid` (reflection-driven grid honouring `Category`, `DisplayName`,
+    `Description` and `ReadOnly`)
+  - Time and media — `FluentClock`, `FluentFlipClock`, `FluentCalendarWithClock`, `FluentCarousel`,
+    `FluentCoverFlow`, `FluentCoverView`, `FluentGifImage`, `FluentCompareSlider`, `FluentPreviewSlider`,
+    `FluentChatBubble`
+  - Commands and workflow — `FluentRibbon` (tabs, groups, large and small items), `FluentStepBar`,
+    `FluentDrawer` (slides in from any edge)
+- **Four new Gallery pages**: Input Plus, Media, Layout Plus and Action Plus — every new control has an
+  interactive demo, and both themes were checked page by page through off-screen captures.
+- **The toolbox manifest grows to 105 items** with a new "WinformUi 展示" category; the new controls sort
+  their properties into Data / Appearance / Layout / Behavior / Fluent, and collection properties such as
+  `FluentRibbon.Tabs` open the designer's collection editor.
+- **The reference manual gains roughly 5,100 lines across both languages**: each new control gets a property
+  table, an event table, enum member tables, a copy-ready example and notes, with the English file mirroring
+  the Chinese one section by section.
+- **Fixed along the way**: `FluentFlexPanel` advanced auto-sizing children along the X axis even with
+  `Direction = Column`; the `+N` overflow chip in `FluentTagContainer` could be laid out past the row limit
+  and clipped away; `FluentTimeBar` and `FluentCoverFlow` labels collided when spacing got tight (labels are
+  now thinned or clipped to the pitch); `FluentPropertyGrid` still flipped a bool through the space bar or a
+  name-cell click while `IsReadOnly` or the property's own `[ReadOnly]` was in effect; `FluentRibbon` wrote
+  the raw collection index on selection, which picked the wrong page once a tab was hidden (both now use the
+  visible-tab numbering); `FluentTransitioningContentControl` swapped without raising `TransitionCompleted`
+  when a snapshot failed; `FluentCarousel.ItemClicked` was declared `EventHandler` but raised with
+  `MouseEventArgs` (now `EventHandler<MouseEventArgs>`); and `FluentClock` / `FluentFlipClock` kept ticking
+  once per second while hidden.
+- Same nine target frameworks as 1.6.0 (`net46` ~ `net48` plus `net6.0-windows` ~ `net10.0-windows`), no
+  breaking API changes.
 
 ### 1.6.0
 
@@ -383,7 +460,7 @@ dotnet pack src/WinformUi/WinformUi.csproj -c Release
 发布到 nuget.org(需要自己的账号与 API Key):
 
 ```bash
-dotnet nuget push src/WinformUi/bin/Release/WinformUi.1.6.0.nupkg \
+dotnet nuget push src/WinformUi/bin/Release/WinformUi.1.7.0.nupkg \
     --api-key <YOUR_API_KEY> --source https://api.nuget.org/v3/index.json
 ```
 

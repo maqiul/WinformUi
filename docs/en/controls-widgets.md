@@ -1,6 +1,6 @@
 # Widgets Reference
 
-This document covers the eight widgets in WinformUi: `FluentIcon` (symbol/image icon renderer), `FluentPictureBox` (rounded-corner picture box), `FluentCodeBlock` (syntax-highlighted code block), `FluentRichTextBox` (Fluent rich-text editing/read-only box), `FluentScrollBar` (thin dynamic scrollbar), `FluentToolStrip` (themed toolbar), `FluentNotifyIcon` (tray icon component), and `FluentToast` (in-app floating notification). All live in the `WinformUi.Controls` namespace; theme colors automatically reskin with the current palette of `ApplicationThemeManager`. Every control that subscribes to theme changes establishes the subscription when its handle is created and releases it in `Dispose`. Properties, events, and default values are all taken from the source code; the example snippets below omit `using` lines and can be dropped directly into form or page code.
+This document covers fifteen widgets in WinformUi: the eight basic widgets — `FluentIcon` (symbol/image icon renderer), `FluentPictureBox` (rounded-corner picture box), `FluentCodeBlock` (syntax-highlighted code block), `FluentRichTextBox` (Fluent rich-text editing/read-only box), `FluentScrollBar` (thin dynamic scrollbar), `FluentToolStrip` (themed toolbar), `FluentNotifyIcon` (tray icon component), and `FluentToast` (in-app floating notification) — plus seven media/presentation controls: `FluentGifImage` (animated image host), `FluentCompareSlider` (before/after comparison slider), `FluentPreviewSlider` (scrub slider with frame preview), `FluentCarousel` (slide show), `FluentCoverFlow` (cover flow), `FluentCoverView` (cover gallery), and `FluentChatBubble` (chat bubble). All live in the `WinformUi.Controls` namespace; theme colors automatically reskin with the current palette of `ApplicationThemeManager`. Every control that subscribes to theme changes establishes the subscription when its handle is created and releases it in `Dispose`. Properties, events, and default values are all taken from the source code; the example snippets below omit `using` lines and can be dropped directly into form or page code.
 
 ## FluentIcon
 
@@ -109,6 +109,423 @@ Controls.Add(banner);
 - The theme subscription is established in `OnHandleCreated`, and theme switches trigger an automatic repaint; the subscription is released in `Dispose`.
 - Instances whose `BackColor` was explicitly set are not changed to transparent by the theme-application logic.
 - Inherits PictureBox's Image lifecycle semantics: dispose the assigned `Image` yourself when you are done with it.
+
+## FluentGifImage
+
+An animated image host: it plays GIF-style multi-frame images inside a rounded, clipped surface with a Fluent elevation border, and can be frozen on any frame. Unlike `FluentPictureBox`, it takes over frame advancement and repaint pacing itself, making it the right choice for emoji animations, loading spinners, and similar content; static images work too, degrading to a rounded bordered image surface.
+
+### Properties
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| Image | Image | null | The picture to display; animated formats play frame by frame. Assigning a new image stops the old animation, resets `FrameIndex` to 0, and starts playing immediately if `AutoPlay` is true. DefaultProperty. |
+| SizeMode | PictureBoxSizeMode | Zoom | Supports Normal/Zoom/StretchImage/CenterImage, all honoring `Padding`; Zoom scales aspect-fit and centers. |
+| CornerRadius | int | 4 | Corner radius of the clipped surface, in raw pixels (not DPI-scaled); negative values are clamped to 0, 0 disables clipping. |
+| ShowBorder | bool | true | Draws a rounded elevation border when `CornerRadius > 0`, otherwise a 1px square border; turning it off leaves only the picture. |
+| AutoPlay | bool | true | Starts playing as soon as a picture is assigned; setting false stops frames immediately, setting true resumes. |
+| IsPlaying | bool | — | Read-only; whether frames are currently being advanced. |
+| CanAnimate | bool | — | Read-only; whether the assigned picture is multi-frame (`ImageAnimator.CanAnimate`). |
+| FrameIndex | int | — | Read-only; frame ticks received since the picture was assigned; stays 0 for a static image. |
+
+### Methods
+
+| Method | Description |
+| --- | --- |
+| Play() | Starts advancing frames; note that it also sets `AutoPlay` back to true. |
+| Pause() | Stops frame advancement and freezes the picture on the current frame; a later `Play()` continues from that frame instead of restarting. |
+
+### Example
+
+```csharp
+var gif = new FluentGifImage
+{
+    Location = new Point(16, 16),
+    Size = new Size(160, 160),
+    CornerRadius = 8
+};
+gif.Image = Image.FromFile(@"Assets\loading.gif");
+
+var toggle = new FluentButton { Text = "Pause", AutoSize = true, Location = new Point(16, 188) };
+toggle.Click += (s, e) =>
+{
+    if (gif.IsPlaying) { gif.Pause(); toggle.Text = "Play"; }
+    else { gif.Play(); toggle.Text = "Pause"; }
+};
+
+Controls.Add(gif);
+Controls.Add(toggle);
+
+// Static pictures work too: the control degrades to a rounded bordered image surface
+var still = new FluentGifImage
+{
+    Image = Image.FromFile(@"Assets\logo.png"),
+    Size = new Size(96, 96),
+    CornerRadius = 48,
+    ShowBorder = false,
+    Location = new Point(190, 16)
+};
+
+Controls.Add(still);
+```
+
+### Notes
+
+- The animation is driven by GDI+'s `ImageAnimator`, not a timer owned by the control: after registration, the frame-changed callback increments `FrameIndex` and marshals an `Invalidate` through `BeginInvoke`, and the actual frame switch happens via `ImageAnimator.UpdateFrames` during painting. The control therefore needs a running message loop; before the handle exists it falls back to a direct invalidate.
+- The control does not own `Image`: replacing the picture does not dispose the old one, and `Dispose` only stops the animation without releasing the picture. The assigned `Image` must stay alive throughout playback and be disposed by the caller afterwards.
+- To restart from the first frame, assign `Image` again (assigning the same reference short-circuits via ReferenceEquals, so assign null first).
+- The constructor sets `TabStop = false` and turns off the `Selectable` style: never focusable, excluded from the tab order.
+- A static picture (`CanAnimate == false`) renders as a single frame; `Play`/`Pause` are no-ops.
+- The corner clip affects painting only, not the rectangular hit area; the control never responds to the mouse, and the default size is 160×160.
+- Border and backing colors follow the theme (the base class subscribes when the handle is created and releases it in Dispose); theme switches repaint instantly.
+- With Zoom, an image whose width or height is ≤ 0 degrades to filling the usable rectangle inside `Padding` instead of throwing.
+
+## FluentCompareSlider
+
+A before/after image comparison slider: a vertical divider with a circular handle splits the surface in two, showing `BeforeImage` left of the line and `AfterImage` right of it; dragging or clicking anywhere in the area moves the divider. Built for "original vs. enhanced" style wipes.
+
+### Properties
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| BeforeImage | Image | null | Image shown left of the divider; when null, the left half shows the backing fill. |
+| AfterImage | Image | null | Image shown right of the divider; when null, the right half shows the backing fill. |
+| Value | double | 50 | Divider position as a percentage of the control width, range 0–100; out-of-range assignments are clamped, and every actual change (drag, keyboard, code) raises `ValueChanged`. DefaultEvent. |
+| ImageLayout | PictureBoxSizeMode | Zoom | How both images are laid out over the full control area: Zoom/Normal scale aspect-fit and center, StretchImage fills, CenterImage keeps native size centered. |
+| CornerRadius | float | 4 (FluentGraphics.ControlCornerRadius) | Corner radius of the clipped surface; negative values are clamped to 0. |
+
+### Events
+
+| Event | Description |
+| --- | --- |
+| ValueChanged | Raised after `Value` actually changes; the argument is EventArgs.Empty and the new value is read from the `Value` property. |
+
+### Example
+
+```csharp
+var compare = new FluentCompareSlider
+{
+    Location = new Point(16, 16),
+    Size = new Size(320, 200)
+};
+compare.BeforeImage = new Bitmap(@"Assets\original.jpg");
+compare.AfterImage = new Bitmap(@"Assets\enhanced.jpg");
+compare.ValueChanged += (s, e) => Console.WriteLine("Split at: {0:F1}%", compare.Value);
+
+// Readout: sync the percentage into a label; after a click focuses the control, the arrow keys step it
+var readout = new FluentLabel { Text = "50.0%", AutoSize = true, Location = new Point(16, 222) };
+compare.ValueChanged += (s, e) => readout.Text = compare.Value.ToString("F1") + "%";
+
+// Reset button: code assignment raises ValueChanged the same way
+var reset = new FluentButton { Text = "Reset", AutoSize = true, Location = new Point(16, 250) };
+reset.Click += (s, e) => compare.Value = 50;
+
+Controls.Add(compare);
+Controls.Add(readout);
+Controls.Add(reset);
+```
+
+### Notes
+
+- Both images are fitted across the entire control area and then clipped by the divider — they are not scaled into their own halves. The two images must share size and composition to get the "same-spot wipe" effect.
+- Divider X = `Value / 100 × Width`, computed in raw pixels without DPI scaling; pressing the left button jumps to the press position and dragging follows the pointer — the handle itself does not have to be hit.
+- Keyboard: `Left`/`Right` step by 1, holding Shift steps by 10, `Home`/`End` go to 0/100; the base class focuses the control on left click, and the focus visual follows `ShowFocusCues`.
+- The handle is a 30px circle filled with `AcrylicBackgroundFillDefault` blended over the parent and outlined with a 1px `TextOnAccentPrimary` pen, carrying `SymbolRegular.ChevronLeft24`/`ChevronRight24` glyphs; the divider is a 2px `TextOnAccentPrimary` line painted outside the clip.
+- The divider and handle always sit on top; `CornerRadius` clips only the images and backing fill, never the divider.
+- Both images may be null: the surface then shows the blended `ControlAltFillQuarternary` backing plus the divider, effectively a plain slider.
+- Assigning a value equal to the current one (or equal after clamping) does not raise `ValueChanged`; while dragging, `Value` changes at double precision, so the event fires at pointer-move frequency — keep handlers cheap.
+- With `Enabled = false` a washed overlay is painted and mouse dragging is ignored, while code assignment and keyboard stepping still work.
+- The control takes no ownership of either image; the caller disposes the assigned `Image` objects.
+- It derives from `FluentControlBase`: focusable, tracks `IsHovered`/`IsPressed` internally, subscribes to the theme when the handle is created and releases it in Dispose; the backing behind image-less areas blends `ControlAltFillQuarternary` over the parent.
+- Defined in the same source file as `FluentPreviewSlider` (next section) but with a different job: this one is "two images, split-screen comparison", that one is "one image, drag to scrub out frames".
+- Default size is 320×200; the constructor presets the cursor to `SizeWE`. There are no business methods to call; derived classes may override `protected virtual OnValueChanged(EventArgs)`.
+
+## FluentPreviewSlider
+
+A scrub slider with a live preview: it shows a main image with a progress track at the bottom, and while the thumb is dragged a non-activating popup appears above it displaying the frame for the current value. Frames come either from a `FrameProvider` delegate or from `Image` sliced into horizontally equal-width frames — a film strip. Unlike `FluentCompareSlider`, this control has a single image and a single value: it is meant for video scrubbing, not image comparison.
+
+### Properties
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| Image | Image | null | Main image, drawn above the track; when `FrameCount > 1` it is interpreted as a horizontally ordered film strip of equal-width, full-height frames. |
+| FrameProvider | Func&lt;double, Image&gt; | null | A "value → preview frame" delegate; takes priority over `FrameCount`. Hidden from the designer. |
+| FrameCount | int | 1 | Number of equal-width frames sliced horizontally from `Image`; clamped to ≥ 1; 1 previews the whole image. |
+| Minimum / Maximum | double | 0 / 100 | Value range; changing either re-clamps the current `Value` through its setter. |
+| Value | double | 0 | Current value, clamped to [Minimum, Maximum] on assignment; changes while dragging also refresh the preview popup. The DefaultEvent is ValueChanged. |
+| PreviewWidth / PreviewHeight | int | 160 / 90 | Client size of the preview popup; floors are clamped to 32 / 24. |
+
+### Events
+
+| Event | Description |
+| --- | --- |
+| ValueChanged | Raised whenever `Value` actually changes (code, dragging, or keyboard). |
+| DragStarted | Raised the moment the left button goes down — dragging starts immediately, with no movement threshold. |
+| DragCompleted | Raised when the left button is released, after the preview popup has been dismissed. |
+
+### Example
+
+```csharp
+var scrub = new FluentPreviewSlider
+{
+    Location = new Point(16, 16),
+    Size = new Size(320, 200),
+    Image = new Bitmap(@"Assets\filmstrip.png"), // 10 equal-width frames side by side
+    FrameCount = 10,
+    PreviewWidth = 160,
+    PreviewHeight = 90
+};
+scrub.ValueChanged += (s, e) => Console.WriteLine("Position: {0:F1}", scrub.Value);
+
+// Or supply frames through a delegate
+scrub.FrameProvider = value =>
+{
+    var bmp = new Bitmap(160, 90);
+    using (Graphics g = Graphics.FromImage(bmp))
+    {
+        g.Clear(Color.Black);
+        g.DrawString(value.ToString("F0"), SystemFonts.DefaultFont, Brushes.White, 4, 4);
+    }
+    return bmp;
+};
+
+Controls.Add(scrub);
+```
+
+### Notes
+
+- The preview popup is an internal `FluentPopupForm` (`NoActivate = true`, never steals focus), anchored above the thumb (its bottom edge 10px above the control's top), clamped horizontally into the working area of the containing screen; when there is no room above it flips below the control. The popup is created lazily on first drag and disposed with the control.
+- Frame source priority: `FrameProvider` > `Image` sliced into `FrameCount` equal-width frames > the whole `Image`. Ownership rule: when the popup swaps frames or the drag ends, the control disposes the preview image it just showed — unless it is the same object as `Image`. So `FrameProvider` must return a freshly created bitmap on each call; never return a cached object you keep using, and never dispose the returned image yourself. Bitmaps sliced from the film strip are managed the same way.
+- Fixed geometry: the bottom strip band is 28px tall, the track is 4px thick inset 9px on each side, the thumb is 14px across; the main image occupies `Height - 28`. The surface corner radius is fixed at `FluentGraphics.ControlCornerRadius` (4) and is not configurable.
+- Pressing the left button anywhere immediately jumps `Value` to that x position and starts dragging — the thumb does not have to be hit; the cursor is `Hand`.
+- Keyboard: `Left`/`Right` step by (Maximum − Minimum)/100, `Home`/`End` jump to the bounds.
+- The control does not own `Image`, and the caller disposes it; with a degenerate range (`Minimum > Maximum`) `Value` clamps to `Minimum`.
+
+## FluentCarousel
+
+A slide show: one picture at a time, with dot indicators and side arrows painted over the surface and a title/subtitle drawn on a gradient band at the bottom of the image; it supports auto-play, pause-on-hover, and keyboard stepping. Unlike `FluentCoverFlow`, only the current slide is visible (two coexist mid-transition), whereas the latter is a selection strip with several tiles in view.
+
+### Properties
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| Items | FluentCarouselItemCollection | empty | The slides, in order; serialized by content in the designer; inserting a null item throws ArgumentNullException. |
+| SelectedIndex | int | -1 (set to 0 automatically when the first item is added) | Current slide; an out-of-range assignment (≥ count) clamps to the last slide, a negative value or an empty collection yields -1 (no selection); assigning in code jumps instantly, without animation. DefaultProperty. |
+| Interval | int | 4000 | Milliseconds each slide stays up before auto-advancing; assignments are clamped to ≥ 200. |
+| TransitionDuration | int | 350 | Milliseconds the transition takes; 0 makes it instant; negative values are clamped to 0. |
+| Transition | FluentCarouselTransition | Slide | Transition effect. |
+| ImageFit | FluentCarouselImageFit | Zoom | How the image fills the slide frame. |
+| AutoScroll | bool | true | Whether an internal Timer advances the slides; the timer can only actually run with ≥ 2 items. |
+| PauseOnHover | bool | true | Pauses auto-play while the pointer is over the control; the timer is also held during a transition. |
+| ShowIndicators | bool | true | Dots centered at the bottom; clicking a dot jumps to that slide. |
+| ShowArrows | bool | true | 32px arrow buttons on both sides; clicking runs Previous/Next. |
+| ShowCaptions | bool | true | Draws the current slide's Title/Description over a 62px gradient band at the bottom. |
+| ItemCount | int | — | Read-only; number of slides. |
+| IsAnimating | bool | — | Read-only; whether a transition is in progress. |
+
+`FluentCarouselItem` members (the collection's item type, an `ExpandableObjectConverter`):
+
+| Member | Type | Default | Description |
+| --- | --- | --- | --- |
+| Image | Image | null | Slide picture; null paints a solid placeholder block. |
+| Title | string | "" | Head line at Subtitle size; null is treated as empty. |
+| Description | string | "" | Second line at Body size; null is treated as empty. |
+| Tag | object | null | Application data carried with the slide. |
+
+Constructors: `()`, `(Image, string)`, `(Image, string, string)`; the collection adds an `Add(Image, string)` convenience overload returning the new index.
+
+`FluentCarouselTransition` enum:
+
+| Member | Description |
+| --- | --- |
+| Slide | The new and old slides push each other along the strip (default). |
+| Fade | Cross-fade in place. |
+| None | Immediate switch, no animation. |
+
+`FluentCarouselImageFit` enum:
+
+| Member | Description |
+| --- | --- |
+| Zoom | Scale aspect-fill to cover the frame and crop the overflow. |
+| Fit | Scale aspect-fit so the whole image lands inside the frame, letterboxed and centered. |
+| Stretch | Stretch to fill, ignoring the aspect ratio. |
+| Center | Draw at native size, centered, no scaling. |
+
+### Events
+
+| Event | Description |
+| --- | --- |
+| SelectedIndexChanged | DefaultEvent; raised when the visible slide changes, including auto-clamping/auto-selection caused by collection edits. |
+| ItemClicked | Raised when the left button clicks an area that is not an arrow or a dot; the event is `EventHandler<MouseEventArgs>`, so the click coordinates arrive directly. |
+
+### Methods
+
+| Method | Description |
+| --- | --- |
+| Next() / Previous() | Go to the next/previous slide, wrapping around at both ends; with no selection (-1) `Next()` enters slide 0 and `Previous()` enters the last one. |
+
+### Example
+
+```csharp
+var carousel = new FluentCarousel
+{
+    Location = new Point(16, 16),
+    Size = new Size(560, 260)
+};
+carousel.Items.Add(Image.FromFile(@"Assets\banner1.jpg"), "First banner");
+carousel.Items.Add(new FluentCarouselItem(new Bitmap(@"Assets\banner2.jpg"), "Second banner")
+{
+    Description = "Pictures are cropped aspect-fill by default"
+});
+carousel.Transition = FluentCarouselTransition.Fade;
+carousel.Interval = 3000;
+carousel.SelectedIndexChanged += (s, e) =>
+    Console.WriteLine("Slide: " + carousel.SelectedIndex);
+
+Controls.Add(carousel);
+```
+
+### Notes
+
+- Auto-play runs on an internal `Timer` that only starts when all of the following hold: `AutoScroll = true`, ≥ 2 items, the control is `Enabled`, the handle exists, and the pointer is neither hovering (with PauseOnHover) nor mid-transition. A change on any of these axes (hover enter/leave, Enabled, selection) re-evaluates start/stop automatically.
+- Adding the first slide to an empty control automatically sets `SelectedIndex` to 0 and raises `SelectedIndexChanged`; removing items so the selection falls out of range clamps it back to the last slide and also raises the event; `Items.Clear()` returns it to -1. Assigning a negative value to `SelectedIndex` likewise yields -1, not 0.
+- The transition ticks every 15ms with a cubic ease-out curve, aligned to elapsed `DateTime.UtcNow` rather than tick counts, so dropped frames never stretch the animation; `TransitionDuration = 0` or `Transition = None` skips the animation timer entirely.
+- Assigning `SelectedIndex` in code jumps instantly; only `Next()`/`Previous()`/dot clicks play the animation.
+- All geometry is defined at 96 DIP and converted through `Scale()` by DPI: 32px arrows with a 10px margin, 7px dots with 6px spacing set 12px above the bottom edge, a 62px caption band; dot hit areas are inflated 4px on each side.
+- The control is focusable (a tab stop) and steps with `Left`/`Right`; the cursor becomes `Hand` over arrows and dots.
+- The control does not own slide images: after removing items or clearing the collection, the caller must still dispose the assigned `Image` objects.
+
+## FluentCoverFlow
+
+A cover flow: a horizontal strip where several tiles are visible at once — the focused tile sits full size in the middle while its neighbours shrink geometrically with distance and shear away from the center line; the focused tile wears a 2px accent frame. Selection moves via the arrow keys, the wheel, clicking a neighbour, or dragging the strip directly. Unlike `FluentCarousel`, it is a purely selection-driven presentation with no auto-play.
+
+### Properties
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| Items | FluentCoverItemCollection | empty | The tiles, in order; the item type is shared with `FluentCoverView`. |
+| SelectedIndex | int | -1 (set to 0 automatically when the first item is added) | The centered tile; a negative value or an empty collection yields -1, out-of-range clamps to the last tile; assignment animates (unlike `FluentCarousel`'s instant jump). DefaultProperty. |
+| ItemSize | Size | 150×112 | Size of the focused tile; neighbours scale from it; width and height are each clamped to ≥ 8. |
+| Overlap | int | 55 | A percentage, not pixels: the distance a neighbour advances toward the middle = `ItemSize.Width × Overlap/100 × neighbour scale factor`; clamped to 6–100. See the notes. |
+| NeighbourScale | int | 72 | Immediate-neighbour size as a percentage of the focused tile, decaying geometrically with distance (distance 2 means squared); clamped to 40–100. |
+| Perspective | int | 40 | How far neighbours lean away, as a percentage of tile height; clamped to 0–100; the focused tile never leans. |
+| ShowLabels | bool | true | Whether to draw `Label` under each tile; when on, 22px at the bottom of the control is reserved for the caption row. |
+| ItemCount | int | — | Read-only; number of tiles. |
+| SelectedItem | FluentCoverItem | — | Read-only; the focused tile, null when the strip is empty. |
+
+`FluentCoverItem` members (shared by `FluentCoverFlow` and `FluentCoverView`):
+
+| Member | Type | Default | Description |
+| --- | --- | --- | --- |
+| Image | Image | null | Tile face; null leaves a plain rounded panel. |
+| Label | string | "" | Line drawn under the tile; null is treated as empty. |
+| Description | string | "" | Second line, drawn only by `FluentCoverView`. |
+| Tag | object | null | Application data carried with the tile. |
+
+Constructors: `()`, `(Image, string)`, `(Image, string, string)`; the collection adds an `Add(Image, string)` overload returning the new index, and inserting null throws ArgumentNullException.
+
+### Events
+
+| Event | Description |
+| --- | --- |
+| SelectedIndexChanged | DefaultEvent; raised when the focused tile changes, including adjustments caused by collection edits. |
+| ItemClicked | Raised when a non-drag press is released over a tile: the tile is focused first, then the event fires with EventArgs.Empty. |
+
+### Methods
+
+| Method | Description |
+| --- | --- |
+| SelectNext() / SelectPrevious() | Focus the next/previous tile; clamped at both ends without wrapping (unlike `FluentCarousel.Next()`'s wrap-around); with no selection, `SelectNext()` enters tile 0 and `SelectPrevious()` enters the last one. |
+
+### Example
+
+```csharp
+var flow = new FluentCoverFlow
+{
+    Location = new Point(16, 16),
+    Size = new Size(520, 220)
+};
+string[] covers = { "album1.jpg", "album2.jpg", "album3.jpg", "album4.jpg", "album5.jpg" };
+foreach (string file in covers)
+{
+    flow.Items.Add(Image.FromFile(@"Assets\" + file), Path.GetFileNameWithoutExtension(file));
+}
+flow.ItemSize = new Size(180, 134);
+flow.Overlap = 75;   // Step = 180 × 0.75 = 135px, wide enough for most titles
+flow.SelectedIndex = 1;
+flow.ItemClicked += (s, e) => Console.WriteLine("Chose: " + flow.SelectedItem.Label);
+
+Controls.Add(flow);
+```
+
+### Notes
+
+- `Overlap` is a percentage rather than a pixel distance, the most common misconfiguration: each caption may be no wider than the step distance to the neighbour (floor 28 DIP), and when the step is narrower than the title the control caps the label at the step width and ellipsizes it. With the default tile width of 150 and `Overlap` 55 the step is only ~82px, so moderately long titles get truncated; keep `Overlap` at roughly 70 or more with the default `ItemSize`, or widen `ItemSize.Width`.
+- Strip animation ticks every 15ms over a fixed 260ms with a cubic ease-out; the control has no auto-play timer of any kind. Dragging stops the animation timer immediately, and releasing snaps to the nearest tile.
+- Only the focused tile and five on each side are drawn, painted far-to-near so the focused tile ends up on top; it gets a 2px `AccentFillDefault` frame and its face is inset 2px, while neighbours carry a distance-decaying alpha dim plus a dark outline.
+- The lean is not true 3D: GDI+ supports affine transforms only, so it is implemented as a vertical shear with the far edge pulled in, and `Perspective` sets the shear amount.
+- The wheel steps forward on the down scroll and back on the up scroll; pressing and dragging the strip by more than 6px enters drag mode (so single clicks still select and raise `ItemClicked`), movement maps by step distance, and release snaps.
+- Keyboard: `Left`/`Right` step, `Home`/`End` jump to the ends. The control is focusable.
+- The control does not own the tile images; the caller disposes them. Default size is 520×220.
+
+## FluentCoverView
+
+A cover gallery: tiles wrap into rows of equal size, each with its label and description in a caption band inside the tile, and the focused tile wears a 2px accent frame; when the content no longer fits, the wheel scrolls it row by row and a thin scrollbar is painted on the right. Unlike `FluentCoverFlow`, there is no shrinking or leaning, which suits dense library browsing. The `FluentCoverItem` type is shared with the cover flow (member table in the previous section).
+
+### Properties
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| Items | FluentCoverItemCollection | empty | The tiles, in order. |
+| SelectedIndex | int | -1 (set to 0 automatically when the first item is added) | The focused tile; a negative value or an empty collection yields -1, out-of-range clamps to the last tile; assignment auto-scrolls until the tile is fully in view. DefaultProperty. |
+| ItemSize | Size | 140×116 | Tile size including the caption: the bottom 34px is always reserved for label/description, so the face height is `Height - 34`; width and height are each clamped to ≥ 24. |
+| Gap | int | 8 | Spacing between tiles, applied to both directions; negative values are clamped to 0. |
+| Columns | int | 0 | Tiles per row; 0 computes as many as the current width allows, updating on resize. |
+| ShowDescription | bool | true | Whether the `Description` line is drawn under the label. |
+| ItemCount | int | — | Read-only; number of tiles. |
+| SelectedItem | FluentCoverItem | — | Read-only; the focused tile, null when the gallery is empty. |
+| RowCount | int | — | Read-only; rows the tiles need at the current width. |
+
+### Events
+
+| Event | Description |
+| --- | --- |
+| SelectedIndexChanged | DefaultEvent; raised when the focused tile changes, including adjustments caused by collection edits. |
+| ItemClicked | Raised when the left button goes down on a tile: the tile is focused first, then the event fires with EventArgs.Empty. |
+
+### Example
+
+```csharp
+var view = new FluentCoverView
+{
+    Location = new Point(16, 16),
+    Size = new Size(480, 320),
+    Columns = 3,
+    ItemSize = new Size(140, 116),
+    Gap = 10
+};
+for (int i = 1; i <= 9; i++)
+{
+    view.Items.Add(new FluentCoverItem(new Bitmap(@"Assets\thumb" + i + ".jpg"), "Item " + i)
+    {
+        Description = "Detail " + i
+    });
+}
+view.SelectedIndexChanged += (s, e) => Console.WriteLine("Selected: " + view.SelectedIndex);
+
+Controls.Add(view);
+```
+
+### Notes
+
+- There is neither auto-play nor an animation timer: selection, wheel, and resizing all repaint synchronously; the row layout is rebuilt from the current width on every paint, hit test, and scroll.
+- Each wheel notch (delta/120) scrolls exactly one row (row height + gap); the scroll offset is clamped to [0, content height − viewport height]. The 6px rounded thumb on the right appears only when the content exceeds the viewport (minimum length 28px); it is purely indicative — not clickable or draggable, so scroll with the wheel.
+- The caption lives inside `ItemSize`: label and description each take one line, truncated with an ellipsis; squeezing the height shrinks the face accordingly (floor 1px), so a height around 90 or above is recommended.
+- Tile faces are drawn aspect-fill cropped; the selected tile gets a 2px `AccentFillDefault` frame; hovered tiles brighten their background, gain a 1px `ControlStrokeDefault` outline, and switch the cursor to `Hand`.
+- Keyboard: `Left`/`Right` step ±1, `Up`/`Down` move by the current column count, `Home`/`End` jump to the ends; the control is focusable and paints a focus visual on the selected tile once focused.
+- The layout honors `Padding`: `Padding.Left/Top` set the grid origin and the viewport is `ClientSize` minus the padding; the right-side scrollbar thumb, however, hugs the control's right edge (inset 2px) regardless of padding.
+- Clicking empty space changes nothing; only a hit inside a tile rectangle triggers selection and `ItemClicked`, tested against the rectangles from the most recent layout pass.
+- Adding the first tile auto-selects index 0; removing tiles clamps an out-of-range selection back to the last tile and raises `SelectedIndexChanged`; the control does not own tile images.
+- Default size is 480×320.
 
 ## FluentCodeBlock
 
@@ -462,3 +879,78 @@ FluentToastHost host = FluentToast.Show("操作失败", "无法连接到服务�
 - Over-wide text is automatically truncated line-by-line with an ellipsis (LineLimit + EllipsisCharacter); two-line layout is used only when both title and body are non-empty, otherwise single-line.
 - Theme switches trigger an immediate repaint via the theme subscription; Dispose releases the auto-dismiss timer, the fade-out timer, and the subscription.
 - When `FluentNotifyIcon` restores the main window, it excludes toast host windows from the candidates so it never "activates" a notification window.
+
+## FluentChatBubble
+
+A chat bubble: an avatar disc, an optional display-name line, an optional picture, and word-wrapped text, all packed into a corner-flattened rounded bubble with an optional triangular tail pointing at the avatar. The control is `AutoSize`, growing and shrinking with its content; stack bubbles vertically in a panel to build a transcript, leaving left/right alignment to the container or explicit `Location`.
+
+### Properties
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| Text | string | "Message" | Message body, word-wrapped at `MaxContentWidth`. DefaultProperty. |
+| Header | string | "" | Small caption above the bubble content (usually a display name); null is treated as empty. |
+| Image | Image | null | Picture inside the bubble, drawn above the text; scaled aspect-fit within `MaxContentWidth`. |
+| Placement | FluentChatPlacement | Left | Bubble orientation; decides the avatar side, the flattened corner, and the tail direction. |
+| ShowAvatar | bool | true | Whether the 32px avatar disc is painted. |
+| AvatarGlyph | SymbolRegular | SymbolRegular.Person24 | Symbol centered on the avatar disc; `Empty` leaves just the disc. |
+| ShowTail | bool | false | Whether the tail triangle pointing at the avatar is drawn (7 wide × 12 tall at 96 DIP). |
+| UseAccent | bool | true | Whether the local (right) side uses the accent fill with inverted text; has no effect on the `Left` orientation. |
+| MaxContentWidth | int | 320 | Widest the content grows before text wraps, in device-independent pixels; assignments are clamped to ≥ 80. |
+
+`FluentChatPlacement` enum:
+
+| Member | Description |
+| --- | --- |
+| Left | Somebody else: avatar on the left, neutral bubble, bottom-left corner flattened, tail points left. |
+| Right | The local user: avatar on the right, accent-filled bubble, bottom-right corner flattened, tail points right. |
+
+### Methods
+
+| Method | Description |
+| --- | --- |
+| SizeToContent() | Recomputes the size from the current content and assigns it to `Size`; every content-property setter already calls it, so you only need it after appearance changes the control cannot observe (such as setting `Font` directly). |
+| GetPreferredSize(Size) | Overridden to return the measured size, for `AutoSize` and layout containers. |
+
+### Example
+
+```csharp
+var incoming = new FluentChatBubble
+{
+    Text = "The meeting notes are in your inbox, take a look when you can.",
+    Header = "Li",
+    Placement = FluentChatPlacement.Left,
+    Location = new Point(16, 16)
+};
+
+var outgoing = new FluentChatBubble
+{
+    Text = "Got it, I will confirm before end of day.",
+    Header = "Me",
+    Placement = FluentChatPlacement.Right,
+    ShowTail = true,
+    Location = new Point(16, 96)
+};
+
+var withImage = new FluentChatBubble
+{
+    Text = "How about this one?",
+    Placement = FluentChatPlacement.Right,
+    Image = new Bitmap(@"Assets\screenshot.png"),
+    MaxContentWidth = 260,
+    Location = new Point(16, 176)
+};
+
+Controls.Add(incoming);
+Controls.Add(outgoing);
+Controls.Add(withImage);
+```
+
+### Notes
+
+- The constructor presets `AutoSize = true`, `BackColor = Color.Transparent`, and `TabStop = false`; the total width = avatar column (32 + 8 gap) + bubble + tail insets, and the height never drops below the avatar disc diameter — all scaled by the control's DPI.
+- `Placement` decides both the flattened corner and the tail direction, and both always sit on the avatar-facing bottom edge: `Left` flattens the bottom-left corner with the tail sticking out to the left, `Right` mirrors it. The flattened corner stays even when `ShowTail` is off.
+- Colors follow the orientation: the `Left` (or non-accent) bubble blends `ControlFillDefault` over the parent with a 1px `CardStrokeDefaultSolid` outline and uses `TextFillPrimary`/`TextFillSecondary` text; `Right` with `UseAccent` fills with the accent color, drops the outline, and uses `TextOnAccentPrimary`/`TextOnAccentSecondary`. When disabled the whole bubble washes out and text switches to disabled colors.
+- The avatar disc is `Palette.AccentFillDefault` blended into the background at different strengths (more opaque on the right side, softer on the left); the glyph box diameter is 62% of the disc, tinted with `AccentTextFillPrimary`.
+- Text is measured with `TextRenderer` word-breaking; the picture is drawn by plain aspect scaling with no independent corner clipping. Setting `Image` back to null shrinks and stops drawing it automatically.
+- The control does not own the `Image`; the caller disposes it. Theme reskinning is handled by the base-class subscription.

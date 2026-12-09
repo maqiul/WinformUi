@@ -179,6 +179,308 @@ Controls.Add(drop);
 - Difference from FluentSplitButton: there is no separate primary action area, so a click at any position opens the menu and raises `Click`.
 - The default `Padding` reserves 36px on the right for drawing the arrow.
 
+## FluentButtonGroup
+
+Segmented button group: several mutually exclusive or individually toggleable commands painted into a single Fluent shell, one segment per option. Use it for view switching, time-granularity pickers and similar "pick one" or "pick many" scenarios; unlike laying out several FluentToggleButton controls by hand, it owns the item set, the active collection, data binding and keyboard navigation.
+
+### Properties
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| Items | IList | empty List&lt;object&gt; | Group contents; items can be added in place or the list replaced wholesale (replacing clears the selection). Assigning while DataSource is set throws InvalidOperationException. |
+| DataSource | object | null | Source to bind: IList, IListSource, IEnumerable, DataTable, DataSet, BindingSource, and so on. |
+| DataMember | string | "" | Table name when binding a DataSet. |
+| DisplayMember | string | "" | Item property used as the segment text; ToString() is used when empty; TextSelector takes precedence over it. |
+| ValueMember | string | "" | Item property used for SelectedValue; when empty, SelectedValue is the item itself. |
+| SelectedValue | object | null (when nothing is selected) | ValueMember value of the focused segment; assigning selects the matching segment, assigning null clears the selection. |
+| TextSelector | Func&lt;object, string&gt; | null | Custom function that produces the text of each segment. |
+| Appearance | ControlAppearance | ControlAppearance.Primary | Fill of the active segment; Primary paints a solid accent pill, any other value (Secondary included) paints a neutral light pill. |
+| SelectionMode | FluentButtonGroupSelectionMode | FluentButtonGroupSelectionMode.Single | Single or multiple selection; changing the mode clears the current selection. |
+| CornerRadius | float | FluentGraphics.ControlCornerRadius(4f) | Shell corner radius, assignments are clamped to non-negative; inner segments use one pixel less. |
+| SelectedIndex | int | -1 | Index of the focused segment; assigning resets the active set to "just that segment"; out-of-range values are clamped. |
+| SelectedItem | object | null | Item behind the focused segment; assigning is equivalent to setting SelectedIndex through IndexOf. |
+| ActiveIndices | IEnumerable&lt;int&gt; | empty collection | Read-only indices of the segments that are currently active. |
+| ActiveItems | IList | empty collection | Read-only items behind the active segments, sorted by index. |
+
+`FluentButtonGroupSelectionMode`:
+
+| Member | Meaning |
+| --- | --- |
+| Single | Exactly one segment is selected; clicking the selected segment keeps it selected. |
+| Multiple | Any number of segments can be active; clicking toggles a segment. |
+
+### Events
+
+| Event | Description |
+| --- | --- |
+| SelectedIndexChanged | Raised when the focused segment changes: mouse click, arrow keys or assigning in code. |
+| ItemClicked | Raised after the left button is released over a segment, and also by Enter/Space. The argument is a plain EventArgs with no index, so read ActiveItems or SelectedIndex to find out what was clicked. |
+
+### Methods
+
+| Method | Description |
+| --- | --- |
+| bool GetItemActive(int index) | Whether the segment is active; returns false for a negative index. |
+| void SetItemActive(int index, bool value) | Sets the active state of a segment in code; throws ArgumentOutOfRangeException for an out-of-range index; in Single mode this is equivalent to setting SelectedIndex. |
+| Size GetPreferredSize(Size) | Sums the content-driven widths of all segments; minimum 62 wide, height is Max(30, font height + 16). |
+
+### Example
+
+```csharp
+var granularity = new FluentButtonGroup
+{
+    Size = new Size(240, 34),
+    Appearance = ControlAppearance.Primary
+};
+foreach (string s in new[] { "日", "周", "月", "年" })
+{
+    granularity.Items.Add(s);
+}
+granularity.SelectedIndex = 0;
+granularity.SelectedIndexChanged += (s, e) => ApplyGranularity(granularity.SelectedIndex);
+granularity.ItemClicked += (s, e) =>
+{
+    // The event carries no index; read the active set instead
+    Console.WriteLine("当前粒度:" + granularity.SelectedItem);
+};
+
+// Multiple selection with data binding
+var filters = new FluentButtonGroup
+{
+    SelectionMode = FluentButtonGroupSelectionMode.Multiple,
+    DataSource = categories,          // List<T>/BindingSource/DataTable…
+    DisplayMember = "Name",
+    ValueMember = "Id"
+};
+filters.SetItemActive(0, true);
+filters.ItemClicked += (s, e) =>
+{
+    foreach (object item in filters.ActiveItems)
+        Console.WriteLine(item);
+};
+
+Controls.Add(granularity);
+Controls.Add(filters);
+```
+
+### Notes
+
+- Default size 240x34, hand cursor, transparent background. The shell has 3px inner padding, 1px between segments, each segment is at least 56px wide with 14px of horizontal margin around its text; segment widths start from their content and are then stretched to fill the control, and when there is not enough room they become equal width with ellipsis trimming. The control does not use auto sizing, so give it enough `Width` for the item count.
+- Selection has two vocabularies: `SelectedIndex` tracks only the "focused" segment, while `ActiveIndices`/`ActiveItems` are the visually active set. They always agree in Single mode; in Multiple mode a click only adds or removes an entry in the active set and leaves `SelectedIndex` untouched (it can well stay -1), and `SelectedIndex` falls back to the lowest remaining active index solely when the deactivated segment was the focused one (-1 when nothing stays active).
+- The following silently clear the selection without raising `SelectedIndexChanged`: replacing `Items`, changing `DataSource` such that the underlying list object changes, and switching `SelectionMode`. Adding or removing items while bound only prunes out-of-range indices and keeps the selection.
+- Keyboard: Left/Right move the focused segment (Right wraps to segment 0 after the last one, Left stops at 0), Enter/Space toggles the active state of the focused segment and raises `ItemClicked`. The focus visual is drawn when the control is focused and focus cues are shown. `TabStop` is true by default.
+- When disabled, hover feedback is suppressed and the active segment's text uses TextOnAccentDisabled with the Primary appearance, TextFillDisabled otherwise.
+- Data binding and the designer smart tag behave exactly as for FluentListBox; see the collections and data controls reference.
+
+## FluentProgressButton
+
+Progress button (derives from FluentButton): an ordinary button while idle that paints a determinate bar or an indeterminate sliding segment inside itself once work starts, and stops accepting clicks while doing so. Suited to upload, submit and sync actions where the click both starts the work and reports it in place.
+
+### Properties
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| IsProgressing | bool | false | Whether the progress visual is active; setting true starts the internal animation timer and swallows Click. |
+| ProgressStyle | FluentProgressStyle | FluentProgressStyle.Continuous | Progress visual: determinate bar or indeterminate sliding segment. |
+| ProgressValue | double | 0 | Current value; assignment is clamped to [0, ProgressMaximum]. |
+| ProgressMaximum | double | 100 | Upper bound; a value of 0 or less becomes 1 and ProgressValue is re-clamped. |
+| ProgressThickness | float | 3f | Bar thickness in logical pixels at 96dpi, scaled by DPI when drawn; minimum 1f. |
+
+See the FluentButton section for the inherited `Appearance`, `Icon` and `CornerRadius`; note this control still inherits the `Secondary` appearance default.
+
+`FluentProgressStyle`:
+
+| Member | Meaning |
+| --- | --- |
+| Continuous | Determinate: the bar length follows ProgressValue / ProgressMaximum. |
+| Cyclic | Indeterminate: a segment spanning 34% of the width glides across the button. |
+
+### Events
+
+No new events; the standard WinForms events are inherited. While progressing, `OnClick` returns early, so `Click` never fires, and there is no "progress finished" event.
+
+### Methods
+
+| Method | Description |
+| --- | --- |
+| void StartProgress() | Resets ProgressValue to 0 and enters the progressing state; equivalent to `IsProgressing = true`. |
+| void StopProgress() | Leaves the progressing state and resets ProgressValue to 0. |
+| void Increment(double value) | Adds to the current value, still clamped to [0, ProgressMaximum]. |
+
+### Example
+
+```csharp
+var upload = new FluentProgressButton
+{
+    Text = "上传",
+    Appearance = ControlAppearance.Primary,
+    Icon = SymbolRegular.CloudArrowUp24
+};
+
+upload.Click += (s, e) =>
+{
+    upload.StartProgress();
+    upload.ProgressMaximum = 100;
+    var t = new Timer { Interval = 100 };
+    t.Tick += (s2, e2) =>
+    {
+        upload.Increment(5);
+        if (upload.ProgressValue >= upload.ProgressMaximum)
+        {
+            t.Stop();
+            upload.StopProgress();       // not automatic: you must call it
+            upload.Text = "已完成";
+        }
+    };
+    t.Start();
+};
+
+// Indeterminate: use the sliding animation when the duration is unknown
+var sync = new FluentProgressButton { Text = "同步", Icon = SymbolRegular.ArrowSync24, ProgressStyle = FluentProgressStyle.Cyclic };
+sync.Click += (s, e) => sync.StartProgress();
+Controls.Add(upload);
+Controls.Add(sync);
+```
+
+### Notes
+
+- The bar sits against the inside of the bottom edge and is drawn through a rounded-rectangle clip, so it never leaks past the corners. Color: TextOnAccentPrimary when `Appearance` is Primary (light on accent), otherwise SystemAccentColorPrimary.
+- In Continuous mode the bar is painted whenever `ProgressValue > 0`, even without entering `IsProgressing`; the Cyclic slider is only visible while `IsProgressing = true` and ignores `ProgressValue` entirely.
+- The animation runs on an internal WinForms Timer with a fixed 40ms interval, advancing 0.02 per tick, so it runs on the UI thread; updates coming from a background thread must be marshalled back with Invoke. The timer is disposed with the control.
+- The progressing state only blocks clicks; the button is not greyed out automatically. Set `Enabled = false` yourself if the disabled look is required.
+- Reaching the maximum does not stop the animation on its own, so call `StopProgress()`; to reuse the button as a cancel affordance, the logic has to be split around `IsProgressing` manually.
+
+## FluentShield
+
+Shield status badge: a two-segment read-only badge where the dark left segment names what is being reported and the colored right segment carries the verdict; the control sizes itself to its content. Use it for build status, versions, licenses and health indicators; compared with FluentLabel it brings two semantically colored segments.
+
+### Properties
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| Subject | string | "build" | Left segment (what is being reported); null becomes an empty string and the size is recomputed. |
+| Status | string | "passing" | Right segment (the verdict); this is the DefaultProperty and null also becomes an empty string. |
+| Appearance | ControlAppearance | ControlAppearance.Success | Chooses the color of the right segment, mapping listed in the Notes; changes color only, never size. |
+| Icon | SymbolRegular | SymbolRegular.Shield24 | 12px glyph drawn before the subject; SymbolRegular.Empty hides it and recomputes the size. |
+| CornerRadius | float | FluentGraphics.ControlCornerRadius(4f) | Badge corner radius; assignments are clamped to non-negative. |
+
+### Events
+
+None: this is a pure display control that reacts to neither clicks nor hovering.
+
+### Methods
+
+| Method | Description |
+| --- | --- |
+| void SizeToContent() | Resizes the badge from "padding + glyph + both segments"; minimum width 24px. |
+| Size GetPreferredSize(Size) | Returns the same content-driven size, used by TableLayoutPanel/FlowLayoutPanel. |
+
+### Example
+
+```csharp
+var build = new FluentShield
+{
+    Subject = "build",
+    Status = "passing",
+    Appearance = ControlAppearance.Success
+};
+
+var version = new FluentShield
+{
+    Subject = "nuget",
+    Status = "1.6.0",
+    Appearance = ControlAppearance.Primary,
+    Icon = SymbolRegular.Box24
+};
+
+var license = new FluentShield { Subject = "license", Status = "MIT" };          // Secondary: both segments share one dark fill
+var broken = new FluentShield { Subject = "health", Status = "failing", Appearance = ControlAppearance.Danger, Icon = SymbolRegular.Empty };
+
+Controls.Add(build);
+Controls.Add(version);
+Controls.Add(license);
+Controls.Add(broken);
+```
+
+### Notes
+
+- The text comes from `Subject`/`Status`; the control's own `Text` property is never painted, so do not use it to set the wording.
+- The constructor sets `AutoSize = true`, `TabStop = false`, the default cursor and a transparent background. Measuring uses the BodyStrong weight with 8px horizontal padding, a 12px glyph box and a 6px segment gap, all logical pixels scaled by DPI; height is Max(20, font height + 6). After changing `Font`, call `SizeToContent()`.
+- Right segment fill mapping: Success→SystemFillSuccess, Danger→SystemFillCritical, Caution→SystemFillCaution, Info→SystemFillAttention, Primary→AccentFillDefault, Dark/Light→fixed dark/light grey, Secondary and Transparent→ControlStrongFillDefault. The verdict text color is picked automatically between dark and light from the fill luminance so it stays readable.
+- The left segment always uses the dark ControlStrongFillDefault fill with TextOnAccentPrimary text, so `Appearance` never changes it.
+- When the width is set by hand, the verdict text stays right aligned against the inner padding while the subject segment width remains content driven; a width smaller than the content makes the two segments overlap, so prefer the auto size.
+- With `Enabled = false` both fills are blended onto the backdrop at roughly 38% opacity and the text becomes the disabled color: the badge fades rather than disappears. Theme changes repaint automatically.
+
+## FluentGotoTop
+
+Scroll jump button (derives from FluentButton): each activation glides a scrollable target a fixed distance with an eased animation, in either direction. Useful next to long lists, log panes or rich text as a scroll helper. Note that it does not jump to the very top: one click moves `Step` pixels.
+
+### Properties
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| Target | Control | null | The control that gets scrolled; the designer offers a dropdown of controls on the same form (ReferenceConverter). Clicking does nothing while it is unset. |
+| Step | int | 96 | Distance travelled per activation, in device pixels; assignments are clamped to at least 1. |
+| Duration | int | 220 | Glide length in milliseconds; 0 jumps instantly with no animation; assignments are clamped to non-negative. |
+| Direction | FluentGotoTopDirection | FluentGotoTopDirection.Up | Scroll direction; assigning also rewrites Icon to ArrowUp24/ArrowDown24. |
+| IsScrolling | bool | false | Read-only; whether a glide is still running. |
+
+See the FluentButton section for the inherited `Appearance`, `Icon` and `CornerRadius`.
+
+`FluentGotoTopDirection`:
+
+| Member | Meaning |
+| --- | --- |
+| Up | Scrolls towards the top (negative offset). |
+| Down | Scrolls towards the bottom (positive offset). |
+
+### Events
+
+No new events; the standard WinForms events are inherited. `Click` is raised before the scroll starts, so a handler can still change `Target` or `Step` for this activation.
+
+### Methods
+
+| Method | Description |
+| --- | --- |
+| void PerformGoto() | Performs one scroll manually; returns silently when Target is null or disposed. Calling it again interrupts the running glide and starts a fresh one. |
+
+### Example
+
+```csharp
+var log = new RichTextBox { Dock = DockStyle.Fill, ScrollBars = RichTextBoxScrollBars.Vertical };
+
+var gotoTop = new FluentGotoTop
+{
+    Target = log,
+    Direction = FluentGotoTopDirection.Up,
+    Step = 96,
+    Duration = 220,
+    Size = new Size(40, 40),
+    Appearance = ControlAppearance.Secondary
+};
+gotoTop.Click += (s, e) => Console.WriteLine("已上移 " + gotoTop.Step + " 像素");
+
+var gotoBottom = new FluentGotoTop
+{
+    Target = log,
+    Direction = FluentGotoTopDirection.Down,
+    Size = new Size(40, 40)
+};
+
+Controls.Add(log);
+Controls.Add(gotoTop);
+Controls.Add(gotoBottom);
+```
+
+### Notes
+
+- The constructor clears `Text` and sets `Icon` to ArrowUp24, so the button is icon-only by default; with the inherited auto sizing that leaves barely more than the horizontal padding, so set an explicit `Size` (40x40 is a good starting point) or give it `Text`.
+- Assigning `Direction` overwrites `Icon`; to keep a custom glyph, set `Direction` first and `Icon` afterwards.
+- The glide is driven by a WinForms Timer ticking every 15ms with a cubic ease-out curve (1 - (1 - t)^3), scrolling the delta between eased positions and settling the remainder at the end; `Duration = 0` moves in a single step. `IsScrolling` is true for the duration of the animation.
+- The runtime type of `Target` decides how it scrolls: a ScrollableControl with `AutoScroll` uses `AutoScrollPosition`; ListBox uses `TopIndex`; DataGridView uses `FirstDisplayedScrollingRowIndex`; TextBox/RichTextBox receive an EM_LINESCROLL message in lines; TreeView walks visible nodes into `TopNode`; anything else receives a WM_MOUSEWHEEL message (120 units per notch). The target must be one of those or handle wheel messages itself, otherwise nothing moves.
+- `Step` is expressed in device pixels and is not scaled by DPI; raise it proportionally on high-DPI displays to keep the same visual distance.
+- The button does not own the target's lifetime: if the target is disposed first, later activations silently do nothing, and a null Target is likewise not an error.
+
 ## FluentLabel
 
 Fluent-style text label (derives from Label): uses the secondary text color by default and changes color automatically with the theme and the disabled state.
@@ -395,3 +697,141 @@ Controls.Add(arc);
 - Nothing is drawn when the swept angle (`EndAngle - StartAngle`) is close to 0; the end caps are round (LineCap.Round).
 - The control has no animation of its own; periodically modifying `StartAngle`/`EndAngle` from a Timer is enough to implement a spinning loader ring.
 - `TabStop = false`: it is a pure display control and does not take part in the Tab focus cycle.
+
+## FluentTag
+
+Tag chip: a small rounded chip with an optional leading glyph and a trailing remove button, sized to its content. It is normally hosted by FluentTagContainer for the wrapping layout, but a chip can also be placed on any container as a clickable, removable marker.
+
+### Properties
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| Text | string | "" | Chip caption, overridden from Control.Text; assigning recomputes the size. |
+| Icon | SymbolRegular | SymbolRegular.Empty | 14px glyph to the left of the text; Empty shows none, assigning recomputes the size. |
+| Appearance | ControlAppearance | ControlAppearance.Secondary | Primary paints a solid accent fill with no border; every other value paints a light fill with a border. |
+| CanRemove | bool | true | Whether the trailing remove button is shown; once assigned explicitly, the container's CanRemoveTags policy no longer overrides this chip. |
+| CornerRadius | float | FluentGraphics.ControlCornerRadius(4f) | Chip corner radius; assignments are clamped to non-negative. |
+| AutoSize | bool | true | Enabled by the constructor; when turned off you size the chip yourself and the text is ellipsis-trimmed. |
+
+### Events
+
+| Event | Description |
+| --- | --- |
+| TagClicked | Raised when the left button is released over the chip outside the remove zone while the control is enabled; this is the DefaultEvent. |
+| Removing | EventHandler&lt;FluentTagCancelEventArgs&gt;: raised before a removal; the argument's `Tag` points at this chip and setting `Cancel = true` stops the removal. |
+| Removed | EventHandler: raised by RequestRemove only when the chip's direct parent is not a FluentTagContainer. |
+
+### Methods
+
+| Method | Description |
+| --- | --- |
+| void RequestRemove() | Runs the sequence: raise Removing (cancellable) → detach from the parent → raise Removed → Dispose. When the parent is a FluentTagContainer the work is delegated to its RemoveTag, which raises the container's TagRemoved instead, so this chip's Removed never fires. |
+| void SizeToContent() | While AutoSize is true, resizes from "padding + glyph + text + remove zone"; minimum 24x22. |
+| Size GetPreferredSize(Size) | Returns the same content size, ignoring the proposed value; the container lays out through it. |
+
+### Example
+
+```csharp
+var plain = new FluentTag { Text = "fluent" };
+
+var primary = new FluentTag
+{
+    Text = "winforms",
+    Appearance = ControlAppearance.Primary,
+    CanRemove = false            // pinned item: no remove button
+};
+
+var typed = new FluentTag { Text = "design tokens", Icon = SymbolRegular.Tag24, Appearance = ControlAppearance.Info };
+typed.TagClicked += (s, e) => FilterBy(typed.Text);
+typed.Removing += (s, e) =>
+{
+    if (!ConfirmDelete()) e.Cancel = true;    // veto the removal
+};
+typed.Removed += (s, e) => Console.WriteLine("已移除(仅非容器宿主时触发)");
+
+Controls.Add(plain);
+Controls.Add(primary);
+Controls.Add(typed);
+```
+
+### Notes
+
+- The remove hotspot is a fixed 18px strip on the right; the close glyph is 12px and centered, and it brightens from the secondary to the primary text color on hover. Clicking that strip runs RequestRemove and does not raise `TagClicked`.
+- Size composition: 10px of horizontal padding on each side, a 14px glyph plus 4px spacing, an 18px remove zone, minimum 24x22 with height Max(22, font height + 10). The constructor sets Height to 26 first and then calls SizeToContent, so the final height is driven by the font.
+- Keyboard: with focus, Delete or Back is equivalent to clicking the remove button (still passing through the cancellable `Removing`); Enter and Space do nothing. `TabStop` is true by default and the focus visual is drawn when focus cues are shown.
+- Non-Primary appearances use the ControlAltFill family (darkening through the hover and pressed states) plus a CardStrokeDefaultSolid border; the Primary appearance uses the same fill and TextOnAccent foreground as buttons.
+- When hosted by a container, the effective `CanRemove` initial value comes from the container's `CanRemoveTags` unless the chip was assigned explicitly before being added; the container disposes the chip, so do not reuse an instance after it was removed.
+
+## FluentTagContainer
+
+Tag host (derives from Panel): lays FluentTag chips out in a wrapping flow and can collapse whatever does not fit into a `+N` overflow chip through `MaxRows`. Suited to keywords, recipients, attachments and other tag sets that may exceed one line.
+
+### Properties
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| Gap | int | 6 | Horizontal and vertical distance between chips in pixels; assignments are clamped to non-negative and relayout immediately. |
+| MaxRows | int | 0 | Row cap; 0 means unlimited and shows every tag; assignments are clamped to non-negative and relayout. |
+| CanRemoveTags | bool | true | Container-wide remove policy, applied to every chip that has not assigned CanRemove itself. |
+| Tags | IList&lt;FluentTag&gt; | empty collection | Read-only property exposing the hosted chips (it returns the internal list reference and is meant for iteration only). |
+| HiddenCount | int | 0 | Read-only number of tags collapsed behind the `+N` chip. |
+| Padding | Padding | 6 | Content padding set by the constructor; it participates in wrapping and overflow measurement. |
+
+### Events
+
+| Event | Description |
+| --- | --- |
+| TagAdded | EventHandler&lt;FluentTagEventArgs&gt;: raised after AddTag succeeds, with the new chip in `Tag`; this is the DefaultEvent. |
+| TagRemoved | EventHandler&lt;FluentTagEventArgs&gt;: raised by RemoveTag after the relayout but before the chip is disposed, so handlers can still read Text and the other properties of the removed chip. |
+| OverflowClicked | Raised when the left button is pressed on the `+N` chip, with a plain EventArgs; the container does not expand anything by itself. |
+
+### Methods
+
+| Method | Description |
+| --- | --- |
+| FluentTag AddTag(string text) | Creates a FluentTag with only Text set, hosts it and returns the instance. |
+| FluentTag AddTag(FluentTag tag) | Hosts an existing chip (applies the remove policy, adds it to Controls, relayouts) and returns the same instance; throws ArgumentNullException when tag is null. |
+| void RemoveTag(FluentTag tag) | Detaches, relayouts, raises TagRemoved and disposes the chip; returns silently for null or for a tag that is not hosted here. |
+| void ClearTags() | Calls RemoveTag for every hosted chip, so TagRemoved fires once per tag. |
+
+### Example
+
+```csharp
+var tags = new FluentTagContainer
+{
+    Size = new Size(360, 96),
+    Gap = 6,
+    MaxRows = 2,
+    CanRemoveTags = true
+};
+tags.AddTag(new FluentTag { Text = "winforms", Appearance = ControlAppearance.Primary });
+tags.AddTag(new FluentTag { Text = "fluent", Icon = SymbolRegular.Play24 });
+tags.AddTag(new FluentTag { Text = "design tokens", Appearance = ControlAppearance.Info });
+tags.AddTag("net46 → net10");
+tags.AddTag("mica");
+tags.AddTag("backdrop");                       // no room left on row 2, collapsed into +N
+
+tags.TagAdded += (s, e) => Console.WriteLine("新增:" + e.Tag.Text);
+tags.TagRemoved += (s, e) => Console.WriteLine("剩余:" + tags.Tags.Count);
+tags.OverflowClicked += (s, e) =>
+{
+    tags.MaxRows = 0;                          // "show all" is yours to implement
+    tags.Height = 240;
+};
+
+var editable = new FluentTagContainer { Dock = DockStyle.Top, CanRemoveTags = true };
+var fresh = editable.AddTag("tag " + (editable.Tags.Count + 1));
+fresh.TagClicked += (s, e) => BeginRename(fresh.Text);
+
+Controls.Add(tags);
+Controls.Add(editable);
+```
+
+### Notes
+
+- `AddTag` is the only correct entry point: a chip added through `Controls.Add` is not tracked in `Tags`, never laid out and never receives the container policy. Remove through `RemoveTag`; using `Controls.Remove` leaves a dangling entry in `Tags` and does not raise `TagRemoved`.
+- Wrapping is measured against `Width - Padding` and depends only on the container width and `MaxRows`, not on `Height`. If the height is too small the trailing rows are clipped, so size the container yourself.
+- Once `MaxRows` is reached, a `+N` chip (N = HiddenCount, at least 34px wide, as tall as the current row with a 22px floor) is painted in the remaining space of the last row and the rest of the chips are set to `Visible = false`. If there is no room for that chip, it takes over the rectangle of the last placed chip - cutting its width to the available right edge - and hides that chip instead (with a single chip present it falls back to starting at Padding.Left).
+- The overflow chip is only painted on the container surface, it is not a child control: it is clickable solely while `HiddenCount > 0`, and clicking it does not expand the list, so respond to `OverflowClicked` by relaxing `MaxRows` or growing the container.
+- Remove-button visibility follows "the chip wins": the container `CanRemoveTags` only affects chips that never assigned `CanRemove` themselves, and explicitly configured chips keep their own value.
+- The container is a double-buffered UserPaint panel with a transparent background that subscribes to theme changes and repaints on its own. Chip heights come from `FluentTag.GetPreferredSize` and all chips in a row are stretched to that row's maximum height.

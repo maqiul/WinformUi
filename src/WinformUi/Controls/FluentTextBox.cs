@@ -280,7 +280,7 @@ namespace WinformUi.Controls
             ApplyTheme();
         }
 
-        private void LayoutInner()
+        protected void LayoutInner()
         {
             if (_inner == null)
             {

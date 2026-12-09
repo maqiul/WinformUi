@@ -1,6 +1,6 @@
 # 集合与数据控件参考
 
-本文档覆盖 WinformUi 中集合/数据展示相关的五个控件:`FluentListBox`、`FluentCheckedListBox`、`FluentListView`、`FluentTreeView`(含节点类 `FluentTreeNode`)、`FluentDataGridView`。全部位于命名空间 `WinformUi.Controls`,随 `ApplicationThemeManager` 的主题自动换肤。属性、事件与默认值均以源码为准,示例片段可直接放入窗体或页面代码中(需自行引入 `System`、`System.Drawing`、`System.Windows.Forms`、`WinformUi.Controls`、`WinformUi.Theming` 等命名空间)。
+本文档覆盖 WinformUi 中集合/数据展示相关的八个控件:`FluentListBox`、`FluentCheckedListBox`、`FluentListView`、`FluentTreeView`(含节点类 `FluentTreeNode`)、`FluentDataGridView`,以及双列互选的 `FluentTransfer`、页码导航条 `FluentPagination` 和反射式属性编辑网格 `FluentPropertyGrid`。全部位于命名空间 `WinformUi.Controls`,随 `ApplicationThemeManager` 的主题自动换肤。属性、事件与默认值均以源码为准,示例片段可直接放入窗体或页面代码中(需自行引入 `System`、`System.Drawing`、`System.Windows.Forms`、`WinformUi.Controls`、`WinformUi.Theming` 等命名空间)。
 
 ## FluentListBox
 
@@ -468,3 +468,308 @@ Controls.Add(grid);
 - 单元格文本由控件用 GDI+ 自绘(重写 OnCellPainting),以兼容 Mica 等系统背景下的透明合成;自定义 CellPainting 事件处理时注意此默认绘制已被接管。
 - 垂直/水平滚动条通过窗口子类化用 Fluent 样式重绘,内容首次溢出时才出现的滚动条也会被自动挂钩。
 - 原生滚动条子窗口在 `SetScrollInfo` 内部直接搬移通道,不给子类化窗口过程发 `WM_PAINT`(`RedrawWindow(RDW_UPDATENOW)` 对这种子窗口同样不投递),因此重绘必须走 `InvalidateRect` + `UpdateWindow`(1.4.1 修复滚动条残影的根因)。
+
+## FluentTransfer
+
+双列互选拾取器:左列候选、右列已选,中间最多四个移动按钮,支持单选/多选与整体搬运,派生自 `Panel`。
+
+与 `FluentCheckedListBox` 的区别:后者在单个列表内用勾选表达结果,前者用"移动"把结果直接沉淀为右列列表,读取 `TargetItems` 即得最终集合,无需再同步勾选状态。适合角色成员管理、标签挑选、字段映射一类"从候选池取出一批"的场景。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Items | IList | 内置空列表 | 源列数据。get 返回当前生效的活引用;赋值整体替换(null 回落为内置空列表)并重排布局 |
+| TargetItems | IList | 内置空列表 | 目标列数据;行为与 Items 相同 |
+| SourceTitle | string | Available | 左列标题,绘制时自动追加 "(数量)" 后缀 |
+| TargetTitle | string | Selected | 右列标题,同样带 "(数量)" 后缀 |
+| CanMultipleSelect | bool | true | 两个列表是否允许 Ctrl 多选 |
+| ShowAllButtons | bool | true | 是否显示两个"全部移动"按钮;false 时仅保留移动选中项按钮并重新垂直居中 |
+| SelectedSourceItems | IList | 只读 | 源列当前选中项的快照,按列表顺序;无选择时为空集合 |
+| SelectedTargetItems | IList | 只读 | 目标列当前选中项的快照 |
+
+### 事件
+
+| 事件 | 说明 |
+| --- | --- |
+| Transferred | 移动提交后触发一次,是控件的默认事件(DefaultEvent) |
+
+#### FluentTransferEventArgs / TransferDirection
+
+| 成员 | 类型 | 说明 |
+| --- | --- | --- |
+| Items | IList | 本次被移动的项,顺序与它们在目标列中的排列一致 |
+| Direction | TransferDirection | Forward 表示源列到目标列,Back 表示目标列回源列 |
+
+TransferDirection 只有两个成员:`Forward`、`Back`。
+
+### 方法
+
+| 方法 | 说明 |
+| --- | --- |
+| `void MoveSelected()` | 把源列选中项移到目标列顶部;无选中时什么都不做,也不触发 Transferred |
+| `void MoveAll()` | 把源列全部项追加到目标列末尾 |
+| `void MoveSelectedBack()` | 把目标列选中项移到源列顶部 |
+| `void MoveAllBack()` | 把目标列全部项追加到源列末尾 |
+
+### 示例
+
+```csharp
+var transfer = new FluentTransfer
+{
+    Size = new Size(520, 260),
+    SourceTitle = "Available fonts",
+    TargetTitle = "Installed"
+};
+foreach (string font in new[] { "Segoe UI", "Arial", "Consolas", "Cascadia Code" })
+    transfer.Items.Add(font);
+transfer.TargetItems.Add("Microsoft YaHei");
+
+transfer.Transferred += (s, e) =>
+{
+    string side = e.Direction == TransferDirection.Forward ? "right" : "left";
+    Console.WriteLine(e.Items.Count + " item(s) moved " + side);
+};
+
+// Ctrl 多选后可从快照读取选中项
+transfer.CanMultipleSelect = true;
+IList picked = transfer.SelectedSourceItems;
+
+// 代码触发一次正向移动,等价于点击 "→" 按钮
+transfer.MoveSelected();
+```
+
+### 备注
+
+- 左右两列是真实的 `FluentListBox`(32 像素行高、滚轮滚动、不绘制滚动条);列表项文本走 ToString(),控件未暴露 TextSelector。
+- 默认尺寸 520×260,内边距 Padding 8;标题带高 24 像素,中间按钮列宽 44 像素,列间距 8 像素,每列列表最小宽度 60 像素。
+- 移动选中项时按索引从后向前逐个插到目标列表首位,因此一批移动后仍保持原有的相对顺序;"全部移动"则按源列顺序追加到目标列末尾。
+- Transferred 在数据变更完成、源列选择清空之后触发,处理器内可直接读 Items/TargetItems 得到最终状态;每次移动清空的是出发列的选择(多选集合一并清掉)。
+- Items 与 TargetItems 是活引用:按钮的增删直接落在你传入的列表上,不是拷贝;两个属性均为 Browsable(false) 且不随设计器序列化,数据须在代码里填充。
+- 标题后的 "(数量)" 绘制在面板表面:运行时直接改 Items/TargetItems(未经移动按钮)后需调用本控件的 Invalidate() 才会刷新计数。
+- 中间四个按钮是 Secondary 外观的 `FluentButton`(图标 ArrowRight24、ArrowStepOver20、ArrowLeft24、ArrowStepBack20),TabStop 为 false,键盘焦点由两个列表承担。
+
+## FluentPagination
+
+页码导航条:右对齐的数字按钮组,页数多时按省略号折叠,配上一页/下一页箭头,左侧可选 "起-止 / 总数" 汇总文字。
+
+控件只决定"当前在第几页",数据切片要自己在 PageIndexChanged 里完成。与 `FluentStepBar` 的区别:后者表达线性流程的进度,前者是分页列表的随机跳转器,可以点任意页码。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| DataCount | int | 0 | 条目总数;负值钳为 0 |
+| PageSize | int | 10 | 每页条目数;小于 1 钳为 1 |
+| PageIndex | int | 1 | 当前页,从 1 起;赋值钳位到 [1, PageCount],钳位后的值与当前值不同才触发 PageIndexChanged |
+| PageCount | int | 只读 | 总页数,ceil(DataCount / PageSize),最小为 1 |
+| MaxPageButtons | int | 5 | 页码按钮窗口大小;小于 1 钳为 1 |
+| ShowSummary | bool | true | 是否在左侧绘制 "起-止 / 总数";DataCount 为 0 时显示 "0-0 / 0" |
+
+### 事件
+
+| 事件 | 说明 |
+| --- | --- |
+| PageIndexChanged | 当前页真正变化后触发(点击、键盘或属性赋值),是控件的默认事件(DefaultEvent) |
+
+#### FluentPaginationEventArgs
+
+| 成员 | 类型 | 说明 |
+| --- | --- | --- |
+| PageIndex | int | 新的当前页码,从 1 起(不是从 0 起的索引) |
+| PageCount | int | 事件发生时的总页数 |
+
+### 方法
+
+| 方法 | 说明 |
+| --- | --- |
+| `void GoPrevious()` | 翻到上一页;已在第一页时无效果 |
+| `void GoNext()` | 翻到下一页;已在最后一页时无效果 |
+
+### 示例
+
+```csharp
+var pager = new FluentPagination
+{
+    Size = new Size(560, 40),
+    DataCount = 437,
+    PageSize = 10
+};
+pager.PageIndexChanged += (s, e) =>
+{
+    int first = (e.PageIndex - 1) * pager.PageSize;   // PageIndex 从 1 起
+    LoadRows(first, pager.PageSize);
+    Console.WriteLine("page " + e.PageIndex + " of " + e.PageCount);
+};
+
+// 紧凑内嵌布局:隐藏汇总、收窄页码窗口
+var compact = new FluentPagination
+{
+    Size = new Size(300, 38),
+    ShowSummary = false,
+    MaxPageButtons = 3,
+    DataCount = 260
+};
+compact.GoNext();
+```
+
+### 备注
+
+- 默认尺寸 460×38;按钮高 30 像素、间距 6 像素,整组按钮右对齐。
+- 汇总文字画在按钮组左侧剩下的空间里(与第一颗按钮留 12 像素间隙),放不下时直接裁切而不是省略号。默认参数下建议控件宽度不少于 560 像素,否则 "1-10 / 437" 这类汇总会被截断;空间紧张时把 ShowSummary 关掉。
+- 折叠规则:总页数 ≤ MaxPageButtons + 2 时全部页码直接铺开;否则显示 1、省略号、以当前页为中心的 MaxPageButtons − 2 滑动窗口、省略号、末页。省略号是占位符,不可点击。
+- 修改 DataCount 或 PageSize 会内部重新钳位 PageIndex;若钳位导致页码变化,同样触发 PageIndexChanged。
+- 第一页时上一页箭头禁用、最后一页时下一页箭头禁用(灰色图标且不响应点击);当前页按钮画成主题强调色实心块加粗体文本。
+- 键盘:控件获得焦点后 Left/Right 翻上/下一页,Home/End 跳首/末页,获焦时整组按钮外围有焦点环;鼠标点击要求在同一颗按钮上按下并抬起才生效。
+
+## FluentPropertyGrid
+
+反射驱动的属性编辑网格:把任意普通对象绑定到 `SelectedObject`,即按 `System.ComponentModel` 特性生成可折叠分组、名称/值两列的编辑表格,底部带说明条,写回直接落在对象属性上。
+
+与原生 `PropertyGrid` 相比,它由本库主题调色板全程驱动、行自绘,值单元格内嵌的是本库编辑器(FluentCheckBox/FluentComboBox/FluentNumberBox/FluentTextBox),风格与其余控件统一;适合设置面板、检查器窗口。字段集合固定、需要精确布局的表单,手工摆控件仍然更直接。
+
+### 属性
+
+#### 数据与选择
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| SelectedObject | object | null | 被编辑的对象,是 DefaultProperty。行集来自 TypeDescriptor.GetProperties 的 IsBrowsable 属性;赋相同引用直接忽略;更换对象时打开的编辑器被放弃且不提交,选择清空 |
+| SelectedProperty | string | 只读 | 当前选中属性行的 DisplayName;无选中或选中的是类别头时为空字符串 |
+| RowCount | int | 只读 | 当前生成的行数,含类别头;被折叠分组的属性行不计入 |
+
+#### 布局与行为
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| SortMode | FluentPropertyGridSortMode | Categorized | 分组方式;赋值重建行 |
+| ShowToolbar | bool | true | 顶部 26 像素工具条:分类、A-Z、刷新三个按钮,点击即切换 SortMode 或调用 Reload |
+| ShowHelp | bool | true | 底部 44 像素说明条,显示选中行的标题与 Description |
+| SplitterPercent | int | 42 | 名称列宽度占比,钳位到 [20, 80];名称列最小 70 像素(逻辑值) |
+| IsReadOnly | bool | false | 叠加在每个属性自身只读状态之上的全局禁编辑开关 |
+
+### 事件
+
+| 事件 | 说明 |
+| --- | --- |
+| PropertyChanged | 属性值写入成功后触发(控件默认事件,DefaultEvent 即指向它)。e.PropertyName 是行的 DisplayName 而非 CLR 成员名;SetValue 抛异常时被静默吞掉,事件不触发 |
+
+#### FluentPropertyGridSortMode
+
+| 成员 | 说明 |
+| --- | --- |
+| Categorized | 按 descriptor.Category 分组,组名忽略大小写 A-Z 排序,组内属性行按 DisplayName 排序;类别头可点击折叠/展开 |
+| Alphabetical | 无头的平铺列表,按 DisplayName 忽略大小写 A-Z 排序 |
+
+#### FluentPropertyGridValueChangedEventArgs
+
+| 成员 | 类型 | 说明 |
+| --- | --- | --- |
+| PropertyName | string | 被写入的属性的 DisplayName |
+| OldValue | object | 写入前的值(写入前再读一次 GetValue 取得) |
+| NewValue | object | 请求写入并成功落地的值 |
+
+#### System.ComponentModel 特性如何影响行
+
+| 特性 | 效果 |
+| --- | --- |
+| [Category("...")] | 决定分组与头标题。未标注时 descriptor.Category 为空字符串,Categorized 模式下这些属性聚到一个空标题组,排最上方;建议为每个可编辑属性标注 |
+| [DisplayName("...")] | 名称列文本,也是 PropertyChanged 的 e.PropertyName、SelectedProperty 的值来源;未标注回落为成员名 |
+| [Description("...")] | 底部说明条第二行的内容 |
+| [Browsable(false)] | 该属性完全不出现在网格中 |
+| [ReadOnly(true)] | 行文本按禁用色绘制;值列不弹编辑器;bool 行点名称列/空格同样无效(与 IsReadOnly 共用一道写入门禁) |
+| [DefaultValue(...)] | 当前值不等于默认值时(ShouldSerializeValue 为 true)属性名加粗,表示"已修改" |
+
+### 方法
+
+| 方法 | 说明 |
+| --- | --- |
+| `void Reload()` | 从对象重新读取全部值并重建行,保留分组折叠与选中位置;先提交打开中的编辑器 |
+| `void ExpandAll()` | 展开所有被折叠的类别 |
+| `void CollapseAll()` | 折叠所有类别(仅 Categorized 模式有意义) |
+| `bool SelectProperty(string name)` | 按 DisplayName 或成员名(忽略大小写)选中属性行并滚动到可视区;找不到返回 false |
+
+### 编辑器与提交链
+
+同一时刻只存在一个编辑器,悬浮在选中行的值单元格上,其余时间整个网格是自绘的。编辑器按属性类型选择:
+
+| 属性类型 | 编辑器 | 提交时机 |
+| --- | --- | --- |
+| bool | FluentCheckBox | 编辑器的勾选状态一变就提交并关闭;直接点击行名称列或按空格则不打开编辑器,原地翻转提交 |
+| 任意枚举 | FluentComboBox(项为 Enum.GetNames) | 选中某项即提交 |
+| int / long / short / byte / uint / ulong / ushort / sbyte / double / float / decimal | FluentNumberBox | Enter 提交,失焦提交,Esc 取消 |
+| 其他 TypeConverter 支持从 string 转换的类型 | FluentTextBox | Enter 提交,失焦提交,Esc 取消 |
+| 其余类型 | 无 | 点击值列无任何反应 |
+
+提交链:编辑器内容转回属性类型(数值走 Convert.ChangeType,文本走 ConvertFromInvariantString,枚举走 Enum.Parse),再由 PropertyDescriptor.SetValue 写到对象上。转换抛异常(如文本框输入了非法值)时编辑器保持打开并全选内容,旧值保持不变;转换成功才写值、才触发 PropertyChanged。滚动(滚轮、拖滑块、点轨道)、改变尺寸、调整 SplitterPercent 都会以"提交"方式关闭编辑器;按 Esc、更换 SelectedObject 则以"放弃"方式关闭。
+
+### 示例
+
+```csharp
+public enum EditorDensity { Compact, Comfortable, Roomy }
+
+public sealed class EditorSettings
+{
+    public EditorSettings()
+    {
+        Title = "Draft";
+        ShowGridLines = true;
+        ZoomPercent = 100;
+        Density = EditorDensity.Comfortable;
+        Created = new DateTime(2026, 1, 1);
+    }
+
+    [Category("Appearance")]
+    [DisplayName("Title")]
+    [Description("Caption shown in the title bar.")]
+    public string Title { get; set; }
+
+    [Category("Appearance")]
+    [DefaultValue(true)]
+    public bool ShowGridLines { get; set; }
+
+    [Category("Layout")]
+    [DefaultValue(100)]
+    public int ZoomPercent { get; set; }
+
+    [Category("Layout")]
+    public EditorDensity Density { get; set; }
+
+    // DateTime 有 TypeConverter 支持从字符串转换,落到文本框编辑器
+    [Category("Data")]
+    [ReadOnly(true)]
+    public DateTime Created { get; private set; }
+
+    [Browsable(false)]
+    public string InternalKey { get; set; }
+}
+
+var settings = new EditorSettings();
+var grid = new FluentPropertyGrid
+{
+    Size = new Size(340, 360),
+    SelectedObject = settings,
+    SplitterPercent = 38
+};
+grid.PropertyChanged += (s, e) =>
+    Console.WriteLine(e.PropertyName + ": " + e.OldValue + " -> " + e.NewValue);
+
+// 外部代码改了对象之后,网格不会自动感知,需手动刷新
+settings.ZoomPercent = 150;
+grid.Reload();
+
+// 编程定位某一行
+grid.SelectProperty("ZoomPercent");
+```
+
+### 备注
+
+- 默认尺寸 300×420。各高度是 96 DPI 逻辑像素、按控件 DPI 缩放:类别头 24、属性行 23、工具条 26、说明条 44、滚动条槽宽 11、名称列最小 70。
+- 行集完全由 TypeDescriptor 给出,控件没有手动增删行的 API。想让自定义类型动态多出几行,需实现 ICustomTypeDescriptor(或继承 CustomTypeDescriptor)注入额外 PropertyDescriptor;编辑器仍按属性类型与 TypeConverter 选择,提供可从 string 转换的自定义 TypeConverter 即可得到文本框编辑。
+- 值列显示规则:null 显示 (null);数组显示 "N item(s)" 不展开内容;其余值经 Converter.ConvertToInvariantString;GetValue 抛异常时显示 {not available}。
+- 说明条标题在 Categorized 模式为 "类别 | 属性名",Alphabetical 模式只有属性名;Description 为空时只显示标题行。
+- 选中行是浅色底加左侧 2 像素强调色竖条;悬停行微妙高亮;名称/值两列间有竖分隔线,列宽不够时两端省略号截断。
+- 滚动:滚轮每格 3 行;内容溢出时右侧出现细悬浮滑块,可拖动滑块或点击轨道空白翻页,没有原生滚动条。
+- 键盘:Up/Down 在行间移动(含类别头);Categorized 模式下 Left 折叠当前属性所在组、Right 展开选中的类别头;Enter/F2 对选中行开始编辑;空格翻转类别折叠或 bool 值;Esc 取消当前编辑。编辑器打开期间网格键盘导航被让位。
+- `IsReadOnly = true` 与属性自身的 `[ReadOnly(true)]` 走同一道写入门禁:值列不弹编辑器、bool 行的名称列点击与空格键也不再原地翻转,行文本按禁用色绘制,可放心用作全局锁编辑。
+- 网格数据不会随对象变化自动刷新,改完对象要调 Reload();更换 SelectedObject 也不会触发 PropertyChanged。

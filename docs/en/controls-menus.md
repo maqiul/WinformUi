@@ -1,6 +1,6 @@
 # Menus and Toolbar Rendering
 
-This document covers the WinformUi menu system: `FluentMenuStrip` (menu bar), `FluentContextMenuStrip` (context menu), `FluentToolStripRenderer` (Fluent renderer), and `FluentColorTable` (Fluent color table). All live in the `WinformUi.Controls` namespace. The core idea is to keep every feature of the native `MenuStrip` / `ContextMenuStrip` / `ToolStrip` and replace only the rendering layer, so existing native controls can also be reskinned directly. Example code omits `using` lines; in real usage, import the `System`, `System.Drawing`, `System.Windows.Forms`, `WinformUi.Controls`, `WinformUi.Theming`, and other relevant namespaces.
+This document covers the WinformUi menu system: `FluentMenuStrip` (menu bar), `FluentContextMenuStrip` (context menu), `FluentToolStripRenderer` (Fluent renderer), `FluentColorTable` (Fluent color table), and `FluentRibbon` (a tabbed command ribbon). All live in the `WinformUi.Controls` namespace. The core idea is to keep every feature of the native `MenuStrip` / `ContextMenuStrip` / `ToolStrip` and replace only the rendering layer, so existing native controls can also be reskinned directly. Example code omits `using` lines; in real usage, import the `System`, `System.Drawing`, `System.Windows.Forms`, `WinformUi.Controls`, `WinformUi.Theming`, and other relevant namespaces.
 
 ## FluentMenuStrip
 
@@ -176,3 +176,176 @@ Controls.Add(toolStrip);
 
 - All properties are computed dynamically (each read takes the current palette), so light/dark switching takes effect immediately.
 - Semi-transparent tokens are pre-blended with the flyout surface into opaque colors to avoid alpha issues in GDI painting.
+
+## FluentRibbon
+
+A Fluent-style ribbon: a row of tab headers on top of a self-drawn command panel, where commands are grouped into blocks separated by hairlines and each block shows its caption centered at the bottom. Use it to page an application's primary commands by context (editors, tool-style main windows). Unlike the three types above, which reskin a native `ToolStrip`, `FluentRibbon` paints the whole strip from a single control: tabs, groups and items are not `Control` instances and create no child handles, so a hundred commands still cost one window and one paint.
+
+### Structure
+
+There are four object levels. Apart from `FluentRibbon` itself, which is a control, they are plain classes with `internal` constructors — you obtain them through the convenience methods of the owning collection, you cannot call `new` on them:
+
+```text
+FluentRibbon
+└── Tabs  : FluentRibbonTabCollection    -> FluentRibbonTab
+    └── Groups : FluentRibbonGroupCollection -> FluentRibbonGroup
+        └── Items : FluentRibbonItemCollection -> FluentRibbonItem
+```
+
+All three collections derive from `System.Collections.CollectionBase`, so they offer `Count`, `Clear` and `foreach`, and their indexers return strongly typed elements. Adding a group to a tab or a tab to the ribbon rewrites the parent back-reference and triggers a repaint; `Insert` and indexer replacement re-bind as well, so you never maintain the ownership links by hand.
+
+### Properties (FluentRibbon)
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| Tabs | FluentRibbonTabCollection | empty collection | Read-only; the tabs in the header strip. `Add` onto it to create a page. The class is marked `[DefaultProperty("Tabs")]`. |
+| SelectedIndex | int | -1 | Index of the shown tab. Negative values collapse to -1 and out-of-range values clamp to the last page; -1 while no tab is visible. See the notes on index semantics. |
+| SelectedTab | FluentRibbonTab | null (empty ribbon) | Read-only; the tab currently shown. |
+| CommandHeight | int | 92 | Clamped to a minimum of 40 on assignment. See the notes: the painted panel height actually follows the control's `Height`. |
+| ShowScrollButtons | bool | true | Whether left/right chevrons appear once the groups overflow the panel, and whether the mouse wheel scrolls sideways. |
+| StatusText | string | "" | Text for a 20-pixel (DPI-scaled) status line along the bottom edge; when empty the line is skipped and the panel gains that height. |
+
+Everything else is inherited from `FluentControlBase` (that is, from `Control`). The constructor presets: `Size = new Size(720, 124)` (32 header + 92 panel), `MinimumSize = new Size(160, 40)`, and it can take focus (`TabStop` keeps the base default of true). The class is marked `[DefaultEvent("ItemClicked")]`.
+
+### Properties (FluentRibbonTab / FluentRibbonGroup)
+
+`FluentRibbonTab`:
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| Text | string | "" | The header caption; the selected tab is drawn in the bold weight and the accent color. |
+| Image | Image | null | Icon drawn before the caption inside an 18×18 (DPI-scaled) box; no space is reserved when it is null. |
+| Visible | bool | true | Whether the tab is offered. Setting it false removes it from the strip and from the visible-tab numbering. |
+| IsSelected | bool | false | Read-only (internal setter); marks the current page and is maintained by the control. |
+| Groups | FluentRibbonGroupCollection | empty collection | Read-only; the groups on this page. |
+
+`FluentRibbonGroup`:
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| Title | string | "" | Caption centered under the block (Caption font, secondary text color). |
+| Visible | bool | true | Whether the group takes part in layout; an invisible group is neither painted nor counted in the scroll width. |
+| Items | FluentRibbonItemCollection | empty collection | Read-only; the commands in this block, painted in insertion order. |
+
+### Properties (FluentRibbonItem)
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| Text | string | "" | Caption. On a large tile it sits under the icon (single line, ellipsized); on a small row it sits right of the icon (single line, ellipsized). |
+| Image | Image | null | Glyph, scaled into a 30×30 box on a tile and a 16×16 box on a row. When null a placeholder is drawn (outlined rounded square on a tile, filled rounded square on a row). |
+| Large | bool | true | true claims a tall tile of its own (icon above caption); false joins the stacked column (icon before caption). |
+| Kind | FluentRibbonItemKind | Button | Paint and interaction mode, see the table below. |
+| Enabled | bool | true | When false the glyph and caption use the disabled ink, a disabled fill is drawn, and clicks are ignored. |
+| Checked | bool | false | Latched state, meaningful only for `Kind = Toggle`; a checked item paints the `AccentFillSecondary` fill, and a small row adds an accent outline. |
+| Description | string | "" | Intended hover explanation. The painting code never reads it today, so nothing shows — see the notes. |
+| Tag | object | null | Free-form payload, typically used to map a command back to a business object. |
+
+The `FluentRibbonItemKind` enum (in `WinformUi.Controls`):
+
+| Member | Meaning |
+| --- | --- |
+| Button | An ordinary command: a rounded micro-fill on hover/press, no state retained after the click. |
+| Toggle | A latching command: the control flips `Checked` for you on each click and keeps the selected fill painted. |
+| Separator | A divider: a thin vertical line that costs 8 pixels (DPI-scaled) of width, has no text or icon, and cannot be clicked. |
+
+### Collection methods
+
+| Method | Returns | Description |
+| --- | --- | --- |
+| `Tabs.Add(string text)` | FluentRibbonTab | Appends a tab and returns it. |
+| `Tabs.Add(FluentRibbonTab tab)` / `Insert` / `Remove` / `IndexOf` / `this[i]` | — | The usual add/remove/lookup members; the `Add` overload returns an index. |
+| `tab.AddGroup(string title)` | FluentRibbonGroup | Same as `tab.Groups.Add(title)`: appends a titled block. |
+| `tab.Groups.Add(string title)` | FluentRibbonGroup | Appends a group and returns it. |
+| `items.Add(string text, Image image)` | FluentRibbonItem | Appends a **large tile** command (`Large = true`). |
+| `items.AddSmall(string text, Image image)` | FluentRibbonItem | Appends a **stacked row** command (`Large = false`). |
+| `items.AddSeparator()` | FluentRibbonItem | Appends a divider (`Kind = Separator`, `Large = false`). |
+| `items.Add(FluentRibbonItem item)` / `Insert` / `Remove` / `Contains` / `IndexOf` / `this[i]` | — | The usual add/remove/lookup members; the `Add` overload returns an index. |
+
+`FluentRibbonItem`, `FluentRibbonGroup` and `FluentRibbonTab` all carry `[TypeConverter(ExpandableObjectConverter)]` plus `Category`/`DefaultValue` attributes, so they can be edited in the designer property grid; `Items`, `Groups` and `Tabs` are marked `Content`, so the child objects are serialized with the form.
+
+### Events
+
+| Event | Description |
+| --- | --- |
+| ItemClicked — `EventHandler<FluentRibbonItemEventArgs>` | Raised after a command is activated (left button pressed and released over the same item). Disabled items and separators never raise it. |
+| SelectedTabChanged — `EventHandler` | Raised after the shown tab changes; only when the index really moved. |
+| item.Click on `FluentRibbonItem` — `EventHandler` | The item's own activation event, raised before `ItemClicked`. |
+
+`FluentRibbonItemEventArgs` exposes a single read-only property `Item` (`FluentRibbonItem`), the command that was activated; read `Item.Text`, `Item.Tag` or `Item.Checked` to dispatch your logic. For a `Toggle` item, `Checked` has already been flipped before both events fire.
+
+### Methods
+
+| Method | Description |
+| --- | --- |
+| `void SelectTab(FluentRibbonTab tab)` | Shows the given tab; silently ignored when the tab does not belong to this ribbon. |
+| `void SelectNext(int step)` | Moves a relative number of pages, wrapping at both ends; returns immediately on an empty ribbon. |
+
+Keyboard: once the control has focus, `Left`/`Right` step through pages with wrapping and `Home`/`End` jump to the first/last page. The command items themselves cannot be activated from the keyboard.
+
+### Layout rules
+
+Every constant below is scaled by the control's DPI (`Scale()`); the values given are the raw 96 DPI ones.
+
+- The header strip is 32 tall; a tab is at least 44 wide with 24 of internal padding, and the selected tab carries a 3-pixel rounded accent marker at its bottom edge.
+- A group has 8 pixels of padding on each side, a `ControlStrokeTertiary` hairline separates neighbouring groups, and the caption row under a group is 18 tall.
+- A large tile is `max(54, text width + 10)` wide — the tile grows with its caption; the 30×30 icon is centered above the text.
+- A small row is `max(26, (available height - 2) / 3)` tall, and the whole column is as wide as the widest small row in that group (`text width + 40`); at most 3 rows per column, so the fourth small item starts a new column with 2 pixels between columns.
+- A separator costs 8 pixels and does not influence how large and small items are split into columns.
+- Large and small items interleave in insertion order inside a group: small items pile up into columns and any large item that follows lands to the right of that column.
+- A group's total width = separator widths + large tile widths + (column count × column width, plus column gaps). Once the groups exceed the visible panel width, chevrons appear at the lower right and the wheel scrolls too, one step being `max(120, visible width / 2)`.
+
+### Example
+
+```csharp
+var ribbon = new FluentRibbon { Dock = DockStyle.Top, Height = 148, StatusText = "就绪" };
+
+// Tab -> group -> command, each level created through the convenience methods
+FluentRibbonTab home = ribbon.Tabs.Add("开始");
+home.Image = Properties.Resources.Home;                     // 18x18 beside the header
+
+FluentRibbonGroup file = home.AddGroup("文件");
+file.Items.Add("新建", Properties.Resources.New);            // large tile
+file.Items.Add("打开", Properties.Resources.Open);
+file.Items.AddSeparator();                                  // divider
+file.Items.AddSmall("保存", Properties.Resources.Save);      // stacked row
+file.Items.AddSmall("打印", Properties.Resources.Print);
+
+FluentRibbonGroup edit = home.AddGroup("编辑");
+edit.Items.AddSmall("剪切", Properties.Resources.Cut);
+edit.Items.AddSmall("复制", Properties.Resources.Copy);
+edit.Items.AddSmall("粘贴", Properties.Resources.Paste);
+edit.Items.AddSmall("撤销", Properties.Resources.Undo);      // the 4th one starts a new column
+
+// Commands with an on/off meaning use Toggle; the control flips Checked for you
+FluentRibbonItem bold = edit.Items.AddSmall("加粗", Properties.Resources.Bold);
+bold.Kind = FluentRibbonItemKind.Toggle;
+
+FluentRibbonTab view = ribbon.Tabs.Add("视图");
+view.AddGroup("缩放").Items.Add("放大", Properties.Resources.ZoomIn);
+view.Groups.Add("布局").Items.AddSmall("窗格", null);         // a null image draws the placeholder
+
+FluentRibbonItem offline = file.Items.AddSmall("离线", null);
+offline.Enabled = false;                                    // greyed out, clicks ignored
+
+ribbon.ItemClicked += (s, e) =>
+{
+    ribbon.StatusText = "命令: " + e.Item.Text + (e.Item.Checked ? " (已锁定)" : "");
+};
+ribbon.SelectedTabChanged += (s, e) => Console.WriteLine("选项卡: " + ribbon.SelectedTab.Text);
+
+Controls.Add(ribbon);
+ribbon.SelectedIndex = 0;   // a fresh ribbon has no page selected (-1); pick the first one
+```
+
+### Notes
+
+- An empty ribbon shows no page and reports `SelectedIndex` = -1; after adding the first tab, set `SelectedIndex = 0` or call `SelectTab` explicitly, otherwise the panel stays blank.
+- `SelectedIndex` always numbers the **visible** tabs: a hidden tab takes no slot, so its position inside `Tabs` may differ from its `SelectedIndex`. To show a page, assign `SelectedIndex` directly (0-based, clamped to the last visible page) or hand the tab object to `SelectTab`; `SelectTab` silently ignores hidden tabs and tabs that belong to another ribbon.
+- To make the panel taller, change the control's `Height` (or use `Dock`). `CommandHeight` only feeds the internal measurement, and the measured group height is never used for drawing — painting uses the control's real remaining height — so changing it usually has no visible effect.
+- Item hit-test rectangles are produced during painting: clicking before the control has ever painted (no handle yet, or invisible) raises no event, and any property change on a group or item invalidates the whole surface rather than doing an incremental layout.
+- Only the left button activates a command, and it must be released **over the same item**; pressing on an item and releasing elsewhere does not count as activation.
+- `Description` currently produces no visible effect at all (neither a ToolTip nor a built-in hover strip); attach a `FluentToolTip` yourself if you need hover text.
+- Icons are stretched straight into their fixed box (30/16/18 pixels), so supply square bitmaps at least that large; the ribbon does not swap bitmap sources per DPI, a single high-resolution source is enough.
+- All colors come from `ApplicationThemeManager.Palette`, so after `ApplicationThemeManager.Apply(ApplicationTheme.Light|Dark)` the next repaint is correct — there is no need to rebuild the command list.
+- The control handles mouse and keyboard itself and creates no child controls. If you genuinely need hosted controls in the strip (an inline edit box, for instance), `FluentRibbon` is the wrong tool; use the `FluentToolStrip` family or your own panel.
+- The sizing above comes entirely from those constants plus text measurement (slots are measured with `TextRenderer.MeasureText` against `FluentTypography.Body`; the `Caption` font is only used when the text is actually drawn); it has nothing to do with the child-size tracking the library's layout panels use — the ribbon has no children to track, and widths are driven purely by caption length.

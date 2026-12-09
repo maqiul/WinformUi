@@ -1,6 +1,6 @@
 # 对话框与弹出层控件
 
-本篇介绍 WinformUi 的对话框与弹出层:`FluentMessageBox`(Fluent 风格消息框)、`FluentContentDialog`(窗体内模态内容对话框)、`FluentFlyout`(锚定弹出层)、`FluentPopupForm`(无边框圆角弹出窗体)和 `FluentToolTip`(Fluent 风格工具提示)。均位于命名空间 `WinformUi.Controls`。示例代码省略 `using` 行,使用时请引入 `System`、`System.Drawing`、`System.Windows.Forms`、`WinformUi.Controls`、`WinformUi.Theming` 等命名空间。
+本篇介绍 WinformUi 的对话框与弹出层:`FluentMessageBox`(Fluent 风格消息框)、`FluentContentDialog`(窗体内模态内容对话框)、`FluentFlyout`(锚定弹出层)、`FluentPopupForm`(无边框圆角弹出窗体)、`FluentDrawer`(滑入式侧面板)和 `FluentToolTip`(Fluent 风格工具提示)。均位于命名空间 `WinformUi.Controls`。示例代码省略 `using` 行,使用时请引入 `System`、`System.Drawing`、`System.Windows.Forms`、`WinformUi.Controls`、`WinformUi.Theming` 等命名空间。
 
 ## FluentMessageBox
 
@@ -213,6 +213,105 @@ anchorButton.Click += (s, e) => popup.ShowBelow(anchorButton, 120);
 - 构造即设定:无边框、不显示任务栏、`TopMost = true`、手动定位、DPI 缩放、类阴影(CS_DROPSHADOW),背景为 `AcrylicBackgroundFillDefault`。
 - 默认(`NoActivate = false`)失活即 `Close()`,按 Esc 也会关闭;显示与尺寸变化时自动应用圆角 Region。
 - `ShowBelow` 的 popupHeight 是窗体总高度;下方空间不足时自动改为锚点上方弹出。
+
+## FluentDrawer
+
+Fluent 抽屉:一个从容器某条边滑入的侧面板,可选地在背后铺一层可点击关闭的暗化遮罩。适合放不值得另开对话框的次要内容(筛选条件、属性列表、辅助导航)。与 `FluentContentDialog` 的区别是:它不居中、不阻塞,而且它就是**一个 `Panel`**——放在哪个容器里,就只覆盖那个容器的客户区,内容控件直接加进它的 `Controls`。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Placement | FluentDrawerPlacement | Left | 滑出所在的边。Left/Right 时面板占满宿主高度、`PanelWidth` 即宽度;Top/Bottom 时占满宿主宽度、`PanelWidth` 即高度。 |
+| PanelWidth | int | 280 | 从所在边算起的面板厚度,赋值钳制为不小于 24。单位是设备像素,不做 DPI 缩放。 |
+| Duration | int | 240 | 滑入/滑出时长(毫秒),钳制为不小于 0;0 表示瞬开瞬关,不启动定时器。 |
+| ShowScrim | bool | true | 是否在面板下方铺暗化遮罩;运行中置 false 会立即移除已经存在的遮罩。 |
+| ScrimOpacity | double | 0.55 | 遮罩的压暗程度,取值 0~1(超出自动钳制)。实际 alpha = round(opacity × 255 × 动画进度)。 |
+| CloseOnScrimClick | bool | true | 点击遮罩即关闭(仅在完全打开状态下生效)。 |
+| CloseOnEscape | bool | true | 用 Esc 关闭;经 `ProcessCmdKey` 实现,焦点需落在抽屉或其宿主链上。 |
+| IsOpen | bool | false | 只读,仅在滑入动画完整跑完后为 true。 |
+| IsAnimating | bool | false | 只读,当前是否有滑动正在进行。 |
+
+其余继承 `Panel`。构造函数预设 `Size = new Size(280, 320)`、`Visible = false`、`TabStop = false`;类上标注 `[DefaultEvent("Opened")]`。位置与尺寸由控件自己按宿主 `ClientSize` 写入 `Bounds`,不要给抽屉设 `Dock`、`Anchor` 或 `Location`。
+
+`FluentDrawerPlacement` 枚举(定义于 `WinformUi.Controls`):
+
+| 值 | 含义 |
+| --- | --- |
+| Left | 从左边缘滑入(默认)。 |
+| Right | 从右边缘滑入。 |
+| Top | 从上边缘滑入。 |
+| Bottom | 从下边缘滑入。 |
+
+### 事件
+
+| 事件 | 委托类型 | 说明 |
+| --- | --- | --- |
+| Opening | CancelEventHandler | 滑入开始前触发;置 `Cancel = true` 则保持关闭,面板不会显示。 |
+| Closing | CancelEventHandler | 滑出开始前触发;置 `Cancel = true` 则保持打开。只有已完全打开时才会询问——打断一次正在进行的滑入不会触发它。 |
+| Opened | EventHandler | 面板完全打开后触发。 |
+| Closed | EventHandler | 面板完全收起后触发,此时 `Visible` 已为 false、遮罩已移除。 |
+
+### 方法
+
+| 方法 | 说明 |
+| --- | --- |
+| `void Open()` | 滑入。`Parent` 为 null 时直接返回;已在滑入或已打开时重复调用,会从当前进度继续而不是重新开始。 |
+| `void Close()` | 滑出。既没打开也不在滑入过程中时忽略。 |
+| `void Toggle()` | 开则关、关则开。 |
+
+### 示例
+
+```csharp
+// 宿主可以是任何容器:抽屉只覆盖它的客户区
+var host = new Panel { Size = new Size(360, 280), BorderStyle = BorderStyle.FixedSingle };
+Controls.Add(host);
+
+var drawer = new FluentDrawer
+{
+    Placement = FluentDrawerPlacement.Right,
+    PanelWidth = 190,
+    Duration = 240,
+    ShowScrim = true,
+    CloseOnScrimClick = true,
+    CloseOnEscape = true
+};
+
+// 它是 Panel:内容直接加进 Controls,自己给 Location 或 Dock
+drawer.Controls.Add(new FluentLabel { Text = "筛选条件", AutoSize = true, Location = new Point(14, 16) });
+var apply = new FluentButton
+{
+    Text = "应用",
+    Appearance = ControlAppearance.Primary,
+    Size = new Size(88, 32),
+    Location = new Point(14, 200)
+};
+drawer.Controls.Add(apply);
+
+apply.Click += (s, e) => drawer.Close();
+drawer.Opened += (s, e) => Console.WriteLine("筛选面板已打开");
+drawer.Closed += (s, e) => Console.WriteLine("筛选面板已关闭");
+
+// 是否允许在未保存改动时收起
+bool hasUnsaved = false;
+drawer.Closing += (s, e) => e.Cancel = hasUnsaved;
+
+host.Controls.Add(drawer);   // 必须先进容器,否则 Open() 不起作用
+drawer.Open();               // 之后可用 drawer.Toggle() 开合
+```
+
+### 备注
+
+- 宿主决定覆盖范围:抽屉是父容器 `Controls` 里的普通子控件,滑过的是**父控件的客户区**,不是整个窗体更不是屏幕。要盖住整窗就把它加到 `Form` 上(或一个铺满客户区的容器),加到 `SplitContainer` 的面板里就只覆盖那一块。
+- z 序:`Open()` 把抽屉提到父容器 z 序最前(内部 `SetChildIndex(this, 0)`),遮罩紧随其后(index 1),因此会盖住同容器内的其他控件;关闭后抽屉只是 `Visible = false`,不会回到原来的层序位置。
+- 遮罩是位图快照:内部遮罩控件在打开时用 `DrawToBitmap` 抓一张父容器图像,再叠一层黑色半透明。所以遮罩期间背景是静止画面,后面控件的重绘不会显示出来;父容器尺寸变化时会自动重抓。抓取失败(例如窗体已最小化)时退回用父背景色填充整块。
+- 遮罩会拦截输入:即使 `CloseOnScrimClick = false`,遮罩仍然覆盖并吃掉下层的点击。要保留背景可交互就设 `ShowScrim = false`——抽屉本身不是模态,不屏蔽任何输入。
+- `IsOpen` 只在动画结束后翻转:滑入过程中查询仍是 false,而此刻调用 `Toggle()` 会走"再次 Open"的分支续跑动画,不会把方向反过来;需要中途状态请查 `IsAnimating`。
+- 动画是 15ms 一跳的三次缓出(cubic ease-out);中途反向 `Open`/`Close` 会从当前进度接着走(并按缓出曲线折算已耗时),不会跳回起点。
+- `PanelWidth` 刻意不参与 DPI 缩放,高分屏下请按比例自行折算厚度;抽屉表面用 `LayerFillDefault`,朝向内容的一侧画一条 1 像素 `SurfaceStrokeFlyout` 描边,没有阴影。
+- 主题切换时抽屉会自动重绘(内部订阅了 `ApplicationThemeManager`),无需手工 `Invalidate`。
+- 关闭完成时遮罩会被移除并 Dispose;控件 `Dispose` 时会停表、解除父容器订阅并清掉遮罩,可随窗体正常释放。
+- 关闭状态下抽屉被摆在宿主边缘外侧的收起位置,`Location` 因此不可用于判断可见性,请改用 `IsOpen` 或 `Visible`。
 
 ## FluentToolTip
 

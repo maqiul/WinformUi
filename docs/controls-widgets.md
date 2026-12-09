@@ -1,6 +1,6 @@
 # 小组件参考
 
-本文档覆盖 WinformUi 中的八个小组件:`FluentIcon`(符号/图片图标呈现器)、`FluentPictureBox`(圆角图片框)、`FluentCodeBlock`(语法高亮代码块)、`FluentRichTextBox`( Fluent 富文本编辑/只读框)、`FluentScrollBar`(细长动态滚动条)、`FluentToolStrip`(主题化工具栏)、`FluentNotifyIcon`(托盘图标组件)与 `FluentToast`(应用内浮动通知)。全部位于命名空间 `WinformUi.Controls`,主题色随 `ApplicationThemeManager` 的当前调色板自动换肤;凡订阅主题的控件均在句柄创建时建立订阅、在 `Dispose` 中释放。属性、事件与默认值均以源码为准,以下示例片段均省略 `using` 行,可直接放入窗体或页面代码中。
+本文档覆盖 WinformUi 中的十五个小组件:八个基础小组件——`FluentIcon`(符号/图片图标呈现器)、`FluentPictureBox`(圆角图片框)、`FluentCodeBlock`(语法高亮代码块)、`FluentRichTextBox`(Fluent 富文本编辑/只读框)、`FluentScrollBar`(细长动态滚动条)、`FluentToolStrip`(主题化工具栏)、`FluentNotifyIcon`(托盘图标组件)与 `FluentToast`(应用内浮动通知);以及七个媒体/展示类控件——`FluentGifImage`(动图容器)、`FluentCompareSlider`(前后对比滑块)、`FluentPreviewSlider`(拖动预览滑块)、`FluentCarousel`(轮播)、`FluentCoverFlow`(封面流)、`FluentCoverView`(封面墙)与 `FluentChatBubble`(聊天气泡)。全部位于命名空间 `WinformUi.Controls`,主题色随 `ApplicationThemeManager` 的当前调色板自动换肤;凡订阅主题的控件均在句柄创建时建立订阅、在 `Dispose` 中释放。属性、事件与默认值均以源码为准,以下示例片段均省略 `using` 行,可直接放入窗体或页面代码中。
 
 ## FluentIcon
 
@@ -109,6 +109,423 @@ Controls.Add(banner);
 - 主题订阅在 `OnHandleCreated` 时建立,主题切换自动重绘;`Dispose` 时释放订阅。
 - 显式设置过 `BackColor` 的实例不会被主题应用逻辑改成透明。
 - 继承 PictureBox 的 Image 生命周期语义:请在使用完毕后自行释放赋入的 `Image`。
+
+## FluentGifImage
+
+动图容器:播放 GIF 一类的多帧图片,画面以圆角裁剪面和 Fluent 提升描边包裹,可随时暂停在某一帧。与 `FluentPictureBox` 的区别:它自己接管帧推进与重绘节奏,适合表情动画、加载动图等场景;静态图片也能用,退化为一个带圆角描边的图片面。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Image | Image | null | 要显示的图片,动画格式逐帧播放;赋新图先停止旧图动画、`FrameIndex` 归 0,`AutoPlay` 为 true 时立即开播。DefaultProperty。 |
+| SizeMode | PictureBoxSizeMode | Zoom | 支持 Normal/Zoom/StretchImage/CenterImage 四档,均考虑 `Padding`;Zoom 等比缩放居中。 |
+| CornerRadius | int | 4 | 画面圆角裁剪半径,单位为原始像素(不随 DPI 换算);负值钳制为 0,0 表示不裁剪。 |
+| ShowBorder | bool | true | `CornerRadius > 0` 时画圆角提升描边,否则画 1px 直角描边;关闭后只剩画面。 |
+| AutoPlay | bool | true | 赋图即播;置 false 立即停帧,置 true 立即开播。 |
+| IsPlaying | bool | — | 只读;当前是否正在推进帧。 |
+| CanAnimate | bool | — | 只读;当前图片是否为多帧(`ImageAnimator.CanAnimate`)。 |
+| FrameIndex | int | — | 只读;自图片赋入以来收到的帧节数,静态图片恒为 0。 |
+
+### 方法
+
+| 方法 | 说明 |
+| --- | --- |
+| Play() | 开始推进帧;注意它会把 `AutoPlay` 一并置回 true。 |
+| Pause() | 停止推进帧,画面冻结在当前帧;再次 `Play()` 从当前帧继续,不回头。 |
+
+### 示例
+
+```csharp
+var gif = new FluentGifImage
+{
+    Location = new Point(16, 16),
+    Size = new Size(160, 160),
+    CornerRadius = 8
+};
+gif.Image = Image.FromFile(@"Assets\loading.gif");
+
+var toggle = new FluentButton { Text = "暂停", AutoSize = true, Location = new Point(16, 188) };
+toggle.Click += (s, e) =>
+{
+    if (gif.IsPlaying) { gif.Pause(); toggle.Text = "播放"; }
+    else { gif.Play(); toggle.Text = "暂停"; }
+};
+
+Controls.Add(gif);
+Controls.Add(toggle);
+
+// 静态图片同样可用:退化为一个圆角描边图片面
+var still = new FluentGifImage
+{
+    Image = Image.FromFile(@"Assets\logo.png"),
+    Size = new Size(96, 96),
+    CornerRadius = 48,
+    ShowBorder = false,
+    Location = new Point(190, 16)
+};
+
+Controls.Add(still);
+```
+
+### 备注
+
+- 帧动画由 GDI+ `ImageAnimator` 驱动,控件内部没有自己的 Timer:注册动画后,帧变化回调把 `FrameIndex` 加一并经 `BeginInvoke`  marshal 一次 `Invalidate`,真正的帧切换发生在重绘时的 `ImageAnimator.UpdateFrames`。因此控件需要运行在消息循环里,句柄未创建时回退为直接重绘。
+- 控件不拥有 `Image`:替换图片不会释放旧图,`Dispose` 也只停止动画而不释放图片;赋入的 `Image` 必须在播放期间保持存活,用毕由调用方释放。
+- 要重新开始播放,重新给 `Image` 赋值即可(即使赋回同一对象引用会因 ReferenceEquals 短路而无效,需先赋 null)。
+- 构造时 `TabStop = false` 并关闭 `Selectable` 样式,不可聚焦、不进 Tab 序。
+- 静态图片(`CanAnimate == false`)按单帧正常渲染,`Play`/`Pause` 均无操作。
+- 圆角裁剪只作用于绘制,不改变矩形的命中区域;控件本身不响应鼠标交互,默认尺寸 160×160。
+- 描边与衬色随主题(基类在句柄创建时订阅、Dispose 释放);换主题即时重绘。
+- Zoom 档下若图片宽或高 ≤ 0,绘制区退化为填满 `Padding` 内的可用矩形,不会抛异常。
+
+## FluentCompareSlider
+
+两张图的前后对比滑块:一条竖直分隔线加圆形把手把呈现面分成左右,线左显示 `BeforeImage`、线右显示 `AfterImage`;拖拽或点击区域任意位置即移动分隔线,用于"原图/修图"这类同坐标擦除对比。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| BeforeImage | Image | null | 分隔线左侧图片;为 null 时左半露出底层衬色。 |
+| AfterImage | Image | null | 分隔线右侧图片;为 null 时右半露出衬色。 |
+| Value | double | 50 | 分隔线位置,占控件宽度的百分比,范围 0–100;越界赋值钳制,一切实际改变(拖拽、键盘、代码)触发 `ValueChanged`。DefaultEvent。 |
+| ImageLayout | PictureBoxSizeMode | Zoom | 两图在整控件范围内的摆法:Zoom/Normal 等比居中、StretchImage 拉伸充满、CenterImage 原尺寸居中。 |
+| CornerRadius | float | 4(FluentGraphics.ControlCornerRadius) | 呈现面圆角裁剪半径;负值钳制为 0。 |
+
+### 事件
+
+| 事件 | 说明 |
+| --- | --- |
+| ValueChanged | `Value` 实际改变后触发;参数为 EventArgs.Empty,新值从 `Value` 属性读取。 |
+
+### 示例
+
+```csharp
+var compare = new FluentCompareSlider
+{
+    Location = new Point(16, 16),
+    Size = new Size(320, 200)
+};
+compare.BeforeImage = new Bitmap(@"Assets\original.jpg");
+compare.AfterImage = new Bitmap(@"Assets\enhanced.jpg");
+compare.ValueChanged += (s, e) => Console.WriteLine("对比位置: {0:F1}%", compare.Value);
+
+// 读数标签:把百分比同步到界面;点击获得焦点后左右键可键盘步进
+var readout = new FluentLabel { Text = "50.0%", AutoSize = true, Location = new Point(16, 222) };
+compare.ValueChanged += (s, e) => readout.Text = compare.Value.ToString("F1") + "%";
+
+// 复位按钮:代码赋值同样触发 ValueChanged
+var reset = new FluentButton { Text = "复位", AutoSize = true, Location = new Point(16, 250) };
+reset.Click += (s, e) => compare.Value = 50;
+
+Controls.Add(compare);
+Controls.Add(readout);
+Controls.Add(reset);
+```
+
+### 备注
+
+- 两张图都各自铺满整个控件范围再被分隔线裁剪,而不是分别缩进各自半区——两张图必须同尺寸、同构图才有"同一位置擦除"的视觉效果。
+- 分隔线 X = `Value / 100 × Width`,按原始像素计,不随 DPI 换算;按下左键即跳到按下位置并开始跟手,无需点中把手。
+- 键盘:`Left`/`Right` 步长 1,按住 Shift 步长 10,`Home`/`End` 归 0/100;基类逻辑使左键按下自动获得焦点,焦点环随 `ShowFocusCues` 绘制。
+- 把手为 30px 圆形,填充 `AcrylicBackgroundFillDefault` 与父背景的混合色、1px `TextOnAccentPrimary` 描边,内嵌 `SymbolRegular.ChevronLeft24`/`ChevronRight24` 两个字形;分隔线为 2px `TextOnAccentPrimary`,画在裁剪之外。
+- 分隔线与把手始终压在最上层;`CornerRadius` 只裁剪图片与衬色,不裁剪分隔线。
+- 两张图可以都为 null:此时整块呈现 `ControlAltFillQuarternary` 混合衬色加一条分隔线,可当作纯滑条使用。
+- 赋入与当前值相同(或钳制后相同)的值不会触发 `ValueChanged`;拖拽期间 `Value` 按 double 精度变化,事件频率与鼠标移动一致,处理程序里避免重活。
+- `Enabled = false` 时叠加一层洗淡覆盖并忽略鼠标拖拽,但代码赋值与键盘步进仍然有效。
+- 不接管两张图片的生命周期,赋入的 `Image` 由调用方释放。
+- 继承 `FluentControlBase`:可聚焦,内部维护 `IsHovered`/`IsPressed`,句柄创建时订阅主题、Dispose 释放;无图区域的衬色取 `ControlAltFillQuarternary` 与父背景的混合色。
+- 与下一节 `FluentPreviewSlider` 定义在同一源文件中,但职责不同:本控件是"双图 + 分屏对比",后者是"单图 + 拖动擦洗出帧预览"。
+- 默认尺寸 320×200,构造时把光标预设为 `SizeWE`;本控件无公开业务方法,派生类可重写 `protected virtual OnValueChanged(EventArgs)`。
+
+## FluentPreviewSlider
+
+带预览的拖动进度条:上方呈现主图,底部一条进度轨道;拖动手柄时,手柄上方弹出一个不抢焦点的浮窗,显示当前值对应的画面帧。帧可来自 `FrameProvider` 委托,或把 `Image` 按横向等宽切帧当作"胶片带"。与 `FluentCompareSlider` 的区别:本控件只有一张图和一个数值,定位是视频定位/擦洗(scrubbing),不是两图对比。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Image | Image | null | 主图,绘制在轨道以上的区域;`FrameCount > 1` 时被解释为横向排列的等宽帧序列。 |
+| FrameProvider | Func&lt;double, Image&gt; | null | "值 → 预览帧"委托,优先于 `FrameCount`;对设计器隐藏。 |
+| FrameCount | int | 1 | 从 `Image` 横向切出的等宽帧数,钳制 ≥1;1 表示预览直接显示整图。 |
+| Minimum / Maximum | double | 0 / 100 | 值域;任一改变都会把当前 `Value` 重新钳制回区间。 |
+| Value | double | 0 | 当前值,赋值钳制到 [Minimum, Maximum];拖拽期间的改变会同步刷新预览浮窗。DefaultEvent 为 ValueChanged。 |
+| PreviewWidth / PreviewHeight | int | 160 / 90 | 预览浮窗的客户区尺寸,下限分别钳制为 32 / 24。 |
+
+### 事件
+
+| 事件 | 说明 |
+| --- | --- |
+| ValueChanged | `Value` 实际改变后触发(代码、拖拽、键盘皆算)。 |
+| DragStarted | 左键按下立即进入拖拽并触发(无移动阈值)。 |
+| DragCompleted | 左键释放结束拖拽,预览浮窗收起后触发。 |
+
+### 示例
+
+```csharp
+var scrub = new FluentPreviewSlider
+{
+    Location = new Point(16, 16),
+    Size = new Size(320, 200),
+    Image = new Bitmap(@"Assets\filmstrip.png"), // 10 帧横向等宽排列
+    FrameCount = 10,
+    PreviewWidth = 160,
+    PreviewHeight = 90
+};
+scrub.ValueChanged += (s, e) => Console.WriteLine("进度: {0:F1}", scrub.Value);
+
+// 或用委托自行供帧
+scrub.FrameProvider = value =>
+{
+    var bmp = new Bitmap(160, 90);
+    using (Graphics g = Graphics.FromImage(bmp))
+    {
+        g.Clear(Color.Black);
+        g.DrawString(value.ToString("F0"), SystemFonts.DefaultFont, Brushes.White, 4, 4);
+    }
+    return bmp;
+};
+
+Controls.Add(scrub);
+```
+
+### 备注
+
+- 预览浮窗是内部 `FluentPopupForm`(`NoActivate = true`,不抢焦点),锚定在手柄正上方(底边比控件顶沿高 10px),水平方向钳制进所在屏幕工作区;上方放不下时翻到控件下沿。浮窗惰性创建,`Dispose` 时先收起再随控件释放。
+- 帧来源优先级:`FrameProvider` > 把 `Image` 切成 `FrameCount` 等宽帧 > 整张 `Image`。所有权规则:浮窗换帧或拖拽结束时,控件会释放刚才显示的预览图——除非它与 `Image` 是同一对象。因此 `FrameProvider` 每次调用必须返回新建的位图,不要返回自己还要继续使用的缓存对象,更不要自行释放返回值;胶片切帧生成的临时 `Bitmap` 同样由控件负责释放。
+- 轨道几何固定:底部条带高 28px,轨道粗 4px、左右各内缩 9px,手柄直径 14px;主图绘制区为 `Height - 28`。呈现面圆角固定取 `FluentGraphics.ControlCornerRadius`(4),不可配置。
+- 按下左键即把 `Value` 跳到按下位置并开始拖拽,不需要点中手柄;光标为 `Hand`。
+- 键盘:`Left`/`Right` 步长为 (Maximum−Minimum)/100,`Home`/`End` 跳到端点。
+- 不拥有 `Image`,赋入的图片由调用方释放;`Minimum > Maximum` 的退化区间会把 `Value` 钳到 `Minimum`。
+
+## FluentCarousel
+
+轮播:一次呈现一张幻灯片,圆点指示器与左右箭头叠绘在画面上,标题/副标题画在图片底部的渐隐带上,支持自动播放、悬停暂停与键盘步进。与 `FluentCoverFlow` 的区别:同一时刻只看到当前一张(过渡中两张并存),后者是多块并见的选取条带。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Items | FluentCarouselItemCollection | 空集合 | 按序排列的幻灯片;设计器按内容序列化;加入 null 项抛 ArgumentNullException。 |
+| SelectedIndex | int | -1(首个条目加入后自动置 0) | 当前幻灯片;越界赋值(≥ 条目数)钳到末张,负值或空集合得 -1(无选中);代码赋值立即跳转、不做动画。DefaultProperty。 |
+| Interval | int | 4000 | 自动播放时每张停留的毫秒数;赋值钳制 ≥200。 |
+| TransitionDuration | int | 350 | 过渡动画毫秒数;0 表示立即切换;负值钳制为 0。 |
+| Transition | FluentCarouselTransition | Slide | 切换效果。 |
+| ImageFit | FluentCarouselImageFit | Zoom | 图片在幻灯片画框内的填充方式。 |
+| AutoScroll | bool | true | 是否由内部 Timer 自动推进;仅当条目数 ≥ 2 时才会真正启动。 |
+| PauseOnHover | bool | true | 指针悬停在控件上时暂停自动播放;过渡动画进行期间同样暂停计时。 |
+| ShowIndicators | bool | true | 底部居中圆点指示器;点击圆点跳到对应张。 |
+| ShowArrows | bool | true | 左右两侧 32px 箭头按钮,点击触发 Previous/Next。 |
+| ShowCaptions | bool | true | 把当前张的 Title/Description 画在底部 62px 渐变带上。 |
+| ItemCount | int | — | 只读;幻灯片数量。 |
+| IsAnimating | bool | — | 只读;是否处于过渡动画中。 |
+
+`FluentCarouselItem` 成员(集合项类型,`ExpandableObjectConverter`):
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Image | Image | null | 幻灯片图片;为 null 时画纯色占位块。 |
+| Title | string | "" | 主标题,Subtitle 字号,赋 null 按空串。 |
+| Description | string | "" | 副标题,Body 字号,赋 null 按空串。 |
+| Tag | object | null | 随片携带的应用数据。 |
+
+构造函数有 `()`、`(Image, string)`、`(Image, string, string)` 三个;集合另有 `Add(Image, string)` 便捷重载,返回新项索引。
+
+`FluentCarouselTransition` 枚举:
+
+| 成员 | 说明 |
+| --- | --- |
+| Slide | 新旧两张沿水平方向推入推出(默认)。 |
+| Fade | 交叉淡入淡出。 |
+| None | 立即切换,无动画。 |
+
+`FluentCarouselImageFit` 枚举:
+
+| 成员 | 说明 |
+| --- | --- |
+| Zoom | 等比放大铺满画框并裁掉溢出(aspect-fill)。 |
+| Fit | 等比缩到完整落入画框,四周留白居中。 |
+| Stretch | 直接拉伸充满画框,不保持比例。 |
+| Center | 按图片原始尺寸居中绘制,不缩放。 |
+
+### 事件
+
+| 事件 | 说明 |
+| --- | --- |
+| SelectedIndexChanged | DefaultEvent;可见幻灯片改变时触发,含集合增删引起的自动钳制/自动选中。 |
+| ItemClicked | 左键点击不属于箭头、圆点的区域时触发;事件为 `EventHandler<MouseEventArgs>`,直接取本次点击的坐标。 |
+
+### 方法
+
+| 方法 | 说明 |
+| --- | --- |
+| Next() / Previous() | 下一张/上一张,到头尾循环回绕;当前为 -1 时 `Next()` 进第 0 张、`Previous()` 进末张。 |
+
+### 示例
+
+```csharp
+var carousel = new FluentCarousel
+{
+    Location = new Point(16, 16),
+    Size = new Size(560, 260)
+};
+carousel.Items.Add(Image.FromFile(@"Assets\banner1.jpg"), "第一张横幅");
+carousel.Items.Add(new FluentCarouselItem(new Bitmap(@"Assets\banner2.jpg"), "第二张横幅")
+{
+    Description = "图片默认等比裁切铺满"
+});
+carousel.Transition = FluentCarouselTransition.Fade;
+carousel.Interval = 3000;
+carousel.SelectedIndexChanged += (s, e) =>
+    Console.WriteLine("当前张: " + carousel.SelectedIndex);
+
+Controls.Add(carousel);
+```
+
+### 备注
+
+- 自动播放由内部 `Timer` 驱动,须同时满足:`AutoScroll = true`、条目数 ≥ 2、控件 `Enabled`、句柄已创建、且不处于悬停暂停或动画中;其中任一条件变化(含进出悬停、Enabled 切换、选中改变)都会重建启停,不需要手动干预。
+- 空控件加入第一张幻灯片会自动把 `SelectedIndex` 置 0 并触发 `SelectedIndexChanged`;删除条目使选中越界时自动钳回末张并触发事件;`Items.Clear()` 后回到 -1。给 `SelectedIndex` 赋负值同样落到 -1。
+- 过渡动画以 15ms tick 推进,三次缓出(cubic ease-out),按 `DateTime.UtcNow` 的耗时对齐进度,掉帧不会拖长动画;`TransitionDuration = 0` 或 `Transition = None` 时完全跳过动画计时器。
+- 代码赋值 `SelectedIndex` 是瞬移(不播动画);`Next()`/`Previous()`/点击圆点才走动画。
+- 几何尺寸均以 96 DIP 为基准经 `Scale()` 按 DPI 换算:箭头 32px 见方、边距 10px,圆点 7px、间隔 6px、距底边 12px,说明带高 62px;圆点命中区每边额外外扩 4px。
+- 控件可聚焦(Tab 停靠),`Left`/`Right` 键步进;指针悬停到箭头或圆点上光标变为 `Hand`。
+- 控件不拥有幻灯片图片:移除条目或清空集合后,赋入的 `Image` 仍需调用方自行释放。
+
+## FluentCoverFlow
+
+封面流:横向条带里一次可见多块瓦片,聚焦瓦片全尺寸居中,相邻瓦片按距离几何级缩放并剪切倾斜让出中线,聚焦块戴 2px 高亮边框;可用方向键、滚轮、点击邻块或直接拖拽条带来改变选中。与 `FluentCarousel` 的区别:纯选取式呈现,没有自动播放。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Items | FluentCoverItemCollection | 空集合 | 按序排列的瓦片;与 `FluentCoverView` 共用条目类型。 |
+| SelectedIndex | int | -1(首个条目加入后自动置 0) | 居中瓦片;负值或空集合得 -1,越界钳到末块;赋值带动画过渡(与 `FluentCarousel` 的瞬移不同)。DefaultProperty。 |
+| ItemSize | Size | 150×112 | 聚焦瓦片尺寸,邻块由它按比例缩放;宽高分别钳制 ≥8。 |
+| Overlap | int | 55 | 百分比而非像素:邻块向中线推进的步距 = `ItemSize.Width × Overlap/100 × 邻居缩放系数`;钳制 6–100。详见备注。 |
+| NeighbourScale | int | 72 | 紧邻瓦片相对聚焦瓦片的尺寸百分比,随距离几何级衰减(距离 2 为平方);钳制 40–100。 |
+| Perspective | int | 40 | 邻块倾斜程度,占瓦片高度的百分比;钳制 0–100;聚焦块不倾斜。 |
+| ShowLabels | bool | true | 是否在瓦片下方绘制 `Label`;开启时控件底部预留 22px 标签行。 |
+| ItemCount | int | — | 只读;瓦片数量。 |
+| SelectedItem | FluentCoverItem | — | 只读;聚焦瓦片,条带为空时为 null。 |
+
+`FluentCoverItem` 成员(`FluentCoverFlow` 与 `FluentCoverView` 共用):
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Image | Image | null | 瓦片正面;为 null 时是一块纯色圆角面板。 |
+| Label | string | "" | 画在瓦片下方的一行文字,赋 null 按空串。 |
+| Description | string | "" | 第二行文字,仅 `FluentCoverView` 绘制。 |
+| Tag | object | null | 随块携带的应用数据。 |
+
+构造函数有 `()`、`(Image, string)`、`(Image, string, string)` 三个;集合另有 `Add(Image, string)` 重载返回新项索引,加入 null 抛 ArgumentNullException。
+
+### 事件
+
+| 事件 | 说明 |
+| --- | --- |
+| SelectedIndexChanged | DefaultEvent;聚焦瓦片改变,含集合增删引起的自动调整。 |
+| ItemClicked | 非拖拽的按下在瓦片上释放时触发:先把该块置为选中再触发;参数为 EventArgs.Empty。 |
+
+### 方法
+
+| 方法 | 说明 |
+| --- | --- |
+| SelectNext() / SelectPrevious() | 聚焦下一块/上一块;到头尾钳制不回绕(与 `FluentCarousel.Next()` 的回绕语义不同);当前无选中时 `SelectNext()` 进第 0 块、`SelectPrevious()` 进末块。 |
+
+### 示例
+
+```csharp
+var flow = new FluentCoverFlow
+{
+    Location = new Point(16, 16),
+    Size = new Size(520, 220)
+};
+string[] covers = { "album1.jpg", "album2.jpg", "album3.jpg", "album4.jpg", "album5.jpg" };
+foreach (string file in covers)
+{
+    flow.Items.Add(Image.FromFile(@"Assets\" + file), Path.GetFileNameWithoutExtension(file));
+}
+flow.ItemSize = new Size(180, 134);
+flow.Overlap = 75;   // 步距 = 180 × 0.75 = 135px,标题基本不会被截断
+flow.SelectedIndex = 1;
+flow.ItemClicked += (s, e) => Console.WriteLine("选中: " + flow.SelectedItem.Label);
+
+Controls.Add(flow);
+```
+
+### 备注
+
+- `Overlap` 是百分比而非像素,这是最常见的误配点:每条标题的可用宽度被限制为"该块与邻块的步距"(下限 28 DIP),步距小于标题宽度时库里按步距限宽并以省略号截断。默认 `ItemSize` 宽 150 且 `Overlap` 55 时步距仅约 82px,稍长的标题就会被截断;保持默认瓦片宽时建议 `Overlap` 至少 70,或加大 `ItemSize.Width`。
+- 条带动画为 15ms tick、固定 260ms、三次缓出;控件没有任何自动播放定时器。拖拽会立即停掉动画计时器,松手吸附到最近一块。
+- 只绘制聚焦块及其左右各 5 块,由远及近绘制保证聚焦块压在最上层;聚焦块有 2px `AccentFillDefault` 边框、画面内缩 2px,邻块按距离衰减半透明遮罩并画暗色描边。
+- 倾斜不是真 3D 变换:GDI+ 只支持仿射矩阵,实现为纵向剪切加远边收拢,`Perspective` 决定剪切量。
+- 滚轮向下前进、向上后退;左键在条带上拖动超过 6px 进入拖拽模式(因此单击选块与拖拽不冲突),拖拽按步距映射位移,松手吸附。
+- 键盘:`Left`/`Right` 步进,`Home`/`End` 跳首末。控件可聚焦。
+- 不拥有瓦片图片,调用方负责释放;默认尺寸 520×220。
+
+## FluentCoverView
+
+封面墙:瓦片以等大尺寸换行排成网格,标题/副标题在每块底部说明区,聚焦块戴 2px 高亮边框;内容放不下视口时滚轮逐行滚动并在右侧画一条细滚动条。与 `FluentCoverFlow` 的区别:没有缩放与倾斜,适合密集库浏览。条目类型 `FluentCoverItem` 与封面流共用(成员表见上节)。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Items | FluentCoverItemCollection | 空集合 | 按序排列的瓦片。 |
+| SelectedIndex | int | -1(首个条目加入后自动置 0) | 聚焦瓦片;负值或空集合得 -1,越界钳到末块;赋值自动滚动使该块完整进入视口。DefaultProperty。 |
+| ItemSize | Size | 140×116 | 单块尺寸,含说明区:底部固定预留 34px 给标题/副标题,画面高为 `Height - 34`;宽高分别钳制 ≥24。 |
+| Gap | int | 8 | 瓦片横竖向间距,同一取值;负值钳制为 0。 |
+| Columns | int | 0 | 每行块数;0 表示按控件宽度自动计算,随尺寸变化。 |
+| ShowDescription | bool | true | 是否在 Label 之下再画一行 `Description`。 |
+| ItemCount | int | — | 只读;瓦片数量。 |
+| SelectedItem | FluentCoverItem | — | 只读;聚焦瓦片,画廊为空时为 null。 |
+| RowCount | int | — | 只读;按当前宽度所需行数。 |
+
+### 事件
+
+| 事件 | 说明 |
+| --- | --- |
+| SelectedIndexChanged | DefaultEvent;聚焦瓦片改变,含集合增删引起的自动调整。 |
+| ItemClicked | 左键按下命中瓦片时触发:先把该块置为选中再触发;参数为 EventArgs.Empty。 |
+
+### 示例
+
+```csharp
+var view = new FluentCoverView
+{
+    Location = new Point(16, 16),
+    Size = new Size(480, 320),
+    Columns = 3,
+    ItemSize = new Size(140, 116),
+    Gap = 10
+};
+for (int i = 1; i <= 9; i++)
+{
+    view.Items.Add(new FluentCoverItem(new Bitmap(@"Assets\thumb" + i + ".jpg"), "条目标题 " + i)
+    {
+        Description = "副标题 " + i
+    });
+}
+view.SelectedIndexChanged += (s, e) => Console.WriteLine("选中索引: " + view.SelectedIndex);
+
+Controls.Add(view);
+```
+
+### 备注
+
+- 没有自动播放,也没有动画定时器:选择、滚轮、尺寸变化都同步重绘;行列布局在每次绘制、命中测试与滚动时按当前宽度重排。
+- 滚轮每格(delta/120)滚动一整行(行高 + 间距);滚动偏移钳制在 [0, 内容高 − 视口高]。右侧 6px 圆角滚动块仅在内容超出视口时出现(块长下限 28px),纯指示、不可点按拖拽。
+- `ItemSize` 含说明区:标题与副标题各占一行、单行截断加省略号;把高度配得过小时画面区被挤压(下限 1px),建议高度不低于约 90。
+- 瓦片画面按 aspect-fill 裁切绘制;聚焦块 2px `AccentFillDefault` 边框;悬停块背景提亮并画 1px `ControlStrokeDefault` 描边、光标变 `Hand`。
+- 键盘:`Left`/`Right` 步进 ±1,`Up`/`Down` 按当前列数跨行,`Home`/`End` 跳首末;控件可聚焦,获得焦点时在选中块上画焦点环。
+- 布局考虑 `Padding`:`Padding.Left/Top` 决定网格原点,视口按 `ClientSize` 扣除内边距计算;右侧滚动块则紧贴控件右沿(内缩 2px),不随 `Padding` 移动。
+- 点击空白处不改变选中;只有命中瓦片矩形才会触发选择与 `ItemClicked`,命中区以最近一次重排的块矩形为准。
+- 首个条目加入自动选中 0,删除越界自动钳回末块并触发 `SelectedIndexChanged`;控件不拥有瓦片图片,调用方负责释放。
+- 默认尺寸 480×320。
 
 ## FluentCodeBlock
 
@@ -462,3 +879,78 @@ FluentToastHost host = FluentToast.Show("操作失败", "无法连接到服务�
 - 文本超宽自动按行截断加省略号(LineLimit + EllipsisCharacter);仅当标题与正文都非空时才双行排版,否则单行。
 - 主题切换通过主题订阅即时重绘;Dispose 时释放自动关闭计时器、淡出计时器与订阅。
 - `FluentNotifyIcon` 恢复主窗时会把 Toast 宿主窗排除在候选之外,避免"激活"了一个通知窗。
+
+## FluentChatBubble
+
+聊天气泡:把头像圆盘、可选昵称行、可选图片和自动换行的文本包进一个一角削平的圆角气泡,可选一条指向头像方向的三角尾巴。控件 `AutoSize`,宽高随内容自动伸缩;多条气泡纵向排布即成聊天记录,左右对齐交给容器或手工 `Location`。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Text | string | "Message" | 消息正文,按 `MaxContentWidth` 断词换行。DefaultProperty。 |
+| Header | string | "" | 气泡内容顶部的小字(通常是昵称);赋 null 按空串。 |
+| Image | Image | null | 气泡内图片,排在文字上方;等比钳制进 `MaxContentWidth` 范围。 |
+| Placement | FluentChatPlacement | Left | 气泡朝向,决定头像所在侧、削角位置与尾巴方向。 |
+| ShowAvatar | bool | true | 是否绘制 32px 头像圆盘。 |
+| AvatarGlyph | SymbolRegular | SymbolRegular.Person24 | 头像盘中心的符号;`Empty` 只留色盘。 |
+| ShowTail | bool | false | 是否绘制指向头像的三角尾巴(96 DIP 基准下宽 7、高 12)。 |
+| UseAccent | bool | true | 右侧(本地)气泡是否用主色填充与反色文字;对 `Left` 朝向无影响。 |
+| MaxContentWidth | int | 320 | 正文换行前的最大内容宽,设备无关像素;赋值钳制 ≥80。 |
+
+`FluentChatPlacement` 枚举:
+
+| 成员 | 说明 |
+| --- | --- |
+| Left | 对方消息:头像在左、中性底色气泡,左下角削平,尾巴朝左。 |
+| Right | 本地用户消息:头像在右、主色填充气泡,右下角削平,尾巴朝右。 |
+
+### 方法
+
+| 方法 | 说明 |
+| --- | --- |
+| SizeToContent() | 按当前内容重算尺寸并赋给 `Size`;各内容属性 setter 已自动调用,仅当绕开这些入口改外观(如直接换 `Font`)后需要手动调一次。 |
+| GetPreferredSize(Size) | 重写为返回测量结果,供 `AutoSize`/布局容器使用。 |
+
+### 示例
+
+```csharp
+var incoming = new FluentChatBubble
+{
+    Text = "会议纪要已经发你了,有空看一下。",
+    Header = "小李",
+    Placement = FluentChatPlacement.Left,
+    Location = new Point(16, 16)
+};
+
+var outgoing = new FluentChatBubble
+{
+    Text = "收到,今天下班前我给你确认。",
+    Header = "我",
+    Placement = FluentChatPlacement.Right,
+    ShowTail = true,
+    Location = new Point(16, 96)
+};
+
+var withImage = new FluentChatBubble
+{
+    Text = "这个方案?",
+    Placement = FluentChatPlacement.Right,
+    Image = new Bitmap(@"Assets\screenshot.png"),
+    MaxContentWidth = 260,
+    Location = new Point(16, 176)
+};
+
+Controls.Add(incoming);
+Controls.Add(outgoing);
+Controls.Add(withImage);
+```
+
+### 备注
+
+- 构造时预设 `AutoSize = true`、`BackColor = Color.Transparent`、`TabStop = false`;总宽 = 头像列(32 + 8 间距)+ 气泡 + 尾巴内缩,总高不低于头像盘直径,全部按控件 DPI 换算。
+- `Placement` 决定削角缺口与尾巴朝向,且两者始终在"靠头像一侧的底沿":`Left` 左下角削平、尾巴向左下伸出;`Right` 镜像。不开 `ShowTail` 时削角仍然保留。
+- 配色随朝向:默认尺寸/`Left` 气泡 = `ControlFillDefault` 与父背景混合,加 1px `CardStrokeDefaultSolid` 描边,文字 `TextFillPrimary`/`TextFillSecondary`;`Right` 且 `UseAccent` = 主色填充、无描边,文字 `TextOnAccentPrimary`/`TextOnAccentSecondary`。禁用时整块洗淡、文字转禁用色。
+- 头像盘取 `Palette.AccentFillDefault` 按不同透明度混入背景(右侧更实、左侧更淡),符号框径为盘径的 62%;符号用 `AccentTextFillPrimary`。
+- 文本用 `TextRenderer` 断词测量;图片直接等比缩放绘制,没有独立圆角;把 `Image` 置回 null 会自动收缩尺寸并停止绘制。
+- 控件不拥有 `Image`,赋入的图片由调用方释放;主题换肤由基类订阅负责。

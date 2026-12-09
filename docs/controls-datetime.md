@@ -1,6 +1,6 @@
 # 日期、时间与颜色控件参考
 
-本文档覆盖 WinformUi 中日期/时间/颜色相关的五个控件:`FluentCalendar`、`FluentCalendarDatePicker`、`FluentDatePicker`、`FluentTimePicker`、`FluentColorPicker`。全部位于命名空间 `WinformUi.Controls`,随 `ApplicationThemeManager` 的主题(浅色/深色/强调色)自动换肤。属性、事件与默认值均以源码为准,示例片段可直接放入窗体或页面代码中(需自行引入 `System`、`System.Drawing`、`System.Windows.Forms`、`WinformUi.Controls`、`WinformUi.Theming` 等命名空间)。
+本文档覆盖 WinformUi 中日期/时间/颜色相关的八个控件:`FluentCalendar`、`FluentCalendarDatePicker`、`FluentDatePicker`、`FluentTimePicker`、`FluentClock`、`FluentFlipClock`、`FluentCalendarWithClock`、`FluentColorPicker`。全部位于命名空间 `WinformUi.Controls`,随 `ApplicationThemeManager` 的主题(浅色/深色/强调色)自动换肤。属性、事件与默认值均以源码为准,示例片段可直接放入窗体或页面代码中(需自行引入 `System`、`System.Drawing`、`System.Windows.Forms`、`WinformUi.Controls`、`WinformUi.Theming` 等命名空间)。
 
 ## FluentCalendar
 
@@ -147,6 +147,194 @@ Controls.Add(timePicker);
 
 - 默认尺寸 160×32;小时列 00–23,分钟列 00–59,均为 24 小时制。
 - 只有点击确认按钮才提交选择;点击取消或直接关闭浮层不会修改 SelectedTime。
+
+## FluentClock
+
+模拟表盘时钟:自绘表盘、刻度、时分秒指针与底部数字行,时间来源默认是系统时钟,也可由应用赋值 Time 驱动指针(倒计时、演示等场景)。它是展示控件而不是输入控件;需要用户选取时间时用 `FluentTimePicker` 或 `FluentCalendarWithClock`。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Time | DateTime | DateTime.Now(构造时刻) | 指针指示的时间。任何赋值都会让控件脱离系统时间(等效于把 UseSystemTime 置 false)并停表;赋相同值不触发事件。该属性没有 [DefaultValue] 标注,设计器序列化只在手动模式下写出该属性。 |
+| UseSystemTime | bool | true | 指针是否跟随系统时钟,每秒刷新;置 true 会立即把 Time 重置为 DateTime.Now。 |
+| ShowSeconds | bool | true | 是否绘制秒针(强调色)。 |
+| SweepSeconds | bool | false | 秒针是否平滑扫动而非每秒跳一格:为 true 时定时器间隔降为 60ms,绘制会用到时间的毫秒部分;仅在 UseSystemTime 为 true 时有意义。 |
+| ShowNumerals | bool | true | 表盘内是否绘制 12、3、6、9 四个数字。 |
+| ShowDigital | bool | true | 表盘下方是否绘制数字时间行;开启时在底部预留 28(经 DPI 缩放)的高度。 |
+| Is24Hour | bool | true | 数字行格式:true 为 HH:mm:ss / HH:mm,false 为 12 小时制并带 AM/PM;不影响指针角度。 |
+| RingThickness | int | 3 | 外圈强调色环的粗细(单位为逻辑像素,按 DPI 缩放);小于 0 被夹为 0,0 表示不画环。 |
+
+### 事件
+
+| 事件 | 说明 |
+| --- | --- |
+| TimeChanged | 显示时间前进时触发:系统时间模式下每个刻度一次(1000ms;开启 SweepSeconds 后为 60ms),手动赋值且值发生变化时也触发。 |
+
+### 示例
+
+```csharp
+var clock = new FluentClock { Size = new Size(200, 220) };
+clock.TimeChanged += (s, e) => Console.WriteLine(clock.Time.ToString("T"));
+
+// 外观开关:隐藏数字与底部数字行
+clock.ShowNumerals = false;
+clock.ShowDigital = false;
+
+// 接管时间源,显示固定时间(赋值自动停止跟随系统时钟)
+clock.Time = new DateTime(2026, 5, 20, 15, 4, 30);
+
+// 恢复跟随系统时间,并改用平滑秒针(定时器间隔随之降为 60ms)
+clock.UseSystemTime = true;
+clock.SweepSeconds = true;
+
+// 去掉外环:秒针与外环都使用主题强调色
+clock.RingThickness = 0;
+
+Controls.Add(clock);
+```
+
+### 备注
+
+- 默认尺寸 180×200,`TabStop = false`,同时清除了可选中的焦点样式;控件本身不响应任何鼠标或键盘交互。
+- 表盘按控件的短边居中布局;ShowDigital 开启时,表盘可用的正方形高度为控件高度减去数字行预留值。
+- 时、分针背面带一段约 16% 针长的尾针,针的两端都是圆头。
+- 即使关闭 SweepSeconds,时针与分针也按秒连续比例推进(分针每走一秒动一格),不是整分跳变。
+- 数字行的秒跟随 ShowSeconds:关闭后显示 HH:mm(或 hh:mm tt)。
+- 表盘面颜色由主题 `ControlAltFillSecondary` 与父容器背景混合而来,放到不同底色上会自动贴合。
+- 定时器是 WinForms 的 `System.Windows.Forms.Timer`,刻度与 TimeChanged 都在 UI 线程派发。
+- 定时器启停只看 UseSystemTime、Enabled 与句柄是否创建:Enabled 置 false 或切换到手动模式会停表,但控件不检查 Visible——隐藏后定时器仍在走、TimeChanged 仍在触发,只是 Invalidate 不再产生绘制。
+- 手动模式(UseSystemTime=false)下时间不会自行前进,定时器完全停止;需要动画请自行从外部驱动(例如挂一个倒计时)。
+- 表盘绘制 60 个刻度,整点/刻度的 4 个加粗加长;时、分针与刻度取文本主色,秒针与外环取强调色,中心有一个轴心圆点。
+- Enabled=false 时时、分针与刻度切到禁用色,秒针与外环仍保持强调色。
+- 数字行以标题字号水平居中绘制在表盘下方;Is24Hour=false 时的 AM/PM 指示符取自当前区域设置。
+- 所有外观元素取自当前调色板,用 `ApplicationThemeManager.Apply(ApplicationTheme.Light|Dark)` 切换主题后自动换肤。
+
+## FluentFlipClock
+
+翻页式时钟:时、分、秒的每位数字各占一张深色卡片,数字变化时卡片沿中线对折落下,呈 split-flap 动画。与 `FluentClock` 一样是展示控件;接管 Time 后可驱动倒计时或任意数据源。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Time | DateTime | DateTime.Now(构造时刻) | 卡片显示的时间。任何赋值都会让控件脱离系统时间(等效于把 UseSystemTime 置 false)。该属性没有 [DefaultValue] 标注。 |
+| UseSystemTime | bool | true | 卡片是否跟随系统时钟,每秒刷新;置 true 会立即把 Time 重置为 DateTime.Now。 |
+| ShowSeconds | bool | true | 是否显示秒的两位卡片:开启为 6 张卡片,关闭为 4 张。 |
+| Is24Hour | bool | true | 小时卡取值 00–23 或 12 小时制;12 小时制时在卡片行右侧绘制 AM/PM。 |
+| DigitSize | Size | 46×66 | 单张数字卡的基础尺寸(按 DPI 缩放);赋值时宽度至少 16、高度至少 24。 |
+| FlipDuration | int | 320 | 一次翻页的毫秒数;0 表示不做动画直接落定,负值被夹为 0。 |
+
+### 事件
+
+| 事件 | 说明 |
+| --- | --- |
+| TimeChanged | 卡片显示的数字组合发生变化时触发;在检测到变化时立即触发,不等待翻页动画结束。赋值后若时、分、秒六个数字都没变(例如只改了毫秒),不会触发。 |
+
+### 示例
+
+```csharp
+var flip = new FluentFlipClock { Size = new Size(340, 100) };
+flip.TimeChanged += (s, e) => Console.WriteLine(flip.Time.ToString("HH:mm:ss"));
+
+// 只看时分:隐藏秒卡片,整行变为 4 张
+flip.ShowSeconds = false;
+
+// 放大卡片、加快翻页
+flip.DigitSize = new Size(56, 80);
+flip.FlipDuration = 200;
+
+// 外部驱动一个 10 分钟倒计时:先接管时间源,再自行推进
+flip.UseSystemTime = false;
+flip.Time = DateTime.Now.AddMinutes(10);
+var ticker = new System.Windows.Forms.Timer { Interval = 1000 };
+ticker.Tick += (s, e) => flip.Time = flip.Time.AddSeconds(-1);
+ticker.Start();
+
+Controls.Add(flip);
+```
+
+### 备注
+
+- 默认尺寸 320×92,`TabStop = false`,不响应鼠标与键盘;卡片行整体在控件内水平、垂直居中。
+- 内部有两个定时器:系统时间定时器间隔 1000ms(仅在 UseSystemTime=true 且 Enabled=true 且句柄已创建时运行,Visible=false 不停表);动画定时器间隔 15ms(约 66 fps),只在有卡片处于翻页中时启动,全部落定后自动停止。翻页按二次缓出减速,动画中途修改 FlipDuration 会在下一拍按已流逝时间重新计算进度。
+- 每张卡片由上半、下半与一个运动的"翻页翼"组成:前半程旧数字的上半向下折,后半程新数字的下半展开,翼面高度与数字随之压扁并叠加随折叠程度变化的阴影,卡片中部始终有一条折痕线。
+- 卡面(深灰)与数字(近白)是源码中的固定颜色常量,不跟随浅色/深色主题;数字用库内字体族的粗体;仅冒号分隔点与 AM/PM 文本取自调色板,Enabled=false 时改用禁用色。
+- 修改 ShowSeconds 或 Is24Hour 会重置内部数字缓存,下一帧直接按新布局落定,不播放翻页动画。
+- 每张卡片独立跟踪自己的数字与进度:同一对卡片里只有变化的那一位会翻页,另一位不动。
+- 数字字号按卡片高度约 0.62 倍计算并缓存,卡片尺寸或 DPI 变化时自动重建字体;布局尺寸(卡片间隙 4、冒号列 14、AM/PM 列 30)都按 DPI 缩放。
+- 12 小时制下小时卡显示 01–12,AM/PM 由底层 Time 的小时是否小于 12 决定,与卡片上显示的数字无关。
+- ShowSeconds=false 时显示只含时分:系统时间模式下每秒都在推进,但只有时分数字真正变化(约每分钟一次)才触发 TimeChanged。
+- FlipDuration=0 时新数字直接落定,动画定时器根本不会启动;动画中途改成 0,正在翻的卡片会在下一拍(约 15ms 后)直接完成。
+- 两个定时器都是 WinForms 的 `System.Windows.Forms.Timer`,刻度与 TimeChanged 在 UI 线程派发。
+- 内部按最多 8 个数字位分配状态;时钟显示最多用到 6 位,不会触顶。
+- 显示只精确到秒,毫秒不参与布局与动画;卡片行按内容宽度居中且不会随控件缩小:控件窄于内容时两端被裁切,12 小时制时午夜 00 点的小时卡显示为 12。
+- 用 `ApplicationThemeManager.Apply(ApplicationTheme.Light|Dark)` 切换主题时,本控件只有分隔点与 AM/PM 部分有可见变化,卡片本身保持固定深色。
+
+## FluentCalendarWithClock
+
+日历与时钟并排的复合选择器:左半区是面板自绘的月网格(头部带下月/上月箭头与"今天"按钮),右列上半是时、分两行步进输入框,下半是指表盘(内部 `FluentClock`),底部可显示确认/取消两个按钮。适合内嵌在窗体、抽屉或弹出层里一次性选取日期加时间;与点击后弹层选取的 `FluentTimePicker`、`FluentCalendarDatePicker` 形态不同。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| SelectedDateTime | DateTime | 今天 00:00(即 DateTime.Today) | 选中的日期与时间。赋值时日期部分被夹进 [MinDate, MaxDate] 区间、时间部分保留;无论值是否变化都会触发 SelectedDateTimeChanged。想显示"当前时刻"请显式赋 DateTime.Now。 |
+| MinDate | DateTime | 1900-01-01 | 最早可选日期;赋值时截去时间部分,若晚于 MaxDate 则把 MaxDate 抬到同一天。 |
+| MaxDate | DateTime | 2100-12-31 | 最晚可选日期;截去时间部分,若早于 MinDate 则把 MinDate 压到同一天。 |
+| ShowClock | bool | true | 是否显示右列(时分输入框与表盘);关闭后网格占满整宽,确认/取消按钮不受影响。 |
+| ShowConfirmButtons | bool | true | 是否显示底部确认/取消两个按钮。 |
+| SelectTimeOnConfirm | bool | true | 表盘是否跟随所选时间:true 时内部时钟脱离系统时间、与 SelectedDateTime 同步;false 时表盘回落显示系统时间(仅展示,不会写回 SelectedDateTime)。 |
+| ConfirmText | string | "OK" | 确认按钮标题,标记为可本地化。 |
+| CancelText | string | "Cancel" | 取消按钮标题,标记为可本地化。 |
+| VisibleMonth | DateTime | 当前月份的第一天 | 只读;当前显示的月份。属性面板中隐藏,不可赋值。 |
+
+### 事件
+
+| 事件 | 说明 |
+| --- | --- |
+| SelectedDateTimeChanged | 选中日期或时分变化时触发:点选日期、步进时分、代码赋值,以及 MinDate/MaxDate 收紧导致已选日期被折回区间。 |
+| Confirmed | 点击确认按钮,或面板获得焦点时按回车;仅发信号,不修改任何值。 |
+| Cancelled | 点击取消按钮;不会回退此前的任何修改。 |
+
+### 方法
+
+| 方法 | 说明 |
+| --- | --- |
+| PreviousMonth() | 视图回退一个月;目标整月都早于 MinDate 时不动。 |
+| NextMonth() | 视图前进一个月;目标整月都晚于 MaxDate 时不动。 |
+| SelectToday() | 选中今天并把视图带回当前月;保留已选的时分。 |
+| AddHours(int hours) | 对 SelectedDateTime 整体做小时加减(不是小时字段内取模),跨天时日期与月视图一起进退,日期越界时折回 MinDate/MaxDate 并保留时刻;参数为 0 时不执行。 |
+| AddMinutes(int minutes) | 同上,以分钟为单位,会进位到小时乃至日。 |
+
+### 示例
+
+```csharp
+var picker = new FluentCalendarWithClock { Size = new Size(500, 340) };
+
+// 默认值是今天 00:00,赋 Now 才带上当前时间
+picker.SelectedDateTime = DateTime.Now;
+
+// 限制只能选未来 7 天内的预约
+picker.MinDate = DateTime.Today;
+picker.MaxDate = DateTime.Today.AddDays(7);
+
+picker.Confirmed += (s, e) => Console.WriteLine(picker.SelectedDateTime.ToString("G"));
+picker.Cancelled += (s, e) => picker.SelectedDateTime = DateTime.Today;
+
+Controls.Add(picker);
+```
+
+### 备注
+
+- 派生自 `Panel`:默认尺寸 460×320,MinimumSize 320×240;Padding 未设置时按 10 的内边距布局。月网格、头部按钮和时分输入框全部由面板自绘,真正的子控件只有内部 `FluentClock`(构造时 ShowDigital=false、ShowSeconds=false)和两个 `FluentButton`(确认 Primary、取消 Secondary)。
+- 右列布局自上而下是:小时输入框、分钟输入框、表盘、按钮行;表盘边长取列剩余高度与列宽的较小值并水平居中,按钮行贴右下角。
+- 时分输入框是自绘的,不是真实文本框:没有键盘输入通路,只能通过行右侧上下箭头或滚轮步进(滚轮悬停在输入框或箭头上都生效);点击输入框会将其设为活动字段(描强调色边框)。
+- 步进是整体 `DateTime + TimeSpan` 进位:00:30 减一小时会变成前一天 23:30,网格选中与月视图随之移动。
+- MinDate/MaxDate 收紧会立即把越界的已选日期折回区间端点并触发 SelectedDateTimeChanged;网格中区间外日期显示为禁用色,点击无效。
+- 确认/取消没有"草稿提交"语义:每次点选与步进都即时生效并触发 SelectedDateTimeChanged,Cancelled 不回滚。需要"确认才生效"请自行缓存初始值,在 Cancelled 中恢复。
+- 键盘:Left/Right 翻月,Up/Down 步进当前活动字段(未选中字段时默认调小时),Enter 等效点击确认;面板自身 TabStop=false,两个内部按钮参与 Tab 循环。
+- 控件订阅主题变化,背景取主题的 `ApplicationBackground`;内嵌表盘与 `FluentClock` 一样按调色板自动换肤,用 `ApplicationThemeManager.Apply(ApplicationTheme.Light|Dark)` 切换即可。
 
 ## FluentColorPicker
 

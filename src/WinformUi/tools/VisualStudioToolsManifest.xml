@@ -6,6 +6,9 @@
       <Item Type="WinformUi.Controls.FluentHyperlinkButton" />
       <Item Type="WinformUi.Controls.FluentSplitButton" />
       <Item Type="WinformUi.Controls.FluentDropDownButton" />
+      <Item Type="WinformUi.Controls.FluentButtonGroup" />
+      <Item Type="WinformUi.Controls.FluentProgressButton" />
+      <Item Type="WinformUi.Controls.FluentGotoTop" />
     </ToolboxItems>
     <ToolboxItems UIFramework="WinForms" VSCategory="WinformUi 基础">
       <Item Type="WinformUi.Controls.FluentLabel" />
@@ -31,6 +34,13 @@
       <Item Type="WinformUi.Controls.FluentComboBox" />
       <Item Type="WinformUi.Controls.FluentDropDownList" />
       <Item Type="WinformUi.Controls.FluentRatingControl" />
+      <Item Type="WinformUi.Controls.FluentSearchBar" />
+      <Item Type="WinformUi.Controls.FluentCheckComboBox" />
+      <Item Type="WinformUi.Controls.FluentPinBox" />
+      <Item Type="WinformUi.Controls.FluentRangeSlider" />
+      <Item Type="WinformUi.Controls.FluentTimeBar" />
+      <Item Type="WinformUi.Controls.FluentTransfer" />
+      <Item Type="WinformUi.Controls.FluentPropertyGrid" />
       <Item Type="WinformUi.Controls.FluentThumbRate" />
     </ToolboxItems>
     <ToolboxItems UIFramework="WinForms" VSCategory="WinformUi 日期时间">
@@ -38,6 +48,9 @@
       <Item Type="WinformUi.Controls.FluentCalendarDatePicker" />
       <Item Type="WinformUi.Controls.FluentDatePicker" />
       <Item Type="WinformUi.Controls.FluentTimePicker" />
+      <Item Type="WinformUi.Controls.FluentClock" />
+      <Item Type="WinformUi.Controls.FluentFlipClock" />
+      <Item Type="WinformUi.Controls.FluentCalendarWithClock" />
       <Item Type="WinformUi.Controls.FluentColorPicker" />
     </ToolboxItems>
     <ToolboxItems UIFramework="WinForms" VSCategory="WinformUi 集合">
@@ -56,6 +69,10 @@
       <Item Type="WinformUi.Controls.FluentBreadcrumbBar" />
       <Item Type="WinformUi.Controls.FluentStatusBar" />
       <Item Type="WinformUi.Controls.FluentStatusStrip" />
+      <Item Type="WinformUi.Controls.FluentPagination" />
+      <Item Type="WinformUi.Controls.FluentStepBar" />
+      <Item Type="WinformUi.Controls.FluentRibbon" />
+      <Item Type="WinformUi.Controls.FluentDrawer" />
       <Item Type="WinformUi.Controls.FluentScrollViewer" />
     </ToolboxItems>
     <ToolboxItems UIFramework="WinForms" VSCategory="WinformUi 容器">
@@ -68,6 +85,14 @@
       <Item Type="WinformUi.Controls.FluentClientAreaBorder" />
       <Item Type="WinformUi.Controls.FluentTitleBar" />
       <Item Type="WinformUi.Controls.FluentWrapPanel" />
+      <Item Type="WinformUi.Controls.FluentTransitioningContentControl" />
+      <Item Type="WinformUi.Controls.FluentWatermark" />
+      <Item Type="WinformUi.Controls.FluentFlexPanel" />
+      <Item Type="WinformUi.Controls.FluentRelativePanel" />
+      <Item Type="WinformUi.Controls.FluentCirclePanel" />
+      <Item Type="WinformUi.Controls.FluentHoneycombPanel" />
+      <Item Type="WinformUi.Controls.FluentWaterfallPanel" />
+      <Item Type="WinformUi.Controls.FluentElementGroup" />
       <Item Type="WinformUi.Controls.FluentUniformGrid" />
     </ToolboxItems>
     <ToolboxItems UIFramework="WinForms" VSCategory="WinformUi 反馈">
@@ -80,7 +105,19 @@
       <Item Type="WinformUi.Controls.FluentInfoBadge" />
       <Item Type="WinformUi.Controls.FluentSnackbar" />
       <Item Type="WinformUi.Controls.FluentLoadingScreen" />
+      <Item Type="WinformUi.Controls.FluentShield" />
       <Item Type="WinformUi.Controls.FluentTaskbarProgress" />
+    </ToolboxItems>
+    <ToolboxItems UIFramework="WinForms" VSCategory="WinformUi 展示">
+      <Item Type="WinformUi.Controls.FluentCarousel" />
+      <Item Type="WinformUi.Controls.FluentCoverFlow" />
+      <Item Type="WinformUi.Controls.FluentCoverView" />
+      <Item Type="WinformUi.Controls.FluentGifImage" />
+      <Item Type="WinformUi.Controls.FluentCompareSlider" />
+      <Item Type="WinformUi.Controls.FluentPreviewSlider" />
+      <Item Type="WinformUi.Controls.FluentChatBubble" />
+      <Item Type="WinformUi.Controls.FluentTag" />
+      <Item Type="WinformUi.Controls.FluentTagContainer" />
     </ToolboxItems>
     <ToolboxItems UIFramework="WinForms" VSCategory="WinformUi 菜单">
       <Item Type="WinformUi.Controls.FluentMenuStrip" />

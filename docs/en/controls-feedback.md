@@ -1,6 +1,6 @@
 # Feedback and Progress Controls
 
-This chapter introduces the controls WinformUi uses to communicate status and results to the user: `FluentProgressBar`, `FluentProgressRing`, `FluentInfoBar`, `FluentBadge`, `FluentInfoBadge`, `FluentSnackbar`, `FluentErrorProvider`, `FluentLoadingScreen` and `FluentTaskbarProgress`. All types live in the `WinformUi.Controls` namespace and their colors follow the current `ApplicationThemeManager` theme automatically. The example code omits the `using` lines; when using it, import the `System`, `System.Drawing`, `System.Windows.Forms`, `WinformUi.Controls`, `WinformUi.Theming`, etc. namespaces.
+This chapter introduces the controls WinformUi uses to communicate status and results to the user: `FluentProgressBar`, `FluentProgressRing`, `FluentInfoBar`, `FluentBadge`, `FluentInfoBadge`, `FluentStepBar`, `FluentSnackbar`, `FluentErrorProvider`, `FluentLoadingScreen` and `FluentTaskbarProgress`. All types live in the `WinformUi.Controls` namespace and their colors follow the current `ApplicationThemeManager` theme automatically. The example code omits the `using` lines; when using it, import the `System`, `System.Drawing`, `System.Windows.Forms`, `WinformUi.Controls`, `WinformUi.Theming`, etc. namespaces.
 
 ## FluentProgressBar
 
@@ -202,6 +202,107 @@ var done = new FluentInfoBadge { Value = 8, Severity = InfoBadgeSeverity.Success
 
 - Setting `Value` changes the size automatically: a positive value gives a pill of `max(18, 10 + digits×7)` × 16, otherwise a 10×10 dot; do not fix Size manually any more.
 - The numeric text is drawn centered with the inverted color (`Palette.TextFillInverse`).
+
+## FluentStepBar
+
+A Fluent step bar: numbered dots strung together by a connector line, each step with a caption and an optional second description line. Use it for staged flows (setup wizards, paged forms, task pipelines). The division of labor with `FluentProgressBar` is clean: a progress bar says "how many percent is done", a step bar says "which discrete step we are on, and whether that step failed". The step bar only reports state — it does not own the Previous/Next buttons, and it is not clickable.
+
+### Properties
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| Steps | StringCollection | empty collection | Read-only collection giving every step caption in order. The step count is exactly its entry count; the collection carries no change notification, see the notes. |
+| Descriptions | StringCollection | empty collection | Read-only collection of second-line descriptions, index-aligned with `Steps`; a step with no entry simply draws no description. |
+| StepIndex | int | 0 | Zero-based index of the current step; steps with a lower index are drawn as completed (the dot turns into a check). The setter only guarantees it is not negative — there is no upper clamp. The class is marked `[DefaultProperty("StepIndex")]`. |
+| Status | FluentStepStatus | Progress | How the current step is marked, and it also affects how far the connector line is filled; see the enum table. |
+| Orientation | FluentStepBarOrientation | Horizontal | The direction the steps walk in. |
+| ShowDescriptions | bool | true | Whether the description line is drawn; when false nothing is painted even if `Descriptions` has entries. |
+
+Everything else is inherited from `FluentControlBase` (that is, from `Control`). The constructor presets `Size = new Size(520, 92)`, sets `TabStop = false` and clears `ControlStyles.Selectable`.
+
+The `FluentStepStatus` enum (in `WinformUi.Controls`):
+
+| Value | Meaning |
+| --- | --- |
+| Progress | The current step is running: an accent-filled dot with its number, and the connector is filled only up to that step. |
+| Success | The whole walk finished: every step, including the current one, renders as completed — checks everywhere and the connector filled end to end. |
+| Error | The current step failed: only that dot switches to the critical fill with a white number; earlier steps remain completed. |
+
+The `FluentStepBarOrientation` enum (in `WinformUi.Controls`):
+
+| Value | Meaning |
+| --- | --- |
+| Horizontal | Steps run left to right, captions centered under each dot and the description one line further down. |
+| Vertical | Steps run top to bottom, captions left-aligned to the right of each dot. |
+
+### Events
+
+No public events of its own. The control takes no focus and handles no mouse input, so clicking a step never jumps anywhere.
+
+### Methods
+
+No public methods of its own; it is driven purely by the properties above, and every assignment repaints immediately.
+
+### Color sources
+
+| Element | Theme token |
+| --- | --- |
+| Fill of completed and in-progress dots | `SystemAccentColorPrimary` |
+| Number and checkmark inside a dot | `TextOnAccentPrimary` (white in the error state) |
+| Fill of the failed current dot | `SystemFillCritical` |
+| Fill/outline of a not-yet-reached dot | `ControlFillSecondary` (blended over the parent) / `ControlStrokeDefault` |
+| Connector, passed section vs. upcoming section | `SystemAccentColorPrimary` vs. `DividerStrokeDefault` |
+| Step caption (reached / upcoming / control disabled) | `TextFillPrimary` / `TextFillSecondary` / `TextFillDisabled` |
+| Description text | `TextFillSecondary` |
+| Checkmark glyph of a completed dot | `SymbolRegular.Checkmark24` |
+
+### Example
+
+```csharp
+var steps = new FluentStepBar { Size = new Size(520, 96), StepIndex = 1 };
+steps.Steps.AddRange(new[] { "准备", "打包", "推送", "校验" });
+steps.Descriptions.AddRange(new[] { "提交", "构建", "发布", "轮询" });
+Controls.Add(steps);
+
+// Forward: once past the last step, declare the whole walk successful
+nextButton.Click += (s, e) =>
+{
+    if (steps.StepIndex >= steps.Steps.Count - 1)
+    {
+        steps.Status = FluentStepStatus.Success;
+    }
+    else
+    {
+        steps.Status = FluentStepStatus.Progress;
+        steps.StepIndex = steps.StepIndex + 1;
+    }
+};
+
+// Backward: clear the success/error marker when returning to a previous step
+backButton.Click += (s, e) =>
+{
+    steps.Status = FluentStepStatus.Progress;
+    steps.StepIndex = Math.Max(0, steps.StepIndex - 1);
+};
+
+// The current step failed: change only Status to Error and leave StepIndex alone
+steps.Status = FluentStepStatus.Error;
+
+// Vertical layout: captions land right of the dots, the description line still follows
+steps.Orientation = FluentStepBarOrientation.Vertical;
+```
+
+### Notes
+
+- `Steps`/`Descriptions` are plain `StringCollection` instances with no change notification: either fill the steps before the control paints for the first time, or call `Invalidate()` yourself after a runtime `Add`/`Clear`.
+- `StepIndex` has no upper clamp: a value past the last step makes **every** step render as completed (all checks). To wrap a flow up, keep `StepIndex` on the last step and set `Status = Success`.
+- The step count is `max(1, Steps.Count)`; when `Steps` is empty the control paints nothing at all, not even an empty track.
+- The dot diameter is fixed at 28 pixels (DPI-scaled) and the connector is 2 pixels wide; completed dots draw a checkmark, current and upcoming dots draw their number.
+- In horizontal mode the width is divided evenly: the first dot sits at `Width / (count × 2)` and the rest follow at `(Width - first × 2) / (count - 1)`, with each caption zone at least 60 pixels wide. Many steps or long captions squeeze each other and get ellipsized — widen `Width` or switch to `Vertical`.
+- Vertical mode divides `Height` the same way; the caption's available width is `Width - dot center x - dot diameter`, and narrow widths get truncated just the same.
+- The description line sits 18 pixels (DPI-scaled) below the caption in a 16-pixel band, single line, no wrapping.
+- Setting `Enabled = false` only swaps the text to the disabled ink and dims the unreached dots; completed and current dots stay accent-colored, so the bar does not fade out as a whole.
+- For a "click a step to jump there" wizard, add your own buttons outside, or overlay a transparent control that maps the click coordinate back to a step index and then write `StepIndex`.
 
 ## FluentSnackbar
 

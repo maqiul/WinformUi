@@ -1,6 +1,6 @@
 # 反馈与进度控件
 
-本篇介绍 WinformUi 中用于向用户传达状态与结果的控件:`FluentProgressBar`、`FluentProgressRing`、`FluentInfoBar`、`FluentBadge`、`FluentInfoBadge`、`FluentSnackbar`、`FluentErrorProvider`、`FluentLoadingScreen`、`FluentTaskbarProgress`。所有类型位于命名空间 `WinformUi.Controls`,配色随 `ApplicationThemeManager` 当前主题自动切换。示例代码省略 `using` 行,使用时请引入 `System`、`System.Drawing`、`System.Windows.Forms`、`WinformUi.Controls`、`WinformUi.Theming` 等命名空间。
+本篇介绍 WinformUi 中用于向用户传达状态与结果的控件:`FluentProgressBar`、`FluentProgressRing`、`FluentInfoBar`、`FluentBadge`、`FluentInfoBadge`、`FluentStepBar`、`FluentSnackbar`、`FluentErrorProvider`、`FluentLoadingScreen`、`FluentTaskbarProgress`。所有类型位于命名空间 `WinformUi.Controls`,配色随 `ApplicationThemeManager` 当前主题自动切换。示例代码省略 `using` 行,使用时请引入 `System`、`System.Drawing`、`System.Windows.Forms`、`WinformUi.Controls`、`WinformUi.Theming` 等命名空间。
 
 ## FluentProgressBar
 
@@ -202,6 +202,107 @@ var done = new FluentInfoBadge { Value = 8, Severity = InfoBadgeSeverity.Success
 
 - 设置 `Value` 会自动改尺寸:正数为 `max(18, 10 + 位数×7)` × 16 的胶囊,否则为 10×10 的圆点;不要再手动固定 Size。
 - 数字文本使用反色(`Palette.TextFillInverse`)居中绘制。
+
+## FluentStepBar
+
+Fluent 步骤条:一排带序号的圆点由一条连线串起来,每步有标题和可选的第二行说明。用于分步流程(安装向导、分页表单、任务流水线)的进度指示。与 `FluentProgressBar` 的分工很清楚:进度条表达"完成了百分之多少",步骤条表达"离散的当前第几步、这一步是否失败";而且步骤条只负责展示,不接管上一步/下一步按钮,也不可点击。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Steps | StringCollection | 空集合 | 只读集合,按顺序给出每步标题。步数完全由它的条目数决定;集合本身没有变更通知,见备注。 |
+| Descriptions | StringCollection | 空集合 | 只读集合,与 `Steps` 按索引对齐的第二行说明;某步缺项则该步不画说明。 |
+| StepIndex | int | 0 | 当前步的从零开始的序号;序号小于它的步骤按"已完成"绘制(圆点变勾形)。赋值只保证不小于 0,不做上限钳制。类上标注 `[DefaultProperty("StepIndex")]`。 |
+| Status | FluentStepStatus | Progress | 当前步的标记方式,同时影响连线填充,见枚举表。 |
+| Orientation | FluentStepBarOrientation | Horizontal | 排列方向。 |
+| ShowDescriptions | bool | true | 是否绘制说明行;为 false 时即使 `Descriptions` 有内容也不画。 |
+
+其余继承 `FluentControlBase`(即 `Control`)。构造函数预设 `Size = new Size(520, 92)`,并设 `TabStop = false`、摘掉 `ControlStyles.Selectable`。
+
+`FluentStepStatus` 枚举(定义于 `WinformUi.Controls`):
+
+| 值 | 含义 |
+| --- | --- |
+| Progress | 当前步进行中:圆点为强调色实心 + 序号,连线只填充到当前步之前。 |
+| Success | 整条流程成功完成:所有步骤(含当前步)都按已完成绘制,勾形填满、连线整条填充。 |
+| Error | 当前步失败:仅当前圆点换成严重色底与白色序号,之前的步骤仍为已完成。 |
+
+`FluentStepBarOrientation` 枚举(定义于 `WinformUi.Controls`):
+
+| 值 | 含义 |
+| --- | --- |
+| Horizontal | 步骤自左向右排列,标题居中在圆点下方,说明再往下一行。 |
+| Vertical | 步骤自上而下排列,标题左对齐在圆点右侧。 |
+
+### 事件
+
+无自己声明的公开事件。控件不接收焦点也不处理鼠标,点击某个步骤不会产生任何跳转。
+
+### 方法
+
+无自己声明的公开方法,完全由上述属性驱动;每个属性赋值都会立即重绘。
+
+### 配色来源
+
+| 元素 | 主题令牌 |
+| --- | --- |
+| 已完成/进行中圆点的填充 | `SystemAccentColorPrimary` |
+| 圆点内的序号与勾形前景 | `TextOnAccentPrimary`(出错态改为白色) |
+| 出错态当前圆点的填充 | `SystemFillCritical` |
+| 未到达圆点的底/描边 | `ControlFillSecondary`(与父背景合成)/ `ControlStrokeDefault` |
+| 连线已过段与未到段 | `SystemAccentColorPrimary` 与 `DividerStrokeDefault` |
+| 步骤标题(已到达/未到达/整体禁用) | `TextFillPrimary` / `TextFillSecondary` / `TextFillDisabled` |
+| 说明文字 | `TextFillSecondary` |
+| 已完成圆点的勾形字形 | `SymbolRegular.Checkmark24` |
+
+### 示例
+
+```csharp
+var steps = new FluentStepBar { Size = new Size(520, 96), StepIndex = 1 };
+steps.Steps.AddRange(new[] { "准备", "打包", "推送", "校验" });
+steps.Descriptions.AddRange(new[] { "提交", "构建", "发布", "轮询" });
+Controls.Add(steps);
+
+// 前进:最后一步之后再点就宣告整条流程成功
+nextButton.Click += (s, e) =>
+{
+    if (steps.StepIndex >= steps.Steps.Count - 1)
+    {
+        steps.Status = FluentStepStatus.Success;
+    }
+    else
+    {
+        steps.Status = FluentStepStatus.Progress;
+        steps.StepIndex = steps.StepIndex + 1;
+    }
+};
+
+// 后退:回到上一步时清掉成功/错误标记
+backButton.Click += (s, e) =>
+{
+    steps.Status = FluentStepStatus.Progress;
+    steps.StepIndex = Math.Max(0, steps.StepIndex - 1);
+};
+
+// 当前步失败:只把 Status 换成 Error,StepIndex 保持不动
+steps.Status = FluentStepStatus.Error;
+
+// 竖向排布:标题落在圆点右侧,说明行仍然跟随
+steps.Orientation = FluentStepBarOrientation.Vertical;
+```
+
+### 备注
+
+- `Steps`/`Descriptions` 是普通的 `StringCollection`,不带变更通知:请在控件首次绘制前把步骤填满,或者在运行期 `Add`/`Clear` 之后手动调用 `Invalidate()` 才会重绘。
+- `StepIndex` 没有上限钳制:赋一个超过最后一步的值会让**所有**步骤按已完成绘制(全部变勾)。流程收尾请用"StepIndex 停在最后一步 + `Status = Success`"。
+- 步数按 `max(1, Steps.Count)` 计算;`Steps` 为空时整个控件不绘制任何东西,连空轨道也没有。
+- 圆点直径固定 28 像素(随 DPI 缩放),连线粗细 2 像素;已完成圆点画勾形,进行中和未到达圆点画序号。
+- 水平模式按控件宽度均分:第一个圆点落在 `Width / (步数 × 2)`,其余按 `(Width - 首点 × 2) / (步数 - 1)` 排开,每步标题区最小 60 像素。步数多或标题长时相邻标题会互相挤压并省略号截断,此时应加大 `Width` 或改用 `Vertical`。
+- 垂直模式同理按 `Height` 均分圆点位置,标题可用宽度为 `Width - 圆点中心横坐标 - 圆点直径`,宽度过窄同样会截断。
+- 说明行画在标题下方 18 像素(随 DPI 缩放)、高 16 像素,单行不换行。
+- 设置 `Enabled = false` 只把文字换成禁用色、未到达圆点变暗,已完成与进行中的圆点仍是强调色,整体不会灰成一片。
+- 想要"点某步跳某步"的向导交互,请自己在外部放按钮或在该区域盖一个透明控件按索引算命中,再写 `StepIndex`。
 
 ## FluentSnackbar
 

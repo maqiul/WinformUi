@@ -1,6 +1,6 @@
 # 布局与窗口控件参考
 
-本文档覆盖 WinformUi 中布局与窗口相关的七个类型:`FluentTabView`(含页签类 `FluentTabViewPage`)、`FluentGridView`、`FluentTreeGrid`(含 `FluentTreeGridColumn` / `FluentTreeGridNode`)、`FluentWrapPanel`、`FluentUniformGrid`、`FluentTitleBar`、`FluentClientAreaBorder`。全部位于命名空间 `WinformUi.Controls`,其中继承 `FluentControlBase` 的控件随 `ApplicationThemeManager` 的主题自动换肤,布局面板与内容容器也会订阅主题变化重绘背景。属性、事件与默认值均以源码为准;为节省篇幅,示例片段省略 `using` 行(需自行引入 `System`、`System.Drawing`、`System.Windows.Forms`、`WinformUi.Controls` 等命名空间)。
+本文档覆盖 WinformUi 中布局与窗口相关的十五个类型:`FluentTabView`(含页签类 `FluentTabViewPage`)、`FluentGridView`、`FluentTreeGrid`(含 `FluentTreeGridColumn` / `FluentTreeGridNode`)、`FluentWrapPanel`、`FluentFlexPanel`、`FluentRelativePanel`、`FluentCirclePanel`、`FluentHoneycombPanel`、`FluentWaterfallPanel`、`FluentElementGroup`、`FluentUniformGrid`、`FluentTransitioningContentControl`、`FluentTitleBar`、`FluentClientAreaBorder`、`FluentWatermark`。全部位于命名空间 `WinformUi.Controls`,其中继承 `FluentControlBase` 的控件随 `ApplicationThemeManager` 的主题自动换肤,布局面板与内容容器也会订阅主题变化重绘背景。属性、事件与默认值均以源码为准;为节省篇幅,示例片段省略 `using` 行(需自行引入 `System`、`System.Drawing`、`System.Windows.Forms`、`WinformUi.Controls` 等命名空间)。
 
 ## FluentTabView
 
@@ -268,6 +268,388 @@ Controls.Add(wrap);
 - 无虚拟化:所有子控件都是真实控件并参与布局,几十上百个条目时性能与滚动平滑度不如 FluentGridView。
 - 与原生 FlowLayoutPanel 一样按子控件 DesiredSize/AutoSize 排布,行高由该行最高控件决定,不保证等高;需要严格等大单元格网格用 FluentUniformGrid 或 FluentGridView。
 
+## FluentFlexPanel
+
+弹性盒子(flexbox)布局面板,继承 `Panel`:子控件沿单一主轴依次排布,剩余空间按 JustifyContent 规则分配而非按坐标摆放,交叉轴按 AlignItems 对齐。与 FluentWrapPanel 的区别在于它提供"分布/对齐"语义(两端撑开、居中等),适合工具栏、卡片头、按钮组这类宽度由内容决定而位置由容器决定的场景。默认尺寸 420×120。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Direction | FluentFlexDirection | Row | 主轴方向;赋值触发 PerformLayout。 |
+| Wrap | bool | false | 主轴放不下时是否另起一行(列);false 时所有子控件排进同一条线,溢出靠滚动扩展。 |
+| JustifyContent | FluentFlexJustify | Start | 主轴剩余空间在一条线内的分配方式。 |
+| AlignItems | FluentFlexAlign | Stretch | 子控件在交叉轴上的对齐方式。 |
+| Spacing | int | 6 | 子控件之间以及行(列)之间的间隙;赋值钳制到不小于 0。 |
+
+继承 `Panel` 的 `Padding`、`AutoScroll` 均参与布局:AutoScroll 开启时面板会把内容实测范围写入 AutoScrollMinSize,溢出自动出滚动条。
+
+### 枚举
+
+`FluentFlexDirection`(主轴):
+
+| 成员 | 说明 |
+| --- | --- |
+| Row | 子控件从左到右排。 |
+| Column | 子控件从上到下排。 |
+| RowReverse | 子控件从右到左排(镜像)。 |
+| ColumnReverse | 子控件从下到上排(镜像)。 |
+
+`FluentFlexJustify`(主轴剩余空间分配,剩余量 = 可用主轴长度 − 子控件占位 − Spacing 间隙):
+
+| 成员 | 说明 |
+| --- | --- |
+| Start | 子控件贴线起点,剩余空间留在末端。 |
+| Center | 剩余空间对半分在前后。 |
+| End | 子控件贴线末端,剩余空间留在起端。 |
+| SpaceBetween | 剩余空间均分到子控件之间的间隙,两端不留。 |
+| SpaceAround | 剩余空间环绕每个子控件,两端各留一半。 |
+| SpaceEvenly | 剩余空间切成数量相同的等份间隙,包含两端。 |
+
+`FluentFlexAlign`(交叉轴):
+
+| 成员 | 说明 |
+| --- | --- |
+| Start | 子控件贴交叉轴起点(横向布局即贴顶)。 |
+| Center | 子控件在行厚内垂直居中。 |
+| End | 子控件贴交叉轴末端。 |
+| Stretch | 子控件被拉伸到整行厚度(默认)。 |
+
+### 事件
+
+无额外事件,继承标准 WinForms 事件。
+
+### 示例
+
+```csharp
+// 卡片头:标题贴左、按钮贴右,中间撑开
+var header = new FluentFlexPanel
+{
+    Size = new Size(360, 44),
+    JustifyContent = FluentFlexJustify.SpaceBetween,
+    AlignItems = FluentFlexAlign.Center,
+    Padding = new Padding(8)
+};
+header.Controls.Add(new FluentLabel { Text = "设置", AutoSize = true });
+header.Controls.Add(new FluentButton { Text = "保存", AutoSize = true });
+
+// 纵向堆叠:Direction = Column,AutoSize 子控件沿 Y 轴逐个步进,互不重叠
+var stack = new FluentFlexPanel
+{
+    Size = new Size(200, 140),
+    Direction = FluentFlexDirection.Column,
+    AlignItems = FluentFlexAlign.Start,
+    Spacing = 6
+};
+stack.Controls.Add(new FluentLabel { Text = "Wi-Fi", AutoSize = true });
+stack.Controls.Add(new FluentToggleSwitch { Text = "已开启", AutoSize = true });
+stack.Controls.Add(new FluentCheckBox { Text = "可用时连接", AutoSize = true });
+```
+
+### 备注
+
+- 子控件测量:AutoSize 子控件每轮布局现取 GetPreferredSize,面板只写它的 Location 不写尺寸(否则会被控件自己改回去);非 AutoSize 子控件记住"加入面板时的大小",此后用户在布局之外改 Size 会更新该值,但面板写入的 Bounds 不会被误读为新偏好。
+- Direction = Column(或 ColumnReverse)时主轴是 Y 轴:AutoSize 子控件的 Y 坐标按各自测量高度加 Spacing 逐个步进,X 坐标落在交叉轴上——即纵向 AutoSize 堆叠不会横向错位重叠。
+- 行厚 = 该行子控件交叉尺寸的最大值;AlignItems = Stretch 时行厚还会取"交叉轴可用空间按行数(减行间隙)均分"的份额,即多行会自动撑满交叉轴。Stretch 只作用于非 AutoSize 子控件。
+- Wrap = false 时不分行,所有子控件挤一条线;总长超出时若 AutoScroll 开启会出现滚动条,否则被裁掉。Reverse 方向按面板远端镜像:集合中第一个子控件离起点最远。
+- 空间分配全部整数除法,余数留在末端;子控件占位最小按 1px 计算。
+- 背景经 OnPaintBackground 走主题化实心绘制,随 ApplicationThemeManager 换主题自动重绘;布局尺寸按设备像素参与计算,面板自身不做 DPI 缩放。
+
+## FluentRelativePanel
+
+相对定位布局面板,继承 `Panel`:每个子控件声明"自己的边贴在谁身上"(面板边缘、某个兄弟控件、或两者之间),而不是记一个坐标。适合表单行、带拉伸搜索框的工具栏、"头/体/固定底栏"卡片这类随尺寸变化要保持相对关系的布局。默认尺寸 420×240,构造预设 Padding = 8。
+
+### 属性
+
+面板自身只有方法,约束记在每个子控件的 `FluentRelativePlacement` 上(经 `GetPlacement(child)` 取得):
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Target | Control | null | target 类锚点默认参照的兄弟控件;可被逐边参照物覆盖。 |
+| Left | FluentRelativeAnchor | PanelStart | 左缘锚点。 |
+| Right | FluentRelativeAnchor | None | 右缘锚点。 |
+| Top | FluentRelativeAnchor | PanelStart | 上缘锚点。 |
+| Bottom | FluentRelativeAnchor | None | 下缘锚点。 |
+| LeftTarget / RightTarget / TopTarget / BottomTarget | Control | null | 逐边参照兄弟(Browsable(false)),用于在两个控件之间跨撑。 |
+| StretchesHorizontally / StretchesVertically | bool | 随锚点 | 只读;该轴两缘均有非 Center 锚点时为 true(子控件被拉伸)。 |
+
+`FluentRelativeAnchor` 枚举(一条边归属哪里,Start/End 指所解轴向的近端/远端):
+
+| 成员 | 说明 |
+| --- | --- |
+| None | 不约束:该边跟随另一条边,或子控件自身尺寸。 |
+| PanelStart | 面板近端(水平轴为左,垂直轴为上)。 |
+| PanelEnd | 面板远端(右/下)。 |
+| TargetStart | 参照兄弟的左缘/上缘。 |
+| TargetEnd | 参照兄弟的右缘/下缘。 |
+| Center | 参照兄弟的中线;无参照兄弟时为面板中线。 |
+
+### 事件
+
+无额外事件,继承标准 WinForms 事件。
+
+### 方法
+
+| 方法 | 说明 |
+| --- | --- |
+| GetPlacement(Control child) | 取子控件的约束对象,首次调用按面板默认值(Left=PanelStart、Top=PanelStart、Right/Bottom=None)创建;child 为 null 抛 ArgumentNullException。链式调整的入口。 |
+| SetPlacement(Control child, FluentRelativePlacement placement) | 整体替换约束;传 null 恢复默认。随后 PerformLayout。 |
+| ClearPlacement(Control child) | 遗忘该子控件的约束,供"换父不销毁"的场景。 |
+
+FluentRelativePlacement 的链式快捷方法(均返回自身,可串联;构造函数为 internal,对象只能经 GetPlacement 获得):
+
+| 方法 | 效果 |
+| --- | --- |
+| RightOf(neighbor) / LeftOf(neighbor) | 位于参照兄弟右侧/左侧。 |
+| Below(neighbor) / Above(neighbor) | 位于参照兄弟下方/上方。 |
+| AlignLeftWith(neighbor) / AlignTopWith(neighbor) | 与其共享左缘/上缘。 |
+| AlignRightWith(neighbor) / AlignBottomWith(neighbor) | 与其共享右缘/下缘。 |
+| CenterOn(neighbor) | 在参照兄弟(或面板)上居中。 |
+| PinRight() / PinBottom() | 钉到面板右缘/底缘,尺寸保留子控件自身。 |
+| DockWidth() / DockHeight() | 水平/垂直方向撑满面板。 |
+| Fill() | 两轴同时撑满。 |
+| FillsFrom(start) | 从兄弟的外缘撑到面板远端。 |
+| BetweenHorizontal(a, b) / BetweenVertical(above, below) | 在两个兄弟之间横向/纵向跨撑(使用逐边 Target)。 |
+
+### 示例
+
+```csharp
+var panel = new FluentRelativePanel { Size = new Size(430, 240) };
+var header = new FluentLabel { Text = "区域", AutoSize = true };
+var side = new FluentLabel { Text = "左侧列", AutoSize = true, MaximumSize = new Size(150, 0) };
+var body = new FluentLabel { Text = "正文在头部之下、左列之右", AutoSize = true, MaximumSize = new Size(230, 0) };
+var save = new FluentButton { Text = "保存", AutoSize = true };
+var cancel = new FluentButton { Text = "取消", AutoSize = true };
+
+panel.Controls.Add(header);
+panel.Controls.Add(side);
+panel.Controls.Add(body);
+panel.Controls.Add(save);
+panel.Controls.Add(cancel);
+
+// 约束必须经 GetPlacement 拿到 placement 再链式设置,每个 setter 自动触发布局
+panel.GetPlacement(header).DockWidth();
+panel.GetPlacement(side).Below(header);
+panel.GetPlacement(body).Below(header).RightOf(side);
+panel.GetPlacement(save).PinRight().PinBottom();
+panel.GetPlacement(cancel).LeftOf(save).AlignBottomWith(save);
+```
+
+### 备注
+
+- 正确调用顺序:先把子控件加入 `Controls`,再 `GetPlacement(child)` 链式设约束。约束的任何改动(直接赋值属性或调用快捷方法)都会立即 PerformLayout 重排,不需要也不能依赖手工触发;GetPlacement 返回的对象是同一个实例,重复取用继续叠加即可。
+- 默认约束是 Left=PanelStart、Top=PanelStart:未设任何约束的子控件全部叠在面板左上角(各自留 Margin),这是常见误区,请为每个子控件显式声明边关系。
+- 解算规则:某轴两缘都是实锚点(非 None 非 Center)→ 子控件被拉伸填满两锚点之间(最小 1px);只有一缘 → 贴住该缘并保持自身尺寸;某缘为 Center → 保持自身尺寸并忽略另一缘;两缘皆 None → 落在面板起点 + 自身 Margin。子控件的 Margin 在锚点坐标上向外步进(起点边加、终点边减)。
+- 参照兄弟尚未摆好时会等待:面板最多做 Controls.Count 轮重排队;循环引用或引用了不在本面板内的控件时,相关子控件被"停放"在 (Padding.Left, Padding.Top) 处按自身尺寸摆放——出现整堆左上角时先检查引用环。
+- 子控件尺寸偏好与 FluentFlexPanel 同机制:AutoSize 现测,固定尺寸记加入时的大小;要改子控件"设计尺寸"请在布局之外赋值 Size。
+- 从 Controls 移除子控件会同时清掉它的约束记录;FluentRelativePlacement 的构造函数是 internal,SetPlacement 只用于换入另一份已存在的约束对象。
+- 背景走主题化实心绘制,随 ApplicationThemeManager 换主题重绘;布局按设备像素计算,不做 DPI 缩放。
+
+## FluentCirclePanel
+
+环形布局面板,继承 `Panel`:把子控件等角度(或按给定步长)摆在一条圆环上,每个子控件保持自己的尺寸,面板只决定它在环上的位置。适合拨号盘、工具环、围绕中心 hub 的头像组。默认尺寸 260×260。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Radius | int | 0 | 环半径(设备像素);0 表示自动适配:环恰好放进面板(取客户区宽高较小者的一半,再减去最大子控件边的一半)。赋值钳制到不小于 0。 |
+| StartAngle | float | -90 | 第一个子控件的角度(度,从右缘顺时针量);-90 即 12 点钟方向。 |
+| AngleStep | float | 0 | 相邻子控件的角度步(度);0 表示按子控件数在整圈均分(多于 1 个时为 360/n,只有 1 个时为 0)。赋值钳制到不小于 0。 |
+| ItemSize | Size | 空 | 强加给每个子控件的尺寸;宽高都为正才生效,否则各子控件保持自己的偏好尺寸。单边赋值只记录不小于 0 的值,不生效。 |
+| Center | Point | 随尺寸 | 只读(Browsable(false));填充盒中心的客户区坐标。 |
+
+### 事件
+
+无额外事件,继承标准 WinForms 事件。
+
+### 示例
+
+```csharp
+var ring = new FluentCirclePanel
+{
+    Size = new Size(220, 220),
+    Radius = 82,          // 0 = 自动贴合面板
+    StartAngle = -90f,    // 第一个在正上方
+    ItemSize = new Size(28, 28)
+};
+SymbolRegular[] symbols =
+{
+    SymbolRegular.Home24, SymbolRegular.Play24, SymbolRegular.Code24,
+    SymbolRegular.Calendar24, SymbolRegular.Settings24, SymbolRegular.Alert24
+};
+foreach (SymbolRegular symbol in symbols)
+{
+    ring.Controls.Add(new FluentIcon { Symbol = symbol });
+}
+// 所有子控件都会被摆到环上;中心区域请放兄弟控件叠放,不要加进本面板
+```
+
+### 备注
+
+- 排列算法:第 i 个子控件中心落在 `Center + Radius·(cos θ, sin θ)`,θ = StartAngle + AngleStep·i(GDI+ 角度制,顺时针,Y 轴向下);控件按自身尺寸围绕该点居中摆放。
+- 固定尺寸子控件被直接写入 Bounds(含 ItemSize 生效时的全部子控件);AutoSize 子控件只写 Location,保持自己测出的尺寸,不会被 ItemSize 之外的手段拉伸。
+- AngleStep 大于均分角时子控件不再绕满一圈,而是从起始角单向铺成一段弧;子控件较多且半径小会互相叠压,面板不做防重叠。
+- Radius 为 0 的自动半径只保证"环+最大子控件"放进客户区,子控件尺寸差异大时较小者离圆心视觉上偏松,建议配合 ItemSize 统一。
+- 所有尺寸为设备像素,面板不做 DPI 缩放;高 DPI 下请自行放大 Radius/ItemSize 或依赖子控件自身缩放。
+- 背景走主题化实心绘制,随 ApplicationThemeManager 换主题自动重绘。
+- 增删子控件、改变面板尺寸都会即时重排(布局在 OnLayout 中完成);StartAngle 为负角时按顺时针从该角起步,例如 -90 是正上方、0 是正右方。
+
+## FluentHoneycombPanel
+
+蜂窝布局面板,继承 `Panel`:子控件按六边形单元格互锁排布(奇数列/行错开半个单元格),这是普通网格做不到的;可把方形子控件裁切成单元格六边形,让整片蜂窝读作一个面。默认尺寸 360×260。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Columns | int | 0 | 列数;0 表示按可用宽度尽量放。赋值钳制到不小于 0;显式值与子控件数取小。 |
+| Rows | int | 0 | 行数;0 表示按可用高度尽量放。只指定 Rows 时,Columns 反推为 ceil(子控件数 / Rows)。 |
+| CellSize | Size | 空 | 单元格尺寸;空取最大子控件(下限 24)。六边形形状由 Orientation 决定,给定另一边会按 0.866 比例换算,不匹配的组合只是把单元格拉长。 |
+| Gap | int | 4 | 相邻单元格间隙;不小于 0。 |
+| Orientation | FluentHoneycombOrientation | Horizontal | 错轴方向,见下表。 |
+| ClipChildren | bool | false | 是否把每个子控件裁切成所在单元格的六边形(设置控件 Region);关闭时子控件保持矩形。 |
+
+`FluentHoneycombOrientation`:
+
+| 成员 | 说明 |
+| --- | --- |
+| Horizontal | 平顶六边形按列排布,每隔一列向下错开半个单元格;子控件沿"互锁轴"先填满一列再进下一列(列优先)。 |
+| Vertical | 尖顶六边形按行排布,每隔一行向内错开半个单元格;子控件按行优先填充。 |
+
+### 事件
+
+无额外事件,继承标准 WinForms 事件。
+
+### 示例
+
+```csharp
+var comb = new FluentHoneycombPanel
+{
+    Size = new Size(260, 220),
+    CellSize = new Size(62, 54),   // 高 ≈ 宽 × 0.866,正六边形
+    Gap = 4,
+    Columns = 3,
+    ClipChildren = true            // 子控件被裁成六边形
+};
+for (int i = 0; i < 9; i++)
+{
+    comb.Controls.Add(new FluentCard { Text = "H" + (i + 1) });
+}
+```
+
+### 备注
+
+- 互锁常量:六边形长短边比固定 0.866。Horizontal 时单元格 xStep = 0.75×宽 + Gap(相邻列水平重叠四分之一),错列偏移为半个 yStep;Vertical 对称。
+- 填充顺序与视觉直觉不同:Horizontal 时第 i 个子控件位于第 i/Rows 列、第 i%Rows 行,即先竖着一列列填满,保证一"柱"蜂窝连续;超过指定 Rows×Columns 的子控件不会消失,蜂窝继续向外生长,AutoScroll 开启时由 AutoScrollMinSize 覆盖成滚动区。
+- 每个子控件都被直接写入单元格 Bounds(不区分 AutoSize);AutoSize 子控件可能按自身测量改回大小,建议用固定尺寸控件或设 Item 大小一致的 FluentCard。
+- ClipChildren = true 会给子控件设置 Region:被裁掉的角不再接收鼠标消息,子控件悬停/点击热区随之变成六边形;面板会在尺寸变化时重建并释放旧 Region,移除子控件或面板 Dispose 时清掉遗留 Region,请勿再手工设置这些子控件的 Region。
+- CellSize 为空时以最大子控件为单元格,配合不同尺寸子控件会得到被整体撑大的统一格;想要正六边形请只给一边或按 0.866 比例给两边。
+- 尺寸为设备像素,不做 DPI 缩放;背景随 ApplicationThemeManager 换主题重绘。
+
+## FluentWaterfallPanel
+
+瀑布流(masonry)布局面板,继承 `Panel`:轨道宽度固定、条目高度保留自身测量值,每个新条目总是落进当前最短的轨道,混合高度的卡片流因此没有空洞。面板把铺完后的总范围写进 AutoScrollMinSize,请保持 AutoScroll 开启(构造已预设)。默认尺寸 420×320。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Columns | int | 2 | 并行轨道数;赋值钳制到不小于 1。Vertical 时为列数,Horizontal 时为行数。 |
+| Gap | int | 6 | 条目之间以及轨道之间的间隙;不小于 0。 |
+| Orientation | FluentWaterfallOrientation | Vertical | 生长方向,见下表。 |
+
+`FluentWaterfallOrientation`:
+
+| 成员 | 说明 |
+| --- | --- |
+| Vertical | 固定列,每个条目落进最短的一列,整体向下生长。 |
+| Horizontal | 固定行,每个条目落进最短的一行,整体向右生长。 |
+
+### 事件
+
+无额外事件,继承标准 WinForms 事件。
+
+### 示例
+
+```csharp
+var feed = new FluentWaterfallPanel
+{
+    Size = new Size(420, 320),   // AutoScroll 构造已开启
+    Columns = 3,
+    Gap = 8
+};
+int[] heights = { 120, 220, 90, 160, 260, 110 };
+for (int i = 0; i < heights.Length; i++)
+{
+    feed.Controls.Add(new FluentCard { Text = "卡片 " + (i + 1), Size = new Size(120, heights[i]) });
+}
+```
+
+### 备注
+
+- 轨道宽度 = (主轴可用尺寸 − Gap×(Columns−1)) / Columns,整数除法;Vertical 时主轴是宽度,Horizontal 时是高度。
+- 固定尺寸子控件被横向拉满整条轨道(跨轴取轨道宽),沿轴长度直接读它当前的 Height/Width——每次布局都读实时值,所以代码改条目大小后下次布局即生效,但也意味着面板写入不会回读为"偏好"。
+- AutoSize 子控件是例外:面板只写 Location,不覆盖其尺寸;跨轴宽度取 GetPreferredSize 的自由测量(可能超出轨道宽),沿轴长度按"给定轨道厚度"的约束测量(`GetPreferredSize(track × ∞)`),因此带 MaximumSize 的换行文本能得到真实高度。
+- 落位规则是贪心的:条目按 Controls 顺序依次进当前最短轨道,轨道长度 = 前长 + 条目长 + Gap;整体范围(末条轨道长 − 一个 Gap)写入 AutoScrollMinSize。
+- 与 FluentFlexPanel 的 Wrap 不同,瀑布流不保证行/列对齐,只保证无洞;需要严格等高格用 FluentUniformGrid,需要虚拟化大列表用 FluentGridView。
+- 尺寸为设备像素,不做 DPI 缩放;背景随 ApplicationThemeManager 换主题重绘。
+- 布局在 OnLayout 中完成:增删条目、改 Columns/Gap/Orientation 或面板尺寸都会立即整列重排,所有条目按新轨道重新分配,不是只追加到末尾。
+
+## FluentElementGroup
+
+等分单元格布局面板,继承 `Panel`:给每个子控件相同大小的单元格(尺寸显式指定,或由最大子控件推出),排满自动换行/换列。与 FluentUniformGrid 的区别:ElementGroup 按可用空间动态决定行列数并可设上限,UniformGrid 则是先把客户区按固定 Rows×Columns 切分。默认尺寸 320×160,构造预设 Padding = 6。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| CellWidth | int | 0 | 单元格宽;0 取最宽子控件的偏好宽(下限 24)。赋值钳制到不小于 0。 |
+| CellHeight | int | 0 | 单元格高;0 取最高子控件的偏好高(下限 24)。 |
+| Gap | int | 6 | 相邻单元格间隙;不小于 0。 |
+| MaxRows | int | 0 | 行数上限;0 表示按剩余空间自由换行。 |
+| MaxColumns | int | 0 | 列数上限;0 表示自由换列。 |
+| Direction | FluentElementGroupDirection | LeftToRight | 填充顺序,见下表。 |
+
+`FluentElementGroupDirection`:
+
+| 成员 | 说明 |
+| --- | --- |
+| LeftToRight | 单元格从左到右填充,排满换行(先行后列)。 |
+| TopToBottom | 单元格从上到下填充,排满换列(先列后行)。 |
+
+### 事件
+
+无额外事件,继承标准 WinForms 事件。
+
+### 示例
+
+```csharp
+var group = new FluentElementGroup
+{
+    Size = new Size(320, 160),
+    CellWidth = 84,
+    CellHeight = 56,
+    Gap = 6,
+    MaxRows = 3
+};
+string[] names = { "邮件", "日历", "设置", "音乐", "照片", "商店", "地图" };
+foreach (string name in names)
+{
+    group.Controls.Add(new FluentButton { Text = name });
+}
+// 3 行 × 列数由宽度决定,放不下的第 7 个会被隐藏
+```
+
+### 备注
+
+- 自动单元格尺寸来自对每个子控件 `GetPreferredSize(∞×∞)` 的最大值(偏好值不大于 0 时退化为当前 Size),因此混合尺寸的一堆控件会全部按最大的那个对齐。
+- 行列数计算:先用可用区域除以(单元格 + Gap)得到自适应行/列数,再与 MaxRows/MaxColumns、子控件数取小;LeftToRight 先定列后反推行,TopToBottom 先定行后反推列。
+- 放不下的子控件被置 `Visible = false`,不滚动也不重叠(恢复显示前请改回尺寸或减少条目);布局每轮都会重写可见性。
+- 所有子控件无条件被写入单元格 Bounds,AutoSize 子控件也会被拉伸到单元格尺寸——这与 FluentFlexPanel / FluentWaterfallPanel 对 AutoSize 子控件只摆位置的做法不同,AutoSize 控件可能自行改回尺寸导致单元格内不完全贴合。
+- 区域计算用的是控件 Width/Height 而非 ClientSize(面板默认无边框,通常无差),若给面板设置了 BorderStyle 请注意边缘单元格可能贴边。
+- 背景走主题化实心绘制,随 ApplicationThemeManager 换主题自动重绘;尺寸为设备像素,不做 DPI 缩放。
+
 ## FluentUniformGrid
 
 等分单元格布局面板,继承 `Panel`:把客户区按 Rows × Columns 均分成等大单元格,子控件按加入顺序(Controls 索引)依次填入。
@@ -304,6 +686,75 @@ Controls.Add(autoRows);
 - 排不下(行号 ≥ Rows)的子控件会被置 Visible = false 隐藏而不是滚动,请确保单元格数量足够。
 - 布局在 OnLayout 中完成,增删子控件、改变尺寸都会自动重排;背景同 FluentWrapPanel 走主题化实心绘制。
 - 索引顺序即视觉顺序:第 i 个子控件位于第 i / Columns 行、第 i % Columns 列。
+
+## FluentTransitioningContentControl
+
+带动画切换的单页内容容器,继承 `Panel`:同一时刻只显示一个"页面"控件,换页时按配置的转场动画把旧页换成新页(滑动直接搬动两个真实控件,淡入淡出走快照叠层)。适合向导步骤、详情面板、设置页签内容这类"整页替换"的场景。表面自绘为 ControlFillDefault 底色 + 圆角描边。默认尺寸 420×300。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Transition | FluentContentTransition | Fade | 换页时播放的动画;见下表。 |
+| Duration | int | 260 | 换页时长(毫秒);赋值钳制到不小于 0,0 表示瞬切(不播动画)。 |
+| Content | Control | null | 当前页面;赋值等价调用 Show(该页)。Browsable(false),设计器不序列化。 |
+| IsTransitioning | bool | false | 只读;是否有换页动画正在播放。 |
+
+`FluentContentTransition`:
+
+| 成员 | 说明 |
+| --- | --- |
+| None | 不播动画,直接换页。 |
+| Fade | 旧页快照直接溶入新页快照(默认)。 |
+| SlideLeft | 页面向左行进:旧页向左退出,新页从右侧进入。 |
+| SlideRight | 页面向右行进:旧页向右退出,新页从左侧进入。 |
+| SlideUp | 页面向上行进:旧页从顶部退出,新页从底部进入。 |
+| SlideDown | 页面向下行进:旧页从底部退出,新页从顶部进入。 |
+
+### 事件
+
+| 事件 | 说明 |
+| --- | --- |
+| TransitionStarted | 一次换页动画开始播放时触发(仅动画路径;瞬切与直接换页不触发)。 |
+| TransitionCompleted | 换页播完或被提前收尾时触发;Duration = 0 / Transition = None / 句柄未建时的直接换页也会触发。 |
+
+### 方法
+
+| 方法 | 说明 |
+| --- | --- |
+| Show(Control page) | 切换到给定页面,按配置播放动画;page 与当前页相同则直接返回;传 null 卸下当前页(Content 变为 null);动画进行中再调用会先把上一段立即收尾。 |
+
+### 示例
+
+```csharp
+var host = new FluentTransitioningContentControl
+{
+    Size = new Size(330, 260),
+    Transition = FluentContentTransition.SlideLeft,
+    Duration = 320
+};
+var pageA = new FluentCard { Text = "第一页" };
+var pageB = new FluentCard { Text = "第二页" };
+host.Show(pageA);
+
+var next = new FluentButton { Text = "下一页", AutoSize = true };
+int index = 0;
+Control[] pages = { pageA, pageB };
+next.Click += (s, e) =>
+{
+    index = (index + 1) % pages.Length;
+    host.Show(pages[index]);   // 换走的页只是被隐藏,对象可以再次 Show 回来
+};
+```
+
+### 备注
+
+- 换页收尾时对旧页只做两件事:`Visible = false` 并从 `Controls` 移除,不调用 Dispose;新页若挂在别的父控件上会被先摘下来再加入本控件。因此页面对象可以反复 Show,也可以被容器长期持有复用。
+- Fade 走快照路径:切换瞬间对新旧两页各做一次 DrawToBitmap,用透明叠层控件溶解交叉;取不到位图(控件过小、绘制异常)时静默降级为直接换页,与"动画时长为 0"一样只抛 TransitionCompleted。动画期间新旧页都不真正重叠绘制。
+- Slide 直接搬动两个活控件:动画期间页的 Dock 被临时置为 None 并按 ClientSize 摆放,收尾时当前页恢复 `Dock = DockStyle.Fill` 并置顶。页面内部请用 Dock 布局,不要在动画期间依赖页面自己的 Bounds。
+- 动画由 15ms 的内部 Timer 驱动,缓动为三次方缓出;动画期间改控件尺寸会立即收尾(触发 TransitionCompleted)而不是重排动画;动画期间再次 Show 也是先收尾再开新段。
+- 句柄尚未创建(如窗体加载早期)时第一次 Show 走直接换页,不播动画。
+- 表面颜色经 ControlHelper.BlendOverParent 取 ControlFillDefault 叠在父底色上,随 ApplicationThemeManager 换主题重绘;Duration、尺寸为设备毫秒/像素,不做 DPI 缩放。
 
 ## FluentTitleBar
 
@@ -410,3 +861,57 @@ public sealed class BorderlessForm : Form
 - 背景为 Panel 默认绘制,主题切换时经 ThemeSubscription 自动重绘;子控件请在其客户区内自行 Dock/定位,最大化时它会感受到 Padding 变化而整体内移,这是预期行为。
 - 旧系统(Win 8.1 及更早)上的描边只在 Win10 以下版本生效;项目多目标支持 net48 至 net10,运行于现代 Windows 时该边框由系统提供,控件不会重复画线。
 - 它不做圆角、不做投影,仅是"内容安全区 + 兼容描边"的轻量容器;需要整体窗口效果请配合 FluentWindow 使用。
+
+## FluentWatermark
+
+平铺水印容器,继承 `Panel`:在自己的绘制层上重复渲染旋转的半透明文字,子控件排在文字之上,常用作"草稿/内部资料"盖章或品牌底纹;整块盖在别的控件上方即可给它蒙一层水印(背景透明)。默认尺寸 360×240,构造预设 BackColor = Transparent。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Text | string | "Watermark" | 水印文字(重写 Panel.Text,Localizable);置空串则只画背景不画文字。 |
+| Angle | float | -30 | 每个水印的旋转角(度)。 |
+| Opacity | double | 0.12 | 水印浓度,0(不可见)到 1(实心);赋值钳制到 0~1。 |
+| Tile | bool | true | true 按平铺网格铺满整个表面;false 只在正中画一个。 |
+| TileWidth | int | 200 | 平铺单元宽(像素);不小于 16。 |
+| TileHeight | int | 140 | 平铺单元高(像素);不小于 16。 |
+| Color | Color | Color.Empty | 水印颜色;Empty 跟随当前主题的 TextFillSecondary 文字色。 |
+| FontSize | float | 20 | 水印字号(96 dpi 下的像素值,内部按控件 DPI 缩放);不小于 6。 |
+
+### 事件
+
+无额外事件,继承标准 WinForms 事件。
+
+### 示例
+
+```csharp
+// 用法一:作为容器,内容控件加在它身上,文字垫在内容下面
+var sheet = new FluentWatermark
+{
+    Dock = DockStyle.Fill,
+    Text = "DRAFT",
+    Angle = -28f,
+    Opacity = 0.22,
+    Tile = true,
+    TileWidth = 150,
+    TileHeight = 90
+};
+sheet.Controls.Add(new FluentButton { Text = "内容盖在水印上", AutoSize = true, Location = new Point(16, 16) });
+Controls.Add(sheet);
+
+// 用法二:作为覆盖层,整个盖住已有内容(注意它会挡住鼠标)
+var overlay = new FluentWatermark { Text = "机密", Tile = false, FontSize = 48f };
+overlay.Bounds = targetControl.Bounds;
+targetControl.Parent.Controls.Add(overlay);
+overlay.BringToFront();
+```
+
+### 备注
+
+- 绘制发生在 OnPaint:先走统一的背景绘制(背景透明时透出宿主),再逐格画文字;Panel 的子控件永远绘制在其上,所以"水印垫在内容下"就把内容做成它的子控件,"水印盖在内容上"就把它整体叠放为兄弟控件并 BringToFront。
+- 覆盖层用法下,水印区域会拦截鼠标点击(WinForms 容器不点击穿透),需要放行时置 Enabled = false 或按时序只短暂显示。
+- Tile 平铺从 (-1, -1) 格开始、行列数按 宽/TileWidth + 2 计算,保证旋转后边缘无缝;平铺密度由 TileWidth/TileHeight 控制,与 Text 长度无关,文字过长会在格内被裁切(绘制带 NoWrap、居中)。
+- 最终透明度 = 主题文字色(或自定 Color)自身 alpha × Opacity;Color 跟随主题,深浅色切换时水印自动反色,自定 Color 则固定不变。
+- FontSize 按控件所在窗口的 DPI 缩放(ControlHelper.DpiOf),TileWidth/TileHeight、Angle 不缩放;高 DPI 下想让格子同步变大需自行调整。
+- 文字用 FluentTypography.BodyStrong 字体族的粗体绘制;背景随 ApplicationThemeManager 换主题自动重绘(ThemeSubscription)。

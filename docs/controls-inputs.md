@@ -2,7 +2,7 @@
 
 本文档覆盖 WinformUi 中文本输入、数值输入与选择类控件的属性、事件和用法,所有 API 均与 `WinformUi.Controls` 命名空间下的源码一致。示例代码假定已引入 `WinformUi.Controls` 等命名空间。
 
-说明:`FluentTextBox`、`FluentPasswordBox`、`FluentNumberBox`、`FluentAutoSuggestBox` 都派生自库内的 `FluentTextInputBase`(圆角外壳 + 内嵌原生 TextBox 的组合控件)。它们共享的输入属性统一列在 FluentTextBox 一节,其余控件只列各自新增的成员。`FluentMaskedTextBox` 同样采用 Fluent 圆角外壳,但内嵌原生 `MaskedTextBox` 以保留完整的输入掩码、校验和编辑行为。
+说明:`FluentTextBox`、`FluentPasswordBox`、`FluentNumberBox`、`FluentAutoSuggestBox`、`FluentSearchBar`、`FluentPinBox` 都派生自库内的 `FluentTextInputBase`(圆角外壳 + 内嵌原生 TextBox 的组合控件)。它们共享的输入属性统一列在 FluentTextBox 一节,其余控件只列各自新增的成员。`FluentMaskedTextBox` 同样采用 Fluent 圆角外壳,但内嵌原生 `MaskedTextBox` 以保留完整的输入掩码、校验和编辑行为。
 
 ## FluentTextBox
 
@@ -10,7 +10,7 @@ Fluent 单行/多行文本框:圆角外壳带悬停/焦点视觉,聚焦时底部
 
 ### 属性
 
-以下属性声明于公共基类 FluentTextInputBase,四个输入控件均可用:
+以下属性声明于公共基类 FluentTextInputBase,六个输入控件均可用:
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -354,6 +354,51 @@ Controls.Add(password);
 - `Text` 属性返回的始终是真实明文,掩码只影响显示;自定义掩码字符时设置 `PasswordChar`,若想让自定义字符生效需同时把 `InnerTextBox.UseSystemPasswordChar` 设为 false。
 - 默认单行;密码框一般不需要 Multiline。
 
+## FluentPinBox
+
+Fluent PIN/口令输入框(继承 FluentTextInputBase):默认掩码显示,获得焦点时自动明文,右侧另有"眼睛"按钮可把内容钉住常显。相比 FluentPasswordBox 的固定掩码,它更适合"输入后需要回头核对"的 PIN、验证码场景。
+
+构造函数默认设置 `Icon = SymbolRegular.LockClosed24`、`PlaceholderText = "PIN"`。共享的 PlaceholderText、MaxLength、ReadOnly 等属性见 FluentTextBox 一节。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Password | string | "" | 明文内容的读写入口,与 Text 完全等价(别名属性) |
+| IsPassword | bool | true | 是否启用掩码;false 时任何时候都明文显示 |
+| RevealOnFocus | bool | true | 光标在框内时是否自动显示明文 |
+| ShowRevealButton | bool | true | 是否显示右侧眼睛按钮;显示时固定预留 30px |
+| IsPinned | bool | false(只读) | 眼睛按钮当前是否已把内容钉住常显 |
+
+### 事件
+
+无额外事件,继承标准 WinForms 事件;`TextChanged`、`KeyDown` 等由内部文本框转发到外壳。
+
+### 示例
+
+```csharp
+var pin = new FluentPinBox
+{
+    PlaceholderText = "输入六位 PIN",
+    MaxLength = 6,
+    Width = 240
+};
+pin.KeyDown += (s, e) =>
+{
+    if (e.KeyCode == Keys.Enter) Verify(pin.Password);
+};
+Controls.Add(pin);
+```
+
+### 备注
+
+- 掩码条件是 `IsPassword && !(IsPinned || (RevealOnFocus && 已聚焦))`:失焦且未钉住时回到 ● 显示,钉住后无论是否聚焦都保持明文。
+- 单击眼睛按钮切换钉住状态;钉住期间按钮显示 EyeOff 图形并以强调色标识。
+- 控件会随掩码状态自动把左侧 Icon 在 LockClosed24/LockOpen24 之间切换,手动赋值 `Icon` 会被下一次掩码变化覆盖,不要用它做自定义图标。
+- 切换掩码需要重建内部编辑框句柄,控件把这一步延迟到消息队列空闲时执行(防止焦点事件互相触发),因此掩码切换比焦点变化慢一拍,属预期行为。
+- `Password` 与 `Text` 是同一份数据,取明文用哪个都行;默认占位文本是英文 "PIN",中文界面请自行覆盖。
+- 控件的默认属性为 `Password`,设计器属性网格中位于 Data 分类,可随窗体序列化(不建议把真实口令写进设计器)。
+
 ## FluentNumberBox
 
 Fluent 数值输入框(继承 FluentTextInputBase):右侧内嵌加/减步进按钮,支持键盘步进、滚轮调节与上下限钳制。
@@ -433,6 +478,65 @@ Controls.Add(suggest);
 - 过滤规则为"包含匹配"(不区分大小写、按当前文化比较),不是前缀匹配;输入为空、无匹配项或失去焦点时列表自动关闭。
 - 弹出列表不抢焦点(NoActivate 弹出窗),可边打字边用 ↑/↓ 移动高亮、Enter 确认、Esc 关闭;列表高度上限 280px。
 - 控件右侧固定绘制搜索图标并预留 32px;`SuggestionChosen` 只在"选中候选项"时触发,手动输入不触发。
+
+## FluentSearchBar
+
+Fluent 搜索框(继承 FluentTextInputBase):左侧放大镜图标、右侧清除按钮,以"回车触发"或"停止输入后防抖触发"两种模式把关键词通过同一个 SearchInvoked 事件交给业务层。与 FluentAutoSuggestBox 的区别是它不弹候选列表,只负责发起搜索。
+
+构造函数默认设置 `Icon = SymbolRegular.Search24`、`PlaceholderText = "Search"`。共享的 PlaceholderText、MaxLength、ReadOnly 等属性见 FluentTextBox 一节。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| SearchMode | FluentSearchMode | FluentSearchMode.EnterKey | 搜索触发模式 |
+| SuggestDelay | int | 300 | Suggest 模式下停止输入多少毫秒后触发搜索;赋值小于 50 时被钳制为 50 |
+| ShowClearButton | bool | true | 是否显示右侧清除按钮;开启时固定预留 28px(与按钮是否可见无关) |
+
+`FluentSearchMode` 枚举成员:
+
+| 成员 | 含义 |
+| --- | --- |
+| EnterKey | 仅在按 Enter 时触发 `SearchInvoked` |
+| Suggest | 每次输入停歇 `SuggestDelay` 毫秒后触发一次 `SearchInvoked` |
+
+### 事件
+
+| 事件 | 说明 |
+| --- | --- |
+| SearchInvoked(`EventHandler<FluentSearchEventArgs>`) | 搜索触发;事件参数的 `Keyword` 为当前文本(null 会被规范化为空字符串) |
+| SearchCleared(`EventHandler`) | 调用 `ClearText()` 清空文本后触发 |
+
+### 方法
+
+| 方法 | 说明 |
+| --- | --- |
+| `void ClearText()` | 停止防抖定时器、清空文本并触发 `SearchCleared` |
+
+### 示例
+
+```csharp
+var search = new FluentSearchBar
+{
+    PlaceholderText = "搜索商品",
+    SearchMode = FluentSearchMode.Suggest,
+    SuggestDelay = 250,
+    Width = 280
+};
+search.SearchInvoked += (s, e) =>
+{
+    if (e.Keyword.Length > 0) Query(e.Keyword);
+};
+Controls.Add(search);
+```
+
+### 备注
+
+- Suggest 模式的防抖是一次性的:定时器触发后立即停止,每输入一个字符重新计时;文本被删空时不启动定时器也不触发事件,清空后的界面处理需要业务自己在 `TextChanged` 里做。
+- EnterKey 模式下按 Enter 必触发 `SearchInvoked`,即使文本为空;Suggest 模式下 Enter 不被拦截,可照常作为窗体 AcceptButton 提交。
+- 清除按钮仅在 `ShowClearButton = true`、非 ReadOnly 且文本非空时出现;单击它调用 `ClearText()` 并把焦点还给输入区。
+- 有文本且开启清除按钮时,按 Esc 等效于点击清除;注意该键盘路径不检查 ReadOnly,只读状态下 Esc 仍会清空文本。
+- 默认事件为 `SearchInvoked`,设计器中双击控件即进入该处理器;左侧图标区 32px、右侧清除按钮区 28px,窄宽度布局时注意给编辑区留够空间。
 
 ## FluentCheckBox
 
@@ -586,6 +690,116 @@ Controls.Add(volume);
 - 刻度线绘制在轨道下方(拇指下缘再往下 2px、高 4px),默认高度 32px 刚好容纳;控件太矮时会被裁掉。
 - `ValueChanged` 在拖动中高频触发,若处理开销大(如写文件、网络请求),建议在处理器内做节流或改用 MouseUp 后提交。
 
+## FluentRangeSlider
+
+Fluent 区间滑块:同一根轨道上两个复合拇指,拇指之间的强调色线段即选中区间。相比 FluentSlider 的单值选择,它适合价格带、时间窗等"选一段"的场景。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Minimum | double | 0d | 量程左端;设置后若 Maximum 低于它会被抬到 Minimum,两个值随即重新钳制 |
+| Maximum | double | 100d | 量程右端;若 Minimum 高于它会被压到 Maximum,规则同上 |
+| LowerValue | double | 25d | 左(下)拇指的值,自动钳制到 Minimum~UpperValue |
+| UpperValue | double | 75d | 右(上)拇指的值,自动钳制到 LowerValue~Maximum |
+| TickFrequency | double | 0d | 刻度间隔(按值计算);0 表示不绘制刻度 |
+| ActiveThumb | int | 1 | 当前接收键盘/滚轮输入的拇指(1=下拇指,2=上拇指);非 2 的赋值一律归一为 1;不在设计器属性网格显示 |
+| Range | double | UpperValue - LowerValue(只读) | 选中区间的宽度 |
+
+### 事件
+
+| 事件 | 说明 |
+| --- | --- |
+| ValueChanged(`EventHandler`) | 任一拇指的值变化时触发,拖动过程中连续触发 |
+
+### 示例
+
+```csharp
+var price = new FluentRangeSlider
+{
+    Minimum = 0,
+    Maximum = 1000,
+    LowerValue = 200,
+    UpperValue = 600,
+    TickFrequency = 100,
+    Width = 280
+};
+price.ValueChanged += (s, e) => Filter(price.LowerValue, price.UpperValue);
+Controls.Add(price);
+```
+
+### 备注
+
+- 两个拇指不能交叉:LowerValue 的上限就是 UpperValue,反之亦然;代码赋一个交叉值得到的是钳制结果,而不是两值交换。
+- 鼠标:拖动拇指跟手更新;点击轨道空白处会把"离得较近"的那个拇指移动到点击位置,并将其设为 ActiveThumb。
+- 键盘:←/↓ 与 →/↑ 按 (Maximum-Minimum)/100 步进移动活动拇指,Home/End 把活动拇指拉到量程两端,滚轮每格为 3 倍步进,Tab 在两个拇指之间切换活动状态。
+- Tab 被控件用于切换拇指,焦点无法用 Tab 移出该控件,纯键盘窗体要注意提供替代导航路径。
+- 刻度线绘制在拇指下缘再往下 2px、高 4px,默认高度 32px 刚好容纳;拇指为 20px 圆,值不吸附刻度。
+- 活动拇指的内点会放大(拖动时缩小),视觉可据此判断当前键盘作用在哪个拇指上。
+
+## FluentTimeBar
+
+Fluent 时间尺:带刻度的横向轨道上有一个可拖动、可缩放的高亮区间,用于在"一天"这类大范围内圈选时间段。相比 FluentRangeSlider,它带时间刻度标签、吸附步长和"整体平移区间"的能力。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Minimum | double | 0d | 尺子左端值(默认按小时解读) |
+| Maximum | double | 24d | 尺子右端值;赋值不大于 Minimum 时自动改为 Minimum + 1 |
+| SelectionStart | double | 6d | 区间左边缘的值;先按 Step 吸附再钳制到 [Minimum, Maximum],超过 SelectionEnd 时会把右边缘一起右推 |
+| SelectionEnd | double | 12d | 区间右边缘的值,规则对称(低于左边缘时左拉 SelectionStart) |
+| TickInterval | double | 3d | 相邻刻度的值间隔;0 隐藏刻度,负值钳制为 0 |
+| ShowLabels | bool | true | 是否在刻度下方绘制时间标签 |
+| Step | double | 0.25d | 选择边缘落点的吸附步长;小于 0.0001 的赋值被钳制为 0.0001 |
+| ReadOnly | bool | false | 为 true 时鼠标与键盘都不能改变选区,只能代码赋值 |
+| SelectionRange | double | SelectionEnd - SelectionStart(只读) | 选中区间的宽度 |
+
+`FluentTimeBarEdge` 枚举(标记键盘输入移动哪个选择边缘):
+
+| 成员 | 含义 |
+| --- | --- |
+| Start | 较早(左侧)边缘 |
+| End | 较晚(右侧)边缘,默认的活动边缘 |
+
+### 事件
+
+| 事件 | 说明 |
+| --- | --- |
+| SelectionChanged(`EventHandler`) | 选区任一边缘变化时触发,包括拖动、键盘操作和代码赋值 |
+
+### 方法
+
+| 方法 | 说明 |
+| --- | --- |
+| `void ShiftSelection(double delta)` | 将整个区间平移 delta 并按 Step 吸附,区间长度不变,平移自动在尺子两端停住 |
+
+### 示例
+
+```csharp
+var booking = new FluentTimeBar
+{
+    Minimum = 0,
+    Maximum = 24,
+    SelectionStart = 9,
+    SelectionEnd = 10.5,
+    TickInterval = 2,
+    Step = 0.5,
+    Width = 520
+};
+booking.SelectionChanged += (s, e) => ShowSlot(booking.SelectionStart, booking.SelectionEnd);
+Controls.Add(booking);
+```
+
+### 备注
+
+- 鼠标交互:拖两端圆形手柄缩放区间,在区间内按下可整体平移,点击区间外的空白会把较近的边缘移动到点击位置;悬停手柄或区间时光标变为左右箭头。
+- 键盘:←/→(及 ↓/↑)按 Step 移动活动边缘,按住 Shift 一步走 4 倍 Step,Home/End 把活动边缘跳到量程端点,Tab 切换活动边缘;Tab 同样被控件吞掉,焦点无法用 Tab 移出。
+- 标签按不变文化格式化为 `hh:mm`,数值按总小时数解读(不是 TimeSpan.Hours),因此 24 小时尺的右端读作 "24:00"。
+- 标签放不下时会抽稀:第一条标签始终绘制,后续与上一条文字区间水平间距不足(48px 文本盒内重叠)的刻度只画刻度线、不画文字;调整控件宽度或 TickInterval 会直接影响标签密度。
+- 刻度与标签尺寸随 DPI 缩放,默认尺寸 420×56 恰好容纳轨道、手柄和一行标签;轨道长度还会让出控件 Padding。
+- 赋值给 SelectionStart/SelectionEnd 的值总是先按 Step 吸附,读回值可能与写入值不同;不足吸附精度的微小变化不会触发 `SelectionChanged`。
+
 ## FluentComboBox
 
 Fluent 组合框(不可编辑):圆角外壳 + 右侧箭头,点击弹出带悬停高亮与强调色选中条的浮出列表。
@@ -654,6 +868,72 @@ Controls.Add(tableCombo);
 - 弹出列表是独立的无边框圆角窗体(FluentPopupForm),失去激活自动关闭;`Items` 为空时 `OpenDropDown()` 不生效。
 - 数据绑定与原生 ListControl 同语义:经 BindingContext/CurrencyManager 解析,绑定后默认选中第 0 项;同一数据源的多个控件共享货币位置(选中互相同步);IBindingList/BindingSource 增删项实时刷新;解除绑定(DataSource = null)恢复未绑定时的 Items。
 - 设计器智能标记与原生 ComboBox 同款:选中控件点右上角小箭头,"使用数据绑定项"勾选切换两种模式。未勾选为"未绑定模式",提供"编辑项..."打开字符串集合编辑器(Items 可在设计器编辑并随窗体序列化);勾选为"绑定模式",提供"选择数据源"下拉(列出本窗体上的 BindingSource/DataSet 等数据组件,.NET Framework 与 .NET 6/8/10 进程外设计器均支持)及 DataMember/DisplayMember/ValueMember 直填项;取消勾选会清掉 DataSource 并恢复未绑定 Items。属性窗格 DataSource 的下拉与智能标记等价。.NET Framework 项目绑定模式另含"添加项目数据源..."打开数据源窗口;.NET 项目新建数据源请用 VS 菜单"视图→其他窗口→数据源"。
+
+## FluentCheckComboBox
+
+Fluent 多选组合框:圆角外壳 + 下箭头,点击弹出可勾选的列表(内部用 FluentCheckedListBox 承载),勾选项以 Separator 拼接后摘要显示在外壳内,默认勾选时下拉保持展开以便连续勾选。与单选 FluentComboBox 不同,它没有"当前选中项"概念,取值靠 CheckedItems / CheckedValues。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Items | IList | 空的 List&lt;object&gt; | 项集合;设置 DataSource 后赋值抛 InvalidOperationException;重新赋值会清空全部勾选状态 |
+| DataSource | object | null | 数据源,语义与 FluentComboBox 相同(IList/DataTable/DataSet/BindingSource…),含同款设计器智能标记 |
+| DataMember | string | "" | 绑定 DataSet 时的表名 |
+| DisplayMember | string | "" | 用作显示文本的项属性名;为空时 ToString() |
+| ValueMember | string | "" | 用作 CheckedValues 的项属性名;为空时项本身 |
+| TextSelector | Func&lt;object, string&gt; | null | 项到显示文本的转换函数,优先于 DisplayMember;不在设计器属性网格显示 |
+| Separator | string | ", " | 外壳内勾选项之间的分隔符;null 被规范化为空字符串 |
+| PlaceholderText | string | "" | 未勾选任何项时外壳显示的提示文本 |
+| MaxDropDownHeight | int | 320 | 下拉高度上限(像素),最小 32;列表超出滚动 |
+| MaxSelectedItemsDisplay | int | 0 | 外壳最多逐个列出几个勾选项,其余折叠为 "+N" 项;0 表示全部列出 |
+| KeepDropDownOpen | bool | true | 勾选一项后下拉是否保持展开 |
+| DroppedDown | bool | false(只读) | 下拉当前是否展开 |
+| CheckedItems | IList | 只读 | 按索引升序返回的勾选项对象快照(每次读取新建列表) |
+| CheckedValues | IList | 只读 | 勾选项的 ValueMember 值集合 |
+| CheckedIndices | IEnumerable&lt;int&gt; | 只读 | 勾选项的索引,升序 |
+| SummaryText | string | 只读 | 外壳摘要文本:勾选项按 Separator 拼接;未勾选时为空字符串(外壳此时显示 PlaceholderText) |
+
+### 事件
+
+| 事件 | 说明 |
+| --- | --- |
+| CheckedItemsChanged(`EventHandler`) | 勾选集合变化时触发:列表勾选、SetItemChecked、SelectAll、ClearSelection 均会;批量操作只触发一次 |
+| DropDownOpened(`EventHandler`) | 下拉打开后触发 |
+| DropDownClosed(`EventHandler`) | 下拉关闭后触发(含失活自动关闭) |
+
+### 方法
+
+| 方法 | 说明 |
+| --- | --- |
+| `bool GetItemChecked(int index)` | 查询指定索引是否勾选;越界返回 false |
+| `void SetItemChecked(int index, bool value)` | 代码设置勾选项;索引越界抛 ArgumentOutOfRangeException;值未变化则静默返回 |
+| `void SelectAll()` / `void ClearSelection()` | 全选 / 清空勾选 |
+| `void OpenDropDown()` / `void CloseDropDown()` | 打开 / 关闭下拉;Items 为空、禁用或已展开时 Open 不生效 |
+
+### 示例
+
+```csharp
+var tags = new FluentCheckComboBox
+{
+    PlaceholderText = "选择标签",
+    MaxSelectedItemsDisplay = 2,
+    Width = 260
+};
+tags.Items = new List<object> { "紧急", "进行中", "受阻", "已完成" };
+tags.SetItemChecked(0, true);
+tags.CheckedItemsChanged += (s, e) => ApplyFilter(tags.CheckedItems);
+Controls.Add(tags);
+```
+
+### 备注
+
+- 勾选状态按"索引"记录:重新赋值 Items 或数据源整体切换会清空全部勾选;绑定列表增删导致项数减少时,只丢弃越界的索引,其余勾选保留(但含义可能已错位)。
+- `CheckedItems` / `CheckedValues` 每次读取都构造新列表,修改返回的列表不会反过来改变控件状态,写回请用 `SetItemChecked`。
+- 下拉是独立的 FluentPopupForm,失活自动关闭并触发 `DropDownClosed`;`KeepDropDownOpen = false` 时勾选完一项即关闭。
+- 键盘:F4/空格/Enter 展开或收起下拉,Esc 关闭;进入下拉后焦点在勾选列表上。
+- 外壳文本过长时按省略号截断,控制篇幅请优先用 `MaxSelectedItemsDisplay`;左侧 12px、右侧 32px 箭头区固定,默认尺寸 240×32。
+- 设计器提供与 FluentComboBox 同款的智能标记(未绑定模式编辑 Items / 绑定模式选择数据源)。
 
 ## FluentDropDownList
 

@@ -1,6 +1,6 @@
 # Collection and Data Controls Reference
 
-This document covers the five collection/data-display controls in WinformUi: `FluentListBox`, `FluentCheckedListBox`, `FluentListView`, `FluentTreeView` (including the node class `FluentTreeNode`) and `FluentDataGridView`. All of them live in the `WinformUi.Controls` namespace and automatically reskin with the theme of `ApplicationThemeManager`. Properties, events and default values all follow the source code; the example snippets can be placed directly in form or page code (you need to import namespaces such as `System`, `System.Drawing`, `System.Windows.Forms`, `WinformUi.Controls`, `WinformUi.Theming`).
+This document covers the eight collection/data-display controls in WinformUi: `FluentListBox`, `FluentCheckedListBox`, `FluentListView`, `FluentTreeView` (including the node class `FluentTreeNode`), `FluentDataGridView`, the two-column picker `FluentTransfer`, the page selector strip `FluentPagination` and the reflective property editor `FluentPropertyGrid`. All of them live in the `WinformUi.Controls` namespace and automatically reskin with the theme of `ApplicationThemeManager`. Properties, events and default values all follow the source code; the example snippets can be placed directly in form or page code (you need to import namespaces such as `System`, `System.Drawing`, `System.Windows.Forms`, `WinformUi.Controls`, `WinformUi.Theming`).
 
 ## FluentListBox
 
@@ -468,3 +468,309 @@ Controls.Add(grid);
 - Cell text is drawn by the control itself with GDI+ (by overriding OnCellPainting) so that transparent composition works over system backdrops such as Mica; when you handle CellPainting yourself, note that this default painting has already been taken over.
 - The vertical/horizontal scroll bars are redrawn in the Fluent style via window subclassing; scroll bars that appear only when the content first overflows are hooked automatically as well.
 - A native scrollbar child window moves its thumb by blitting inside `SetScrollInfo` and never sends `WM_PAINT` to the subclassed window procedure (`RedrawWindow(RDW_UPDATENOW)` does not deliver one either), so repaints must go through `InvalidateRect` + `UpdateWindow` (the root cause of the scrollbar ghosting fixed in 1.4.1).
+
+## FluentTransfer
+
+A two-column picker: candidates on the left, chosen items on the right, up to four move buttons in the middle, with single/multi selection and bulk moves; derived from `Panel`.
+
+How it differs from `FluentCheckedListBox`: the latter records the outcome as checks inside one list, while the former materializes the outcome as the target list itself — reading `TargetItems` gives the final collection with no extra state synchronization. It fits role/member management, tag picking, field mapping and similar "take a batch out of a pool" scenarios.
+
+### Properties
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| Items | IList | built-in empty list | Source-column data. The getter returns the live collection in use; assigning replaces it wholesale (null falls back to the built-in empty list) and relayouts |
+| TargetItems | IList | built-in empty list | Target-column data; behaves exactly like Items |
+| SourceTitle | string | Available | Left column title; a "(count)" suffix is appended automatically when painted |
+| TargetTitle | string | Selected | Right column title, also with the "(count)" suffix |
+| CanMultipleSelect | bool | true | Whether both lists allow Ctrl multi selection |
+| ShowAllButtons | bool | true | Whether the two "move all" buttons are shown; when false only the move-selection buttons remain, re-centered vertically |
+| SelectedSourceItems | IList | read-only | Snapshot of the items currently selected in the source column, in list order; empty when nothing is selected |
+| SelectedTargetItems | IList | read-only | Snapshot of the items currently selected in the target column |
+
+### Events
+
+| Event | Description |
+| --- | --- |
+| Transferred | Raised once after a move has been committed; it is the control's default event (DefaultEvent) |
+
+#### FluentTransferEventArgs / TransferDirection
+
+| Member | Type | Description |
+| --- | --- | --- |
+| Items | IList | The items moved this time, in the order they now have in the destination column |
+| Direction | TransferDirection | Forward means source to target, Back means target back to source |
+
+TransferDirection has exactly two members: `Forward` and `Back`.
+
+### Methods
+
+| Method | Description |
+| --- | --- |
+| `void MoveSelected()` | Moves the source selection to the top of the target list; with nothing selected it does nothing and does not raise Transferred |
+| `void MoveAll()` | Appends every remaining source item to the end of the target list |
+| `void MoveSelectedBack()` | Moves the target selection to the top of the source list |
+| `void MoveAllBack()` | Appends every target item to the end of the source list |
+
+### Example
+
+```csharp
+var transfer = new FluentTransfer
+{
+    Size = new Size(520, 260),
+    SourceTitle = "Available fonts",
+    TargetTitle = "Installed"
+};
+foreach (string font in new[] { "Segoe UI", "Arial", "Consolas", "Cascadia Code" })
+    transfer.Items.Add(font);
+transfer.TargetItems.Add("Microsoft YaHei");
+
+transfer.Transferred += (s, e) =>
+{
+    string side = e.Direction == TransferDirection.Forward ? "right" : "left";
+    Console.WriteLine(e.Items.Count + " item(s) moved " + side);
+};
+
+// With multi selection on, the snapshots expose the picked items
+transfer.CanMultipleSelect = true;
+IList picked = transfer.SelectedSourceItems;
+
+// Move from code; equivalent to clicking the "right arrow" button
+transfer.MoveSelected();
+```
+
+### Notes
+
+- The two columns are real `FluentListBox` controls (32-pixel rows, wheel scrolling, no drawn scroll bar); item text goes through ToString(), and the control exposes no TextSelector.
+- Default size 520x260 with Padding 8; the title band is 24 pixels tall, the button column 44 pixels wide, the column gap 8 pixels, and each list is at least 60 pixels wide.
+- Moving a selection removes the indices from back to front and inserts each item at position 0 of the destination, so a batch keeps its original relative order there; "move all" appends the source order to the end of the destination instead.
+- Transferred fires after the data has changed and the departure column's selection has been cleared (multi selections included), so handlers can read Items/TargetItems for the final state directly.
+- Items and TargetItems are live references: button moves add/remove inside the collection you supplied, not a copy; both properties are Browsable(false) and not serialized by the designer, so data must be populated in code.
+- The "(count)" suffix in a title is painted on the panel surface: after modifying Items/TargetItems behind the control's back (not through a move button), call Invalidate() on this control to refresh the count.
+- The four middle buttons are Secondary-appearance `FluentButton` instances (icons ArrowRight24, ArrowStepOver20, ArrowLeft24, ArrowStepBack20) with TabStop = false; keyboard focus belongs to the two lists.
+
+## FluentPagination
+
+A page selector strip: right-aligned numbered buttons that fold into ellipses when there are many pages, previous/next arrows, and an optional "first-last / total" summary on the left.
+
+The control only decides "which page you are on"; slicing the data is up to your PageIndexChanged handler. How it differs from `FluentStepBar`: a step bar expresses progress through a linear flow, whereas this is a random-access pager for a paged list — any page number can be clicked.
+
+### Properties
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| DataCount | int | 0 | Total number of items; negative values are clamped to 0 |
+| PageSize | int | 10 | Items per page; values below 1 are clamped to 1 |
+| PageIndex | int | 1 | The current page, one-based; assigning clamps into [1, PageCount] and raises PageIndexChanged only when the clamped value differs from the current one |
+| PageCount | int | read-only | Total pages: ceil(DataCount / PageSize), at least 1 |
+| MaxPageButtons | int | 5 | Size of the page-button window; values below 1 are clamped to 1 |
+| ShowSummary | bool | true | Whether the "first-last / total" range is painted on the left; with DataCount 0 it reads "0-0 / 0" |
+
+### Events
+
+| Event | Description |
+| --- | --- |
+| PageIndexChanged | Raised after the current page actually changed (click, keyboard, or property assignment); it is the control's default event (DefaultEvent) |
+
+#### FluentPaginationEventArgs
+
+| Member | Type | Description |
+| --- | --- | --- |
+| PageIndex | int | The new current page, one-based (not a zero-based index) |
+| PageCount | int | Total number of pages at the moment of the event |
+
+### Methods
+
+| Method | Description |
+| --- | --- |
+| `void GoPrevious()` | Goes to the previous page; no effect on the first page |
+| `void GoNext()` | Goes to the next page; no effect on the last page |
+
+### Example
+
+```csharp
+var pager = new FluentPagination
+{
+    Size = new Size(560, 40),
+    DataCount = 437,
+    PageSize = 10
+};
+pager.PageIndexChanged += (s, e) =>
+{
+    int first = (e.PageIndex - 1) * pager.PageSize;   // PageIndex starts at 1
+    LoadRows(first, pager.PageSize);
+    Console.WriteLine("page " + e.PageIndex + " of " + e.PageCount);
+};
+
+// Compact embedded layout: hide the summary and narrow the page window
+var compact = new FluentPagination
+{
+    Size = new Size(300, 38),
+    ShowSummary = false,
+    MaxPageButtons = 3,
+    DataCount = 260
+};
+compact.GoNext();
+```
+
+### Notes
+
+- Default size 460x38; buttons are 30 pixels tall with a 6-pixel gap, and the whole strip is right-aligned.
+- The summary text is painted in whatever space is left to the left of the button strip (with a 12-pixel gap before the first button); when that space is too narrow the text is simply clipped, not ellipsized. With the default settings keep the control at least about 560 pixels wide so a summary like "1-10 / 437" fits; turn ShowSummary off when space is tight.
+- Folding rule: with total pages ≤ MaxPageButtons + 2 every page gets its own button; otherwise the strip shows 1, an ellipsis, a sliding window of MaxPageButtons − 2 pages around the current page, another ellipsis, and the last page. Ellipses are placeholders and not clickable.
+- Changing DataCount or PageSize re-clamps PageIndex internally; if the clamped value differs, PageIndexChanged is raised as well.
+- The previous arrow is disabled on the first page and the next arrow on the last page (grayed glyphs, clicks ignored); the current page button is a solid accent-colored block with bold text.
+- Keyboard: once focused, Left/Right go a page back/forward and Home/End jump to the first/last page; the focus visual rings the whole button strip; a mouse click activates only when press and release happen on the same button.
+
+## FluentPropertyGrid
+
+A reflective property editing grid: bind any plain object to `SelectedObject` and it builds a name/value table with collapsible category headers from the `System.ComponentModel` attributes, plus a description strip along the bottom; edits write straight back into the object.
+
+Compared with the native `PropertyGrid`, this control is driven end-to-end by the library's theme palette, owner-draws every row, and hosts library editors (FluentCheckBox/FluentComboBox/FluentNumberBox/FluentTextBox) over the value cells, so it stays visually consistent with the rest of the toolkit; it suits settings panels and inspector windows. For forms with a fixed, small set of fields and pixel-exact layout needs, arranging individual editors by hand is still more direct.
+
+### Properties
+
+#### Data and selection
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| SelectedObject | object | null | The object being edited; also the DefaultProperty. Rows come from the IsBrowsable properties of TypeDescriptor.GetProperties; assigning the same reference is ignored; changing the object discards any open editor without committing and clears the selection |
+| SelectedProperty | string | read-only | DisplayName of the selected property row; empty when nothing is selected or a category header is selected |
+| RowCount | int | read-only | Number of rows currently built, headers included; property rows of collapsed groups are not counted |
+
+#### Layout and behavior
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| SortMode | FluentPropertyGridSortMode | Categorized | Grouping mode; assigning rebuilds the rows |
+| ShowToolbar | bool | true | Paints the 26-pixel top toolbar with categorized, A-Z and refresh buttons; clicking them switches SortMode or calls Reload |
+| ShowHelp | bool | true | Paints the 44-pixel description strip along the bottom edge |
+| SplitterPercent | int | 42 | Percentage of the width taken by the name column, clamped to [20, 80]; the name column is at least 70 pixels (logical) wide |
+| IsReadOnly | bool | false | A global edit lock stacked on top of each property's own read-only state |
+
+### Events
+
+| Event | Description |
+| --- | --- |
+| PropertyChanged | Raised after a property value was written successfully (it is the control's default event, DefaultEvent). e.PropertyName is the row's DisplayName, not the CLR member name; if SetValue throws, the exception is swallowed silently and no event is raised |
+
+#### FluentPropertyGridSortMode
+
+| Member | Description |
+| --- | --- |
+| Categorized | Grouped by descriptor.Category; groups ordered A-Z case-insensitively, rows within a group ordered by DisplayName; headers collapse and expand |
+| Alphabetical | One flat header-less list ordered by DisplayName case-insensitively A-Z |
+
+#### FluentPropertyGridValueChangedEventArgs
+
+| Member | Type | Description |
+| --- | --- | --- |
+| PropertyName | string | DisplayName of the property that was written |
+| OldValue | object | Value read just before the write |
+| NewValue | object | Value that was written successfully |
+
+#### How System.ComponentModel attributes shape the rows
+
+| Attribute | Effect |
+| --- | --- |
+| [Category("...")] | Determines the group and its header text. Without it descriptor.Category is an empty string, so in Categorized mode those properties gather under one untitled group that sorts first; annotate every editable property |
+| [DisplayName("...")] | The name-column text, and the source of PropertyChanged's e.PropertyName and of SelectedProperty; falls back to the member name |
+| [Description("...")] | The second line of the bottom description strip |
+| [Browsable(false)] | The property never appears in the grid |
+| [ReadOnly(true)] | The row is painted with disabled colors; the value cell opens no editor; bool rows do not toggle from the name cell or the space bar either (one write gate shared with IsReadOnly) |
+| [DefaultValue(...)] | When the current value differs from the default (ShouldSerializeValue is true), the property name is drawn bold to mark "modified" |
+
+### Methods
+
+| Method | Description |
+| --- | --- |
+| `void Reload()` | Re-reads every value from the object and rebuilds the rows, keeping group collapse state and the selection; commits an open editor first |
+| `void ExpandAll()` | Expands every collapsed category |
+| `void CollapseAll()` | Collapses every category (meaningful only in Categorized mode) |
+| `bool SelectProperty(string name)` | Selects a property row by DisplayName or member name (case-insensitive) and scrolls it into view; returns false when nothing matches |
+
+### Editors and the commit chain
+
+Only one editor exists at a time, hosted over the value cell of the selected row; the rest of the grid stays owner-drawn. The editor is chosen by property type:
+
+| Property type | Editor | Commit timing |
+| --- | --- | --- |
+| bool | FluentCheckBox | Opening it commits as soon as the check state changes (then it closes); clicking the name cell or pressing Space flips the value in place without any editor |
+| any enum | FluentComboBox (items from Enum.GetNames) | Commits on selection |
+| int / long / short / byte / uint / ulong / ushort / sbyte / double / float / decimal | FluentNumberBox | Enter commits, losing focus commits, Esc cancels |
+| other types whose TypeConverter can convert from string | FluentTextBox | Enter commits, losing focus commits, Esc cancels |
+| anything else | none | Clicking the value cell does nothing |
+
+The commit chain: the editor's content is converted back to the property type (numbers via Convert.ChangeType, text via ConvertFromInvariantString, enums via Enum.Parse) and written with PropertyDescriptor.SetValue. A conversion failure (illegal text, say) keeps the editor open with everything selected and leaves the old value untouched; only a successful conversion writes the value and raises PropertyChanged. Scrolling (wheel, thumb drag, track click), resizing and changing SplitterPercent all close the editor by committing; Esc and replacing SelectedObject close it by discarding.
+
+### Example
+
+```csharp
+public enum EditorDensity { Compact, Comfortable, Roomy }
+
+public sealed class EditorSettings
+{
+    public EditorSettings()
+    {
+        Title = "Draft";
+        ShowGridLines = true;
+        ZoomPercent = 100;
+        Density = EditorDensity.Comfortable;
+        Created = new DateTime(2026, 1, 1);
+    }
+
+    [Category("Appearance")]
+    [DisplayName("Title")]
+    [Description("Caption shown in the title bar.")]
+    public string Title { get; set; }
+
+    [Category("Appearance")]
+    [DefaultValue(true)]
+    public bool ShowGridLines { get; set; }
+
+    [Category("Layout")]
+    [DefaultValue(100)]
+    public int ZoomPercent { get; set; }
+
+    [Category("Layout")]
+    public EditorDensity Density { get; set; }
+
+    // DateTime has a TypeConverter that can convert from a string, so it gets the text-box editor
+    [Category("Data")]
+    [ReadOnly(true)]
+    public DateTime Created { get; private set; }
+
+    [Browsable(false)]
+    public string InternalKey { get; set; }
+}
+
+var settings = new EditorSettings();
+var grid = new FluentPropertyGrid
+{
+    Size = new Size(340, 360),
+    SelectedObject = settings,
+    SplitterPercent = 38
+};
+grid.PropertyChanged += (s, e) =>
+    Console.WriteLine(e.PropertyName + ": " + e.OldValue + " -> " + e.NewValue);
+
+// The grid does not notice object changes made elsewhere; refresh manually
+settings.ZoomPercent = 150;
+grid.Reload();
+
+// Locate a row programmatically
+grid.SelectProperty("ZoomPercent");
+```
+
+### Notes
+
+- Default size 300x420. The layout constants are logical pixels at 96 DPI, scaled by the control's DPI: category header 24, property row 23, toolbar 26, description strip 44, scroll track 11, minimum name column 70.
+- Rows come entirely from TypeDescriptor; the control has no API to add or remove rows manually. To make a custom type grow extra rows dynamically, implement ICustomTypeDescriptor (or derive from CustomTypeDescriptor) and inject additional PropertyDescriptor objects; the editor is still chosen from the property type and its TypeConverter — supplying a converter that can convert from string yields a text-box editor.
+- Value-cell display rules: null renders as (null); arrays render as "N item(s)" without expanding their content; other values go through Converter.ConvertToInvariantString; a throwing GetValue renders as {not available}.
+- The description strip title reads "category | property name" in Categorized mode and just the property name in Alphabetical mode; when Description is empty only the title line shows.
+- The selected row has a subtle fill plus a 2-pixel accent bar on its left edge; hovering a row highlights it faintly; the two columns are separated by a vertical line and both end-ellipsis-truncate when the width runs out.
+- Scrolling: the wheel moves 3 rows per tick; when content overflows a slim floating thumb appears in the right track, draggable directly, and clicking the empty track pages toward the click; there is no native scroll bar.
+- Keyboard: Up/Down move between rows (headers included); in Categorized mode Left collapses the group of the current property row and Right expands a selected header; Enter/F2 start editing the selected row; Space toggles a group or a bool value; Esc cancels the current edit. While an editor is open, the grid's own key handling yields to it.
+- `IsReadOnly = true` and a property's own `[ReadOnly(true)]` share one write gate: the value cell opens no editor, and the bool shortcuts — clicking the name cell or pressing Space — no longer flip the value, while the row is painted with disabled colors, so the global lock is reliable.
+- The grid never refreshes on its own when the object changes — call Reload() after external edits; replacing SelectedObject does not raise PropertyChanged either.
+
