@@ -580,7 +580,7 @@ Controls.Add(copy);
 
 ## FluentRichTextBox
 
-A Fluent rich-text control built on the native `RichTextBox` editing engine: the shell paints its own rounded background, hover/disabled fills, and a 2px accent-colored bottom edge in the focused state, with a borderless editing area embedded inside; `IsTextSelectionEnabled` has the same meaning as in the reference implementation — when set to false, all user text selection is completely disabled (dragging, double-click word selection, Shift-extension, and Ctrl+A are all intercepted), while editing and caret placement are unaffected.
+A Fluent rich-text control built on the native `RichTextBox` editing engine: the shell paints its own rounded background, hover/disabled fills, and a 2px accent-colored bottom edge in the focused state, with a borderless editing area embedded inside; when `IsTextSelectionEnabled` is set to false, all user text selection is completely disabled (dragging, double-click word selection, Shift-extension, and Ctrl+A are all intercepted), while editing and caret placement are unaffected.
 
 ### Properties
 

@@ -580,7 +580,7 @@ Controls.Add(copy);
 
 ## FluentRichTextBox
 
-基于原生 `RichTextBox` 编辑引擎的 Fluent 富文本控件:外壳自绘圆角背景、悬停/禁用填充与焦点态 2px 强调色底边,内嵌无边框编辑区;`IsTextSelectionEnabled` 与参考实现同义,置 false 时彻底禁止用户框选(拖拽、双击取词、Shift 扩展、Ctrl+A 均被拦截),编辑与光标定位不受影响。
+基于原生 `RichTextBox` 编辑引擎的 Fluent 富文本控件:外壳自绘圆角背景、悬停/禁用填充与焦点态 2px 强调色底边,内嵌无边框编辑区;`IsTextSelectionEnabled` 置 false 时彻底禁止用户框选(拖拽、双击取词、Shift 扩展、Ctrl+A 均被拦截),编辑与光标定位不受影响。
 
 ### 属性
 
