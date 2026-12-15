@@ -217,6 +217,8 @@ Color text = ApplicationThemeManager.Palette.TextFillPrimary;
 `FluentMaskedTextBox` 内嵌原生掩码编辑器,保留输入掩码、拒绝输入提示、类型校验与完整编辑行为。
 文本框为自绘合成渲染,选区 / 光标 / 滚动与原生 edit 度量完全对齐,
 深色模式下滚动条同样换肤。
+列表 / 树 / 选项卡 / 步骤条等集合属性都是会自报修改的通知集合:直接在集合上增删改就能重绘并校正
+派生状态;把外部列表赋给 `Items` 时控件感知不到其中的改动,改完调用该控件的 `RefreshItems()`。
 
 ## 图标
 
@@ -240,6 +242,57 @@ Gallery 左侧导航覆盖全部控件分类,Settings 页可切换浅色 / 深�
 自定义强调色、切换窗口背景类型,所有页面两种主题均经过验证。
 
 ## 版本说明
+
+### 1.8.0
+
+两轮自我检测（第 21、22 轮）的成果：30 余类缺陷逐条修复，每一条都由反射 harness 先跑出红、
+修完转绿（`audit21` 64 条断言 + `audit22` 49 条断言），判据本身也用回退探针验证过能鉴别。
+
+- **集合改动真正通知控件**：`FluentListBox`、`FluentComboBox` 系、`FluentCheckComboBox`、
+  `FluentGridView`、`FluentTransfer`、`FluentButtonGroup`、`FluentPopup` 的自带 `Items` 换成会自报
+  修改的 `FluentItemList`（逐项与批量都上报，批量整批只上报一次、只重绘一次；缩短列表时越界的
+  选中与滚动一并校正），并新增公开方法 `RefreshItems()`——把外部列表赋给 `Items` 时控件感知不到
+  其中的改动，改完调用它重读。
+- **多处集合属性的声明类型换为通知集合**（破坏性）：`FluentListView.Columns`、
+  `FluentNavigationView.MenuItems` / `FooterMenuItems`、`FluentTabControl.TabPages`、
+  `FluentBreadcrumbBar.Items`、`FluentTabView.Pages`、`FluentTreeGrid.Columns` / `RootNodes` /
+  `Nodes` / `Cells`、`FluentTreeView.RootNodes` / `Nodes`、`FluentStepBar.Steps` / `Descriptions`。
+  成员与旧写法兼容，只有把它赋给 `List<T>` 变量的代码要改；折中办法是改用 `var` 或基类。
+- **选中与事件语义**：列表越界索引不再选中任何行也不再把视图推走，重复点击已选行不再误抛
+  `SelectedChanged` 但仍抛 `Click`，取消最后一行不留残留，Ctrl 锚点落在仍被选中的行上；
+  `FluentButtonGroup.ActiveIndices` / `FluentListBox` 的选中集合返回快照而非实时视图；
+  `FluentCheckComboBox` 的全选 / 清空 / 无变化操作只在真改动时抛事件；`FluentTabView` 关闭当前页后
+  选中与可见页跟随列表、关闭末页清空选中；树与树表格移除选中节点会清掉选择并抛事件，且节点不再能
+  把自己或自己的祖先挂为子节点。
+- **折叠不再等于移除**：`FluentTreeView` / `FluentTreeGrid` 折叠父节点时其下的选中项继续被选中，
+  展开后回到那个节点；只有真正移除才清选择。
+- **指针交互**：`FluentCarousel` 隐藏的箭头不再吞掉点击、翻页动画进出方向与点击方向一致；
+  `FluentCoverFlow` 命中的是被画在最上面的那块；`FluentCheckBox` / `FluentToggleSwitch` 要求按下与
+  抬起都在控件内，顺手划过不再改状态；`FluentNumberBox` 步进前先从输入框取数（敲进去但未提交的
+  数字不会被丢）、`Value` / `Minimum` / `Maximum` 拒绝 NaN、按住步进按钮期间持有鼠标捕获；
+  `FluentRangeSlider` 换拇指的按键由 Tab 改为**空格**（破坏性行为变更：Tab 归还焦点管理器，控件扣住
+  Tab 会让键盘用户进来就出不去）。
+- **标题栏与窗口**：`SC_SIZE` 常量原先错写成 `0xF120`（那是还原命令），拖拽边框一律变成还原窗口，
+  现改为 `0xF000`；无边框窗口的边缘带先于按钮做命中判定，右边缘不再被关闭按钮整条吃掉；
+  最大化时宿主改写 `Padding` 不再丢掉为任务栏留的内缩，还原后按调用方留下的值交还。
+- **通知气泡**：悬停离开只续跑悬停之前剩下的时间，反复划过不会把一条通知永远留在屏上；堆叠改为
+  最新一条贴着屏幕角向上排，装不下的最旧几条直接关掉，而不是排到工作区外看不见。
+- **绘制与滚动细节**：列表 / 树 / 树表格滚动之后悬停高亮留在光标所在行；颜色选择器的光谱绘制方向
+  与取色一致（点哪个像素就取那个像素显示的颜色）；`FluentPropertyGrid` 方向键跳过类别标题行、
+  `Left` 折叠之后 `Right` 能重新展开、`SelectProperty` 会自动展开属性所在的折叠类别、工具条 / 帮助条
+  显隐后滚动偏移被夹回可视范围；`FluentTypography` 的字体表按最近最少使用封顶 128 项（被逐出的条目
+  不主动 Dispose），字号先夹进 1–1024pt，0 / 负数 / 极端值不再抛异常。
+- **布局与资源**：`FluentFlexPanel` 溢出时撑开滚动范围、拉伸子项填满交叉轴、重新添加的子项保留
+  设计期尺寸；`FluentHoneycombPanel` 换方向重新切分单元格；`FluentElementGroup` / `FluentUniformGrid`
+  中调用方隐藏的子项在缩放之后仍然保持隐藏；`FluentExpander` 展开让出高度、折叠收回且标题不被裁剪；
+  `FluentClientAreaBorder` 保留调用方的内缩并随控件释放圆角区域句柄；`FluentCoverView` 最后一行可以
+  完整滚入；`FluentScrollViewer` 的高内容可以滚动、内容释放后视口随之释放；`FluentFlyout` 关闭不再
+  销毁调用方的内容且可反复打开；`FluentLoadingScreen` 重复请求不再叠加第二层遮罩；`FluentContentDialog`
+  打开前由页面持有光标、打开后遮罩接管键盘；`FluentPopup` 的 NoActivate 不再抢走宿主焦点，且无论
+  贴边、超高、超宽都始终落在工作区内。
+- **其他**：`FluentNotifyIcon` 换图标先挂新再弃旧，托盘不再闪一下系统默认图标；`FluentCompareSlider`
+  在没有宿主窗时释放裁出的那一帧，不再泄漏。
+- 中英文手册同步改写；`_test/sweep.sh` 的 15 个 harness 全绿，九个目标框架的 Release 构建零警告零错误。
 
 ### 1.7.1
 
@@ -354,6 +407,75 @@ FluentWrapPanel / FluentUniformGrid / FluentGridView / FluentTreeGrid / FluentTi
 Gallery 补充小组件与布局页,工具箱清单与中英文参考手册同步。
 
 ## Release notes
+
+### 1.8.0
+
+The output of two self-audit rounds: more than thirty defect classes fixed, each one driven red by a
+reflection harness before the fix and green after it (64 assertions in `audit21` plus 49 in `audit22`),
+with the oracles themselves proven discriminating by reverting selected fixes and watching only the
+matching checks go red.
+
+- **Collection edits now reach the control**: the built-in `Items` of `FluentListBox`, the
+  `FluentComboBox` family, `FluentCheckComboBox`, `FluentGridView`, `FluentTransfer`,
+  `FluentButtonGroup` and `FluentPopup` is now a self-notifying `FluentItemList`. Per-item and bulk
+  edits both report, a bulk edit reports once and repaints once, and a shortened list corrects the
+  out-of-range selection and scroll offset. Those controls also gained a public `RefreshItems()`:
+  assigning an outside list to `Items` cannot be observed, so call it after editing that list.
+- **Several collection properties are now declared as notifying collections** (breaking):
+  `FluentListView.Columns`, `FluentNavigationView.MenuItems` / `FooterMenuItems`,
+  `FluentTabControl.TabPages`, `FluentBreadcrumbBar.Items`, `FluentTabView.Pages`,
+  `FluentTreeGrid.Columns` / `RootNodes` / `Nodes` / `Cells`, `FluentTreeView.RootNodes` / `Nodes`,
+  `FluentStepBar.Steps` / `Descriptions`. Their members stay compatible; only code that assigned one to
+  a `List<T>` variable has to change.
+- **Selection and event semantics**: an out-of-range index now selects nothing and no longer pushes the
+  viewport away, re-clicking the selected row raises no `SelectedChanged` but still raises `Click`,
+  deselecting the only row leaves nothing behind, and the Ctrl anchor lands on a row that stays selected;
+  `FluentButtonGroup.ActiveIndices` and the list-box selection set return a snapshot instead of the live
+  set; `FluentCheckComboBox` select-all / clear raise events only when something actually changed;
+  closing a page in `FluentTabView` moves the selection and the visible page along with the list and
+  clears both when the last page goes; removing a selected tree or tree-grid node clears the selection
+  and reports it, and a node can no longer parent itself or one of its own ancestors.
+- **Collapsing is not removal**: folding a parent in `FluentTreeView` / `FluentTreeGrid` keeps the hidden
+  selection and returns to it on re-expand; only an actual removal clears it.
+- **Pointer interaction**: a hidden `FluentCarousel` arrow no longer swallows the click and the slide
+  animation now enters and leaves on the correct edges; `FluentCoverFlow` selects the tile it paints on
+  top; `FluentCheckBox` and `FluentToggleSwitch` require both the press and the release inside the
+  control; `FluentNumberBox` reads the field before stepping so an uncommitted edit is not discarded,
+  refuses NaN for `Value` / `Minimum` / `Maximum`, and keeps the mouse capture while a spin button is
+  held; `FluentRangeSlider` switches thumbs with **Space** instead of Tab (breaking behaviour change —
+  Tab belongs back to the focus manager, which a control holding it traps keyboard users with no way out).
+- **Title bar and window**: `SC_SIZE` was declared as `0xF120`, which is the restore command, so every
+  resize drag restored the window instead; it is now `0xF000`. On a borderless window the resize band is
+  evaluated before the caption buttons, so the right edge is no longer eaten by the close button, and a
+  `Padding` write while maximized no longer drops the work-area inset, which is handed back as the caller
+  left it on restore.
+- **Toasts**: leaving a hovered card resumes only the time that was left, so brushing past it repeatedly
+  cannot keep it on screen forever; the stack is anchored with the newest card against the corner growing
+  upward, and the oldest cards that no longer fit are dismissed instead of parked off screen.
+- **Painting and scrolling**: after the wheel moves a list, tree or tree grid, the hover highlight stays
+  on the row under the cursor; the colour spectrum paints and picks in the same direction, so a click
+  returns the colour of the pixel it landed on; `FluentPropertyGrid` arrow keys walk past category
+  headers, `Right` reopens what `Left` closed, `SelectProperty` opens the collapsed category holding the
+  property, and the scroll offset is clamped when the toolbar or help strip is shown or hidden;
+  `FluentTypography` caps its font table at 128 least-recently-used entries without disposing an evicted
+  font, and clamps a requested size into 1–1024pt so zero, negative and extreme values no longer throw.
+- **Layout and resources**: `FluentFlexPanel` grows the scroll extent when children overflow, stretches a
+  fill child across the line, and keeps the designed size of a re-added child; `FluentHoneycombPanel`
+  recuts its cells when the orientation flips; a child the caller hid in `FluentElementGroup` or
+  `FluentUniformGrid` stays hidden through a resize; `FluentExpander` makes room when expanding, takes
+  the height back when collapsing, and never clips its header; `FluentClientAreaBorder` keeps the caller
+  inset and releases the region handle it rounds the control with; the last row of `FluentCoverView`
+  scrolls fully into view; `FluentScrollViewer` scrolls tall content and releases the viewport when its
+  content is disposed; closing a `FluentFlyout` leaves the caller's content alive and the same flyout can
+  be shown again; a repeated `FluentLoadingScreen` request no longer stacks a second overlay;
+  `FluentContentDialog` lets the page hold the caret before it opens and takes the keyboard once it does;
+  a NoActivate `FluentPopup` leaves the owner focused and stays inside the work area whether it is pushed
+  against an edge, taller than the area, or wider than it.
+- **Otherwise**: `FluentNotifyIcon` installs the new icon before dropping the old one, so the tray never
+  flashes the stock application glyph, and `FluentCompareSlider` disposes a frame it cut when there is no
+  window left to show it in.
+- The Chinese manual and its English mirror are updated in step; the fifteen harnesses in
+  `_test/sweep.sh` pass and the Release build is clean on all nine target frameworks.
 
 ### 1.7.1
 
@@ -504,7 +626,7 @@ documentation index above.
 ## Build and packaging
 
 ```bash
-# 构建(四个目标框架)
+# 构建(九个目标框架)
 dotnet build WinformUi.slnx
 
 # 生成 NuGet 包(输出 src/WinformUi/bin/Release/*.nupkg)
@@ -517,7 +639,7 @@ dotnet pack src/WinformUi/WinformUi.csproj -c Release
 发布到 nuget.org(需要自己的账号与 API Key):
 
 ```bash
-dotnet nuget push src/WinformUi/bin/Release/WinformUi.1.7.1.nupkg \
+dotnet nuget push src/WinformUi/bin/Release/WinformUi.1.8.0.nupkg \
     --api-key <YOUR_API_KEY> --source https://api.nuget.org/v3/index.json
 ```
 
