@@ -23,7 +23,8 @@ ApplicationTheme real  = ApplicationThemeManager.EffectiveTheme;   // Light/Dark
 FluentPalette palette  = ApplicationThemeManager.Palette;
 Color accent           = ApplicationThemeManager.AccentColor;
 
-// Refresh after system settings change (only effective when CurrentTheme == System;
+// Refresh after system settings change (effective as long as no accent was supplied by hand,
+// including CurrentTheme == System;
 // FluentWindow calls it automatically on WM_SETTINGCHANGE / WM_DWMCOLORIZATIONCOLORCHANGED)
 ApplicationThemeManager.RefreshSystemColors();
 
@@ -34,6 +35,9 @@ ApplicationThemeManager.ThemeChanged += (s, e) => myControl.Invalidate();
 `Apply` rebuilds the palette, raises `ThemeChanged`, and calls `Invalidate(true)` on the
 entire control tree of `Application.OpenForms` — mixed-in native WinForms controls get their
 backgrounds refreshed along with everything else.
+That repaint pass walks snapshots of `Application.OpenForms` and of each control's child
+collection, so closing a form or adding/removing children inside a `ThemeChanged` handler no
+longer breaks the walk; already-disposed forms are simply skipped.
 
 ## Palette Tokens
 
@@ -100,7 +104,8 @@ The complete token list is in the source file `src/WinformUi/Theming/FluentPalet
   Secondary, guaranteeing contrast.
 
 To use a custom accent color, just pass it to `Apply(theme, accent)`; all derivations are
-recomputed automatically.
+recomputed automatically. From then on `RefreshSystemColors()` no longer overwrites that custom
+value; call `Apply(theme)` to go back to the system accent.
 
 ## Typography
 
@@ -122,6 +127,13 @@ comments in DIP):
 The font family prefers Segoe UI Variable / Segoe UI; the icon font is loaded from an embedded
 resource into a private font collection (`ResolvedFamily` / `ResolvedIconFamily` show the actual
 resolution result) and does not pollute system fonts.
+The `FluentTypography.Get` cache keys on size and style as well, so the same key at different
+sizes or styles yields its own `Font` instead of sharing one instance and painting the wrong
+size or weight. Requested sizes are first clamped into a drawable range (1pt floor, 1024pt
+ceiling), so a zero or negative size no longer throws. The cache itself is capped at 128
+least-recently-used entries: an evicted font is not disposed, so a control still holding it keeps
+drawing correctly and the collector reclaims the handle once nothing does, which means resizing a
+window or moving it across screens of different DPI can no longer pile up font handles without bound.
 
 ## Integrating Custom Controls with the Theme
 
@@ -154,6 +166,13 @@ public class MyPanel : Panel
     }
 }
 ```
+
+Deriving from `FluentControlBase` also brings a drag-teardown hook, `OnCaptureLost()`:
+.NET Framework exposes no overridable capture-change hook, so the base class reads
+`WM_CAPTURECHANGED` in `WndProc` and calls it when the capture was taken away by the
+system — alt-tab, a modal dialog, a button let go over another window — rather than
+ended by a release; a control that owns a drag gesture ends the gesture there instead
+of letting the thumb chase a button-less pointer.
 
 Painting helpers live in `WinformUi.Drawing.FluentGraphics`:
 `SetupGraphics` (anti-aliasing / text rendering hints), `FillRoundedRect` / `RoundedRect`

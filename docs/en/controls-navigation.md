@@ -127,8 +127,8 @@ Public methods:
 | Control Navigate(Type pageType, object parameter) | Navigates with a parameter. The parameter takes part in the cache key and in history, so the same type with different parameters yields different instances; read it back from `e.Parameter` in `OnNavigatedTo`. |
 | T Navigate&lt;T&gt;() where T : Control | Generic navigation, returns a strongly-typed page. |
 | T Navigate&lt;T&gt;(object parameter) where T : Control | Generic parameterized navigation. |
-| void GoBack() | Goes back to the previous page in history (no-op when CanGoBack is false); `Mode` is Back. |
-| void GoForward() | Goes forward to the next page in history (no-op when CanGoForward is false); `Mode` is Forward. |
+| void GoBack() | Goes back to the previous page in history, with `Mode` = Back (no-op when CanGoBack is false); the history pointer only moves once the navigation has committed, so a back step that failed can be retried. |
+| void GoForward() | Goes forward to the next page in history, with `Mode` = Forward (no-op when CanGoForward is false); the pointer likewise moves only after the navigation commits. |
 
 ### Example
 
@@ -168,6 +168,13 @@ Controls.Add(frame);
   `Enabled` pages beyond `CacheSize` are evicted least-recently-used first, `Required` pages never.
 - Disposing a page you were handed by `Navigate` is allowed: the cache notices the released instance
   on the next navigation and creates a fresh one instead of touching a disposed control.
+- `GoBack`/`GoForward` finish the navigation first and only then move the history pointer: when the
+  target page throws in its constructor (or in `PageFactory`) both the page on screen and the pointer
+  stay where they were, so the history never drifts out of sync with what is visible, and the very same
+  back step works once the page is fixed.
+- The repaint queued after a navigation reads the current page only when it actually runs, and checks
+  that it has not been disposed first: during rapid successive navigations a retired page is never
+  touched and the repaint always lands on the page that ends up on screen.
 
 ## NavigationViewItem
 
@@ -217,6 +224,11 @@ navigation.MenuItems.Add(new NavigationViewItem("Order 1002", SymbolRegular.Docu
 // DetailPage.OnNavigatedTo receives e.Parameter == "A-1001" / "A-1002"
 ```
 
+Clicking an entry hands `Tag` straight to `Frame.Navigate(TargetPageType, Tag)`; when the frame reaches
+one of those pages on its own, the accent bar in the pane looks for the same "page type + navigation
+parameter" pair and lands on the matching entry instead of staying on a different one (see the
+FluentNavigationView section below).
+
 ## FluentNavigationView
 
 Fluent navigation view: an icon menu pane on the left, an accent-color selection bar on the
@@ -227,8 +239,8 @@ content frame (`FluentFrame`) on the right.
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| MenuItems | List&lt;NavigationViewItem&gt; | Empty list | Read-only collection, the main menu items (laid out top-down below the hamburger button); populate by calling Add directly. `NavigationViewItemHeader`/`NavigationViewItemSeparator` can be mixed in to group the menu. |
-| FooterMenuItems | List&lt;NavigationViewItem&gt; | Empty list | Read-only collection, footer menu items (flush with the bottom, divider line above), typically holds "Settings". Group headers and separators work here too. |
+| MenuItems | FluentNavigationItemCollection | Empty collection | Read-only property, the main menu items (laid out top-down below the hamburger button); it derives from `Collection<NavigationViewItem>`, is populated by calling Add directly, and every add/remove/change repaints the pane at once. `NavigationViewItemHeader`/`NavigationViewItemSeparator` can be mixed in to group the menu. |
+| FooterMenuItems | FluentNavigationItemCollection | Empty collection | Read-only property, the footer menu items (flush with the bottom, divider line above), typically holds "Settings"; behaves exactly like `MenuItems`. Group headers and separators work here too. |
 | Frame | FluentFrame | Built-in instance | Read-only, the content frame; advanced scenarios can call Navigate (including the parameterized overload)/GoBack/GoForward on it directly, or set `CacheSize` and `PageFactory`. |
 | IsPaneOpen | bool | true | Whether the pane is expanded; when false it collapses to 48 pixels wide, showing icons only (group headers then take no space). |
 | PaneWidth | int | 220 | Pane width in the expanded state (pixels). |
@@ -238,7 +250,7 @@ content frame (`FluentFrame`) on the right.
 
 | Event | Description |
 | --- | --- |
-| SelectionChanged | Raised when the selection changes: clicking a menu/footer item, calling SelectItem, or setting SelectedItem. |
+| SelectionChanged | Raised when the selection changes: clicking a menu/footer item, calling SelectItem, setting SelectedItem, the accent bar landing on another entry after the frame navigates on its own, or the selected entry being removed from (or cleared out of) its collection. |
 | Frame.Navigated | The content frame's navigation event (gives access to `NavigationEventArgs` with Mode/Parameter). |
 
 Public method: `void SelectItem(NavigationViewItem item, bool navigate)` — selects the given
@@ -292,6 +304,18 @@ navigation.Frame.GoBack();
 - Pages are cached by "type + Tag parameter" inside the internal FluentFrame, with `CacheSize = 10`
   by default. Page classes must derive from Control; unless you set `navigation.Frame.PageFactory`
   they also need a public parameterless constructor (typically derive from FluentPage).
+- `MenuItems` and `FooterMenuItems` are both a `FluentNavigationItemCollection` (it derives from
+  `Collection<NavigationViewItem>`): `Add`/`Insert`/indexer assignment/`Remove`/`Clear` repaint the pane
+  immediately. Removing the selected entry, or calling `Clear()` on the collection that actually holds
+  it, sets `SelectedItem` back to null and raises exactly one `SelectionChanged`; clearing the other
+  collection leaves the selection alone. There is no `AddRange` — loop with `foreach` and `Add` each item.
+- The accent bar also follows a page the frame reached on its own: after `Frame.GoBack`,
+  `Frame.GoForward`, or a direct `Frame.Navigate(...)`, the entry picked is the one whose target page type
+  matches and whose `Tag` equals the navigation parameter, falling back to an entry with the same page
+  type and a null `Tag` when nothing matches exactly. When no entry points at the page the selection stays
+  as it was, which is what a detail page living under its parent entry wants. A navigation started by
+  `SelectItem` is not re-synced: the entry the caller named wins, even if another entry targets the same
+  page with the same parameter.
 
 ## FluentTabPage
 
@@ -301,8 +325,8 @@ Tab page of `FluentTabControl` (plain class, not a control).
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| Text | string | null | Display text of the tab header. |
-| Content | Control | null | The page's content control; the TabControl handles its placement and show/hide. |
+| Text | string | null | Display text of the tab header; editing the caption of a page already in a strip repaints that header. |
+| Content | Control | null | The page's content control; the TabControl handles its placement and show/hide. Assigning a new surface to a page already in a strip puts the new control under the header strip and releases the previous one (without disposing it). |
 | Tag | object | null | Arbitrary attached data. |
 
 Constructors: `FluentTabPage()`, `FluentTabPage(string text, Control content)`.
@@ -316,8 +340,8 @@ content surface below (WinUI style).
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| TabPages | List&lt;FluentTabPage&gt; | Empty list | Read-only collection, the tab pages; prefer AddTab to add them. |
-| SelectedIndex | int | -1 | Index of the currently selected tab; assignment is automatically clamped to [-1, Count-1] and raises SelectedIndexChanged. AddTab sets it to 0 when the first page is added. |
+| TabPages | FluentTabPageCollection | Empty collection | Read-only collection of the tab pages (it derives from `Collection<FluentTabPage>` and also offers `AddRange(IEnumerable<FluentTabPage>)`); adding or inserting at run time does everything AddTab does — the page's content control is placed under the header strip and the strip relayouts and repaints. |
+| SelectedIndex | int | -1 | Index of the currently selected tab; assignment is automatically clamped to [-1, Count-1] and raises SelectedIndexChanged. The first page entering the collection takes the selection when nothing is selected. |
 
 ### Events
 
@@ -326,8 +350,8 @@ content surface below (WinUI style).
 | SelectedIndexChanged | Raised when the selected tab changes: clicking a tab header or setting SelectedIndex in code. |
 
 Public method: `FluentTabPage AddTab(string text, Control content)` — creates a new tab page
-and adds the content control to this control; returns the page; the first tab is selected
-automatically.
+and adds the content control to this control; returns the page; internally it simply goes
+through `TabPages.Add`; the first tab is selected automatically.
 
 ### Example
 
@@ -335,11 +359,11 @@ automatically.
 var tabs = new FluentTabControl { Size = new Size(560, 220) };
 
 var tab1 = new Panel();
-tab1.Controls.Add(new FluentLabel { Text = "第一页内容", AutoSize = true, Location = new Point(16, 16) });
+tab1.Controls.Add(new FluentLabel { Text = "Content of page 1", AutoSize = true, Location = new Point(16, 16) });
 var tab2 = new Panel();
 tab2.Controls.Add(new FluentButton
 {
-    Text = "第二页的按钮",
+    Text = "Button on page 2",
     Appearance = ControlAppearance.Primary,
     Location = new Point(16, 16),
     AutoSize = true
@@ -361,6 +385,11 @@ Controls.Add(tabs);
 - During painting, the content control's BackColor is synchronized to the content surface
   color to stay compatible with system background compositing; tab headers do not support
   close buttons or drag-to-reorder.
+- Every edit of `TabPages` takes effect at once: `Remove`/`RemoveAt` only release that page's
+  surface (it is taken out of the tab control, not disposed); removing the *selected* page moves
+  the selection to the following page (or to the last remaining one) and raises SelectedIndexChanged
+  once, while removing an earlier page shifts the index so the same page stays selected; `Clear()`
+  detaches every surface and leaves SelectedIndex at -1.
 
 ## FluentBreadcrumbBar
 
@@ -371,7 +400,7 @@ to indicate the current location.
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| Items | List&lt;string&gt; | Empty list | Read-only collection, the text of each path segment; prefer SetPath to set the whole path at once. |
+| Items | FluentBreadcrumbItemCollection | Empty collection | Read-only collection of the path segment texts (it derives from `Collection<string>` and also offers `AddRange(IEnumerable<string>)`); use SetPath to set the whole path at once. |
 
 Public method: `void SetPath(params string[] items)` — clears and rebuilds the path.
 
@@ -399,6 +428,8 @@ Controls.Add(state);
   hover background, but clicking it still raises ItemClicked.
 - The control itself performs no navigation; handle it yourself by index in the event (e.g.
   truncate the path, switch pages).
+- Any edit of `Items` (`Add`/`Insert`/indexer assignment/`Remove`/`Clear`/`AddRange`) repaints the
+  bar immediately; `SetPath` is unchanged and still clears the path and rebuilds it in one go.
 
 ## FluentStatusBar
 
@@ -425,7 +456,7 @@ var statusLabel = new FluentLabel
     Dock = DockStyle.Left,
     TextAlign = ContentAlignment.MiddleLeft,
     Font = FluentTypography.Caption,
-    Text = "就绪"
+    Text = "Ready"
 };
 statusBar.Controls.Add(statusLabel);
 Controls.Add(statusBar);
@@ -465,11 +496,11 @@ using WinformUi.Controls;
 
 public sealed class StatusStripDemoForm : FluentWindow
 {
-    private readonly ToolStripStatusLabel _summary = new ToolStripStatusLabel("已加载 0 个文件")
+    private readonly ToolStripStatusLabel _summary = new ToolStripStatusLabel("Loaded 0 files")
     {
         Spring = true,
         TextAlign = ContentAlignment.MiddleRight,
-        ToolTipText = "当前文件数量"
+        ToolTipText = "Current file count"
     };
 
     public StatusStripDemoForm()
@@ -478,11 +509,11 @@ public sealed class StatusStripDemoForm : FluentWindow
         ClientSize = new Size(640, 360);
 
         var status = new FluentStatusStrip();
-        var ready = new ToolStripStatusLabel("就绪")
+        var ready = new ToolStripStatusLabel("Ready")
         {
-            ToolTipText = "当前状态"
+            ToolTipText = "Current status"
         };
-        ready.Click += (s, e) => Console.WriteLine("状态标签被点击");
+        ready.Click += (s, e) => Console.WriteLine("Status label clicked");
 
         var progress = new ToolStripProgressBar
         {
@@ -490,16 +521,16 @@ public sealed class StatusStripDemoForm : FluentWindow
             Maximum = 100,
             Value = 40,
             Width = 140,
-            ToolTipText = "同步进度"
+            ToolTipText = "Sync progress"
         };
 
         status.Items.AddRange(new ToolStripItem[] { ready, _summary, progress });
-        status.ItemClicked += (s, e) => Console.WriteLine("点击项目: " + e.ClickedItem?.Text);
+        status.ItemClicked += (s, e) => Console.WriteLine("Clicked item: " + e.ClickedItem?.Text);
         Controls.Add(status);
 
         var load = new FluentButton
         {
-            Text = "模拟加载",
+            Text = "Simulate load",
             Location = new Point(24, 24),
             Size = new Size(100, 32),
             Appearance = ControlAppearance.Primary,
@@ -507,8 +538,8 @@ public sealed class StatusStripDemoForm : FluentWindow
         };
         load.Click += (s, e) =>
         {
-            ready.Text = "正在加载...";
-            _summary.Text = "已加载 3 个文件";
+            ready.Text = "Loading...";
+            _summary.Text = "Loaded 3 files";
             progress.Value = 80;
         };
         Controls.Add(load);
@@ -536,11 +567,11 @@ are inherited from `StatusStrip`.
 
 | Item Type | Purpose | Common Members/Events |
 | --- | --- | --- |
-| ToolStripStatusLabel | Status text, fixed width or spring to fill remaining space | `Text`、`ToolTipText`、`Spring`、`TextAlign`、`Click` |
-| ToolStripProgressBar | Native determinate progress | `Minimum`、`Maximum`、`Value`、`Style` |
-| ToolStripDropDownButton | Status actions with a dropdown menu | `DropDownItems`、`DropDownOpening`、`DropDownOpened`、`DropDownClosed` |
-| ToolStripSplitButton | Primary action plus dropdown alternates | `ButtonClick`、`DropDownItems`、`DefaultItem` |
-| ToolStripLabel | Plain label item | `Text`、`ToolTipText`、`Click` |
+| ToolStripStatusLabel | Status text, fixed width or spring to fill remaining space | `Text`, `ToolTipText`, `Spring`, `TextAlign`, `Click` |
+| ToolStripProgressBar | Native determinate progress | `Minimum`, `Maximum`, `Value`, `Style` |
+| ToolStripDropDownButton | Status actions with a dropdown menu | `DropDownItems`, `DropDownOpening`, `DropDownOpened`, `DropDownClosed` |
+| ToolStripSplitButton | Primary action plus dropdown alternates | `ButtonClick`, `DropDownItems`, `DefaultItem` |
+| ToolStripLabel | Plain label item | `Text`, `ToolTipText`, `Click` |
 
 Content must be added through `status.Items`. Do not treat `FluentStatusStrip` like a regular
 `Panel` and stuff child controls into its `Controls` collection.
@@ -548,9 +579,9 @@ Content must be added through `status.Items`. Do not treat `FluentStatusStrip` l
 ### Drop-Down Buttons and Split Buttons
 
 ```csharp
-var views = new ToolStripDropDownButton("视图");
-views.DropDownItems.Add("小图标", null, (s, e) => Console.WriteLine("小图标"));
-views.DropDownItems.Add("详细信息", null, (s, e) => Console.WriteLine("详细信息"));
+var views = new ToolStripDropDownButton("View");
+views.DropDownItems.Add("Small icons", null, (s, e) => Console.WriteLine("Small icons"));
+views.DropDownItems.Add("Details", null, (s, e) => Console.WriteLine("Details"));
 views.DropDownOpening += (s, e) =>
 {
     // Update the menu from the current data before each open
@@ -559,11 +590,11 @@ status.Items.Add(views);
 
 var save = new ToolStripSplitButton
 {
-    Text = "保存",
-    ToolTipText = "保存当前文档"
+    Text = "Save",
+    ToolTipText = "Save the current document"
 };
-save.ButtonClick += (s, e) => Console.WriteLine("保存当前文档");
-save.DropDownItems.Add("另存为", null, (s, e) => Console.WriteLine("另存为"));
+save.ButtonClick += (s, e) => Console.WriteLine("Save the current document");
+save.DropDownItems.Add("Save As", null, (s, e) => Console.WriteLine("Save As"));
 status.Items.Add(save);
 ```
 
@@ -654,13 +685,13 @@ public sealed class SplitContainerDemoForm : FluentWindow
 
         split.Panel1.Controls.Add(new FluentLabel
         {
-            Text = "导航区域",
+            Text = "Navigation pane",
             AutoSize = true,
             Location = new Point(16, 16)
         });
         split.Panel2.Controls.Add(new FluentLabel
         {
-            Text = "内容区域",
+            Text = "Content pane",
             AutoSize = true,
             Location = new Point(16, 16)
         });
@@ -673,7 +704,7 @@ public sealed class SplitContainerDemoForm : FluentWindow
                 e.Cancel = true;
         };
         split.SplitterMoved += (s, e) =>
-            Console.WriteLine("当前比例: " + split.SplitterRatio.ToString("P0"));
+            Console.WriteLine("Current ratio: " + split.SplitterRatio.ToString("P0"));
 
         Controls.Add(split);
 
@@ -834,7 +865,7 @@ This class declares no new events; it inherits the standard Panel/Control events
 var card = new FluentCard { Size = new Size(280, 110), Padding = new Padding(16) };
 card.Controls.Add(new FluentLabel
 {
-    Text = "卡片标题",
+    Text = "Card title",
     AutoSize = true,
     UseSecondaryColor = false,
     Font = FluentTypography.Subtitle,
@@ -842,7 +873,7 @@ card.Controls.Add(new FluentLabel
 });
 card.Controls.Add(new FluentLabel
 {
-    Text = "带边框和圆角的简单内容表面。",
+    Text = "A simple content surface with a border and rounded corners.",
     AutoSize = true,
     MaximumSize = new Size(232, 0),
     Location = new Point(16, 44)
@@ -876,7 +907,7 @@ clicks.
 var actionCard = new FluentCardAction { Size = new Size(280, 110) };
 actionCard.Controls.Add(new FluentLabel
 {
-    Text = "点我",
+    Text = "Click me",
     AutoSize = true,
     Location = new Point(16, 16)
 });
@@ -916,14 +947,14 @@ var blueCard = new FluentCardColor
     Size = new Size(280, 90),
     AccentColor = Color.FromArgb(0x00, 0x78, 0xD4)
 };
-blueCard.Controls.Add(new FluentLabel { Text = "信息", AutoSize = true, Location = new Point(20, 16) });
+blueCard.Controls.Add(new FluentLabel { Text = "Info", AutoSize = true, Location = new Point(20, 16) });
 
 var greenCard = new FluentCardColor
 {
     Size = new Size(280, 90),
     AccentColor = Color.FromArgb(0x0F, 0x7B, 0x0F)
 };
-greenCard.Controls.Add(new FluentLabel { Text = "成功", AutoSize = true, Location = new Point(20, 16) });
+greenCard.Controls.Add(new FluentLabel { Text = "Success", AutoSize = true, Location = new Point(20, 16) });
 
 Controls.Add(blueCard);
 Controls.Add(greenCard);
@@ -1018,7 +1049,7 @@ var cardExpander = new FluentCardExpander
 cardExpander.ContentPanel.Padding = new Padding(12);
 cardExpander.ContentPanel.Controls.Add(new FluentLabel
 {
-    Text = "头部和内容共享一个卡片表面。",
+    Text = "Header and content share a single card surface.",
     AutoSize = true,
     MaximumSize = new Size(390, 0),
     Location = new Point(12, 8)
@@ -1082,3 +1113,8 @@ scroll.ScrollOffset = 200;
 - The control's background is deliberately opaque to avoid artifacts from simulated transparency
   affecting sibling controls; the background refreshes automatically on theme switches and when
   the parent container changes.
+- Dragging the thumb captures the mouse, so the drag continues even when the pointer leaves the
+  control; if the capture is taken away (Alt+Tab, a modal dialog) the drag ends by itself instead
+  of sticking in the dragged state. The offset is clamped back into range when the viewport or the
+  content shrinks, and a resize of the content control itself re-lays out and corrects the offset
+  automatically.

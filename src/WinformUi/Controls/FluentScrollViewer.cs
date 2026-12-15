@@ -13,6 +13,8 @@ namespace WinformUi.Controls
     /// </summary>
     public class FluentScrollViewer : Panel
     {
+        private const int WM_CAPTURECHANGED = 0x0316;
+
         private Control _content;
         private ThemeSubscription _themeSubscription;
         private int _offsetY;
@@ -33,6 +35,18 @@ namespace WinformUi.Controls
             AutoScroll = false;
         }
 
+        /// <summary>Losing the capture without a release (alt-tab, a modal grabbed the mouse)
+        /// would otherwise leave the thumb tracking the pointer.</summary>
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg == WM_CAPTURECHANGED && _thumbDragging)
+            {
+                _thumbDragging = false;
+                Invalidate();
+            }
+        }
+
         /// <summary>The scrolled content. Set its Height to the desired extent.</summary>
         [Browsable(false)]
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -43,6 +57,8 @@ namespace WinformUi.Controls
             {
                 if (_content != null)
                 {
+                    _content.SizeChanged -= OnContentSizeChanged;
+                    _content.Disposed -= OnContentDisposed;
                     Controls.Remove(_content);
                 }
 
@@ -50,12 +66,32 @@ namespace WinformUi.Controls
                 if (value != null)
                 {
                     Controls.Add(value);
+                    // A list that grows or collapses changes the scrollable extent under us.
+                    value.SizeChanged += OnContentSizeChanged;
+
+                    // Nothing else learns the content went away, and a bar sized for a control that
+                    // is gone scrolls an empty viewport.
+                    value.Disposed += OnContentDisposed;
                 }
 
                 _offsetY = 0;
                 LayoutContent();
                 Invalidate();
             }
+        }
+
+        private void OnContentDisposed(object sender, EventArgs e)
+        {
+            _content = null;
+            _offsetY = 0;
+            Invalidate();
+        }
+
+        private void OnContentSizeChanged(object sender, EventArgs e)
+        {
+            LayoutContent();
+            ClampOffset();
+            Invalidate();
         }
 
         [Browsable(false)]
@@ -77,6 +113,18 @@ namespace WinformUi.Controls
         }
 
         private int MaxOffset => _content == null ? 0 : Math.Max(0, _content.Height - Height);
+
+        /// <summary>Drops the offset back into range when the extent or the viewport shrank.</summary>
+        private void ClampOffset()
+        {
+            int max = MaxOffset;
+            if (_offsetY > max)
+            {
+                _offsetY = max;
+                LayoutContent();
+                Invalidate();
+            }
+        }
 
         private bool NeedsScroll => MaxOffset > 0;
 
@@ -125,6 +173,7 @@ namespace WinformUi.Controls
         {
             base.OnResize(e);
             LayoutContent();
+            ClampOffset();
             Invalidate();
         }
 
@@ -153,9 +202,13 @@ namespace WinformUi.Controls
 
             if (ThumbRect.Contains(e.Location))
             {
+                // Without the capture, moving past the panel's edge stops feeding OnMouseMove and a
+                // release outside leaves the thumb in dragging state.
+                Capture = true;
                 _thumbDragging = true;
                 _dragStartY = e.Y;
                 _dragStartOffset = _offsetY;
+                Invalidate();
             }
             else if (TrackRect.Contains(e.Location))
             {
@@ -189,8 +242,12 @@ namespace WinformUi.Controls
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
-            _thumbDragging = false;
-            Invalidate();
+            if (_thumbDragging)
+            {
+                _thumbDragging = false;
+                Capture = false;
+                Invalidate();
+            }
         }
 
         protected override void OnMouseLeave(EventArgs e)

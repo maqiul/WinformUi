@@ -171,7 +171,18 @@ namespace WinformUi.Controls
 
             if (form.InvokeRequired)
             {
-                form.BeginInvoke((Action)delegate { ApplyCore(form, state, value, total); });
+                try
+                {
+                    form.BeginInvoke((Action)delegate { ApplyCore(form, state, value, total); });
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The form closed between the handle check and the marshal; nothing left to paint.
+                }
+                catch (InvalidOperationException)
+                {
+                }
+
                 return;
             }
 
@@ -268,6 +279,13 @@ namespace WinformUi.Controls
         {
             if (disposing)
             {
+                if (_form != null)
+                {
+                    // The overlay lives on the taskbar button, not on this component: an animating
+                    // state would keep running there until the application exits.
+                    ApplyCore(_form, TaskbarProgressState.None, 0, 100);
+                }
+
                 Unsubscribe();
             }
 

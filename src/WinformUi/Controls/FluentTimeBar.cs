@@ -20,7 +20,7 @@ namespace WinformUi.Controls
 
     /// <summary>
     /// Horizontal time ruler with a draggable, resizable selection window, used to mark a span
-    /// inside a range such as a day (the reference TimeBar).
+    /// inside a range such as a day.
     /// </summary>
     [ToolboxItem(true)]
     [DefaultEvent("SelectionChanged")]
@@ -150,7 +150,25 @@ namespace WinformUi.Controls
         public double Step
         {
             get { return _step; }
-            set { _step = Math.Max(0.0001, value); }
+            set
+            {
+                _step = Math.Max(0.0001, value);
+
+                // Edges snap on assignment, so text set under the old step can sit between the new
+                // ones; re-snapping keeps the painted span where the reported values are.
+                double start = Snap(_selectionStart);
+                double end = Snap(_selectionEnd);
+                if (start != _selectionStart || end != _selectionEnd)
+                {
+                    _selectionStart = Math.Max(_minimum, start);
+                    _selectionEnd = Math.Min(_maximum, Math.Max(_selectionStart, end));
+                    RaiseChanged();
+                }
+                else
+                {
+                    Invalidate();
+                }
+            }
         }
 
         /// <summary>Selection can only be changed in code.</summary>
@@ -253,8 +271,17 @@ namespace WinformUi.Controls
         {
             double length = _selectionEnd - _selectionStart;
             double start = Math.Max(_minimum, Math.Min(_maximum - length, _selectionStart + delta));
-            _selectionStart = Snap(start);
-            _selectionEnd = Snap(Math.Min(_maximum, _selectionStart + length));
+            double newStart = Snap(start);
+            double newEnd = Snap(Math.Min(_maximum, newStart + length));
+            if (newStart == _selectionStart && newEnd == _selectionEnd)
+            {
+                // A drag that stops against the end of the ruler keeps arriving with sub-step
+                // movement; reporting a change of a span that did not move is noise for the host.
+                return;
+            }
+
+            _selectionStart = newStart;
+            _selectionEnd = newEnd;
             RaiseChanged();
         }
 
@@ -265,6 +292,10 @@ namespace WinformUi.Controls
             {
                 return;
             }
+
+            // Dragging a handle past the ruler edge must still move it, and the release has to land
+            // here rather than on whatever window ends up under the pointer.
+            Capture = true;
 
             if (HandleBounds(true).Contains(e.Location))
             {
@@ -365,11 +396,24 @@ namespace WinformUi.Controls
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
-            if (_drag != DragMode.None)
+            EndDrag();
+        }
+
+        protected override void OnCaptureLost()
+        {
+            EndDrag();
+        }
+
+        private void EndDrag()
+        {
+            if (_drag == DragMode.None)
             {
-                _drag = DragMode.None;
-                Invalidate();
+                return;
             }
+
+            _drag = DragMode.None;
+            Capture = false;
+            Invalidate();
         }
 
         protected override void OnMouseLeave(EventArgs e)

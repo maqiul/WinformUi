@@ -12,6 +12,7 @@ namespace WinformUi.Theming
     public static class ApplicationThemeManager
     {
         private static FluentPalette _palette = BuildPalette(ApplicationTheme.Light, Theming.AccentColor.GetSystemAccent());
+        private static bool _accentFollowsSystem = true;
 
         public static event EventHandler ThemeChanged;
 
@@ -26,12 +27,18 @@ namespace WinformUi.Theming
 
         public static void Apply(ApplicationTheme theme)
         {
-            Apply(theme, Theming.AccentColor.GetSystemAccent());
+            ApplyCore(theme, Theming.AccentColor.GetSystemAccent(), true);
         }
 
         public static void Apply(ApplicationTheme theme, Color accent)
         {
+            ApplyCore(theme, accent, false);
+        }
+
+        private static void ApplyCore(ApplicationTheme theme, Color accent, bool accentFollowsSystem)
+        {
             CurrentTheme = theme;
+            _accentFollowsSystem = accentFollowsSystem;
             _palette = BuildPalette(theme, accent);
             OnThemeChanged();
         }
@@ -46,11 +53,15 @@ namespace WinformUi.Theming
         /// </summary>
         public static void RefreshSystemColors()
         {
-            if (CurrentTheme == ApplicationTheme.System)
+            // An explicit Light or Dark still takes its accent from the OS unless the caller
+            // handed one over, so a Windows accent change has to reach those apps too.
+            if (CurrentTheme != ApplicationTheme.System && !_accentFollowsSystem)
             {
-                _palette = BuildPalette(ApplicationTheme.System, Theming.AccentColor.GetSystemAccent());
-                OnThemeChanged();
+                return;
             }
+
+            _palette = BuildPalette(CurrentTheme, Theming.AccentColor.GetSystemAccent());
+            OnThemeChanged();
         }
 
         private static FluentPalette BuildPalette(ApplicationTheme theme, Color accent)
@@ -72,16 +83,28 @@ namespace WinformUi.Theming
             ThemeChanged?.Invoke(null, EventArgs.Empty);
 
             // Repaint everything, including plain WinForms controls hosted on Fluent forms.
-            foreach (Form form in Application.OpenForms)
+            // OpenForms is live and a ThemeChanged handler commonly closes the window it was
+            // notified about, so the snapshot keeps the walk off a mutated collection.
+            var open = new Form[Application.OpenForms.Count];
+            for (int i = 0; i < Application.OpenForms.Count; i++)
             {
-                InvalidateTree(form);
+                open[i] = Application.OpenForms[i] as Form;
+            }
+            foreach (Form form in open)
+            {
+                if (form != null && !form.IsDisposed)
+                {
+                    InvalidateTree(form);
+                }
             }
         }
 
         private static void InvalidateTree(Control control)
         {
             control.Invalidate(true);
-            foreach (Control child in control.Controls)
+            var children = new Control[control.Controls.Count];
+            control.Controls.CopyTo(children, 0);
+            foreach (Control child in children)
             {
                 InvalidateTree(child);
             }

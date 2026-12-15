@@ -9,7 +9,7 @@ namespace WinformUi.Controls
 {
     /// <summary>
     /// Two-thumb Fluent slider: the accent segment between the thumbs is the selected
-    /// range (the reference RangeSlider).
+    /// range.
     /// </summary>
     [ToolboxItem(true)]
     [DefaultEvent("ValueChanged")]
@@ -25,6 +25,10 @@ namespace WinformUi.Controls
         private double _tickFrequency;
         private int _dragThumb;
         private int _activeThumb = 1;
+
+        // A frequency fine enough to ask for a tick per sub-pixel is a mistake rather than a
+        // request, and painting it would outlast the frame.
+        private const int MaxTicks = 512;
 
         public event EventHandler ValueChanged;
 
@@ -47,8 +51,10 @@ namespace WinformUi.Controls
                     _maximum = _minimum;
                 }
 
-                UpperValue = _upperValue;
+                // The lower thumb moves first: re-clamping the upper one against a lower thumb that
+                // is still below the new floor leaves the pair inverted.
                 LowerValue = _lowerValue;
+                UpperValue = _upperValue;
                 Invalidate();
             }
         }
@@ -212,6 +218,10 @@ namespace WinformUi.Controls
 
             _activeThumb = thumb;
             _dragThumb = thumb;
+
+            // A thumb dragged past the control edge still has to answer moves and, above all,
+            // receive its own release.
+            Capture = true;
             Invalidate();
         }
 
@@ -227,7 +237,23 @@ namespace WinformUi.Controls
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
+            EndThumbDrag();
+        }
+
+        protected override void OnCaptureLost()
+        {
+            EndThumbDrag();
+        }
+
+        private void EndThumbDrag()
+        {
+            if (_dragThumb == 0)
+            {
+                return;
+            }
+
             _dragThumb = 0;
+            Capture = false;
             Invalidate();
         }
 
@@ -255,7 +281,7 @@ namespace WinformUi.Controls
                 case Keys.Down:
                 case Keys.Home:
                 case Keys.End:
-                case Keys.Tab:
+                case Keys.Space:
                     return true;
                 default:
                     return base.IsInputKey(keyData);
@@ -286,7 +312,9 @@ namespace WinformUi.Controls
                     SetThumb(_activeThumb, _maximum);
                     e.Handled = true;
                     break;
-                case Keys.Tab:
+                case Keys.Space:
+                    // Tab belongs to the focus manager: taking it would trap the keyboard inside the
+                    // slider with no way out but the mouse.
                     ActiveThumb = _activeThumb == 1 ? 2 : 1;
                     e.Handled = true;
                     break;
@@ -309,7 +337,8 @@ namespace WinformUi.Controls
                 Color tickColor = ControlHelper.BlendOverParent(this, Palette.ControlStrongFillDefault);
                 using (var brush = new SolidBrush(tickColor))
                 {
-                    for (double v = _minimum; v <= _maximum + 0.0001; v += _tickFrequency)
+                    int drawn = 0;
+                    for (double v = _minimum; v <= _maximum + 0.0001 && drawn < MaxTicks; v += _tickFrequency, drawn++)
                     {
                         float x = ValueToX(v);
                         g.FillRectangle(brush, x - 0.5f, centerY + ThumbSize / 2f + 2f, 1f, 4f);

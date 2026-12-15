@@ -11,7 +11,7 @@ namespace WinformUi.Controls
     /// Slim Fluent scrollbar (14 DIP track): rounded thumb that thickens on hover,
     /// caret buttons that fade in, page/channel clicks, wheel and drag support.
     /// Set <see cref="Dynamic"/> for the auto-hiding variant that fades out a timeout
-    /// after the last interaction, like the reference dynamic scrollbar.
+    /// after the last interaction.
     /// </summary>
     [ToolboxItem(true)]
     [DefaultEvent("Scroll")]
@@ -170,7 +170,9 @@ namespace WinformUi.Controls
 
         private void ClampAndInvalidate()
         {
-            _value = Math.Max(_minimum, Math.Min(ValueMax, _value));
+            // Through the property: a value the range change pushed out of bounds still has to
+            // reach ValueChanged handlers, or the host keeps driving the old position.
+            Value = _value;
             Invalidate();
         }
 
@@ -304,6 +306,10 @@ namespace WinformUi.Controls
                 return;
             }
 
+            // Both the thumb track and the arrow repeat have to see the release even when the pointer
+            // wanders off the bar, otherwise the repeat timer keeps stepping forever.
+            Capture = true;
+
             Metrics m = Measure();
             PointF pt = e.Location;
 
@@ -363,6 +369,16 @@ namespace WinformUi.Controls
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
+            EndPress();
+        }
+
+        protected override void OnCaptureLost()
+        {
+            EndPress();
+        }
+
+        private void EndPress()
+        {
             if (_dragging)
             {
                 _dragging = false;
@@ -371,6 +387,7 @@ namespace WinformUi.Controls
             }
 
             StopRepeat();
+            Capture = false;
         }
 
         protected override void OnMouseWheel(MouseEventArgs e)

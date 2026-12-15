@@ -245,6 +245,11 @@ namespace WinformUi.Controls
             Bind();
         }
 
+        protected override void OnClearComplete()
+        {
+            Bind();
+        }
+
         private void Bind()
         {
             foreach (FluentRibbonItem item in List)
@@ -257,7 +262,7 @@ namespace WinformUi.Controls
     }
 
     /// <summary>
-    /// A titled block of commands, separated from its neighbours by a hairline, the way the reference ribbon
+    /// A titled block of commands, separated from its neighbours by a hairline, the way a ribbon
     /// groups them.
     /// </summary>
     [TypeConverter(typeof(ExpandableObjectConverter))]
@@ -371,6 +376,11 @@ namespace WinformUi.Controls
         }
 
         protected override void OnRemoveComplete(int index, object value)
+        {
+            Bind();
+        }
+
+        protected override void OnClearComplete()
         {
             Bind();
         }
@@ -539,6 +549,11 @@ namespace WinformUi.Controls
             _owner.OnItemsChanged();
         }
 
+        protected override void OnClearComplete()
+        {
+            _owner.OnItemsChanged();
+        }
+
         private void Bind(FluentRibbonTab tab)
         {
             tab.OwnerRibbon = _owner;
@@ -554,7 +569,7 @@ namespace WinformUi.Controls
     }
 
     /// <summary>
-    /// Tabbed command strip: a row of headers over a panel of grouped commands, the shape of the reference
+    /// Tabbed command strip: a row of headers over a panel of grouped commands, the shape of a
     /// ribbon. Everything is drawn by the control, so a hundred commands cost one window and one paint.
     /// </summary>
     [ToolboxItem(true)]
@@ -645,7 +660,18 @@ namespace WinformUi.Controls
         public bool ShowScrollButtons
         {
             get { return _showScrollButtons; }
-            set { _showScrollButtons = value; Invalidate(); }
+            set
+            {
+                _showScrollButtons = value;
+                if (!value)
+                {
+                    // The chevrons and the wheel are the only ways back: leaving the panel scrolled with
+                    // them hidden parks the leading groups where nothing can reach them.
+                    _scroll = 0;
+                }
+
+                Invalidate();
+            }
         }
 
         /// <summary>
@@ -691,8 +717,15 @@ namespace WinformUi.Controls
 
         internal void OnItemsChanged()
         {
+            FluentRibbonTab before = SelectedTab;
             SyncSelectedFlags();
             Invalidate();
+            if (!ReferenceEquals(before, SelectedTab))
+            {
+                // Hiding the shown tab moves the strip to another one; the host has to hear about
+                // the switch that the collection change made for it.
+                RaiseSelected();
+            }
         }
 
         /// <summary>Moves to the next visible tab, wrapping at the ends.</summary>

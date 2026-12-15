@@ -66,6 +66,9 @@ DialogResult result = FluentMessageBox.Show(this, "The request failed. Retry?", 
   instance is disposed before it returns.
 - When both the title and the icon are empty the header is skipped and the dialog is more compact; a
   title without an icon renders the text alone.
+- The message box background always tracks the current theme palette: even if the light/dark theme is
+  switched after this instance was constructed, the box repaints in the new theme rather than keeping
+  the old surface color.
 
 ## FluentContentDialog
 
@@ -98,23 +101,23 @@ Note: it is a plain class — **not a Form and not a Control**; `Show` does not 
 
 ```csharp
 var content = new Panel { Size = new Size(360, 90), BackColor = Color.Transparent };
-var input = new FluentTextBox { Width = 360, PlaceholderText = "项目名称", Location = new Point(0, 28) };
-content.Controls.Add(new FluentLabel { Text = "输入新项目的名称:", AutoSize = true, Location = new Point(0, 0) });
+var input = new FluentTextBox { Width = 360, PlaceholderText = "Project name", Location = new Point(0, 28) };
+content.Controls.Add(new FluentLabel { Text = "Enter a name for the new project:", AutoSize = true, Location = new Point(0, 0) });
 content.Controls.Add(input);
 
 var dialog = new FluentContentDialog
 {
-    Title = "创建项目",
+    Title = "Create project",
     Content = content,
-    PrimaryButtonText = "创建",
-    SecondaryButtonText = "取消",
-    CloseButtonText = "关闭"
+    PrimaryButtonText = "Create",
+    SecondaryButtonText = "Cancel",
+    CloseButtonText = "Close"
 };
 
 // Get the "result" through events: read the input in the primary-button handler, do the wrap-up in Closed
-dialog.PrimaryButtonClick += (s, e) => Console.WriteLine("创建项目:" + input.Text);
-dialog.SecondaryButtonClick += (s, e) => Console.WriteLine("用户取消");
-dialog.Closed += (s, e) => Console.WriteLine("对话框已关闭");
+dialog.PrimaryButtonClick += (s, e) => Console.WriteLine("Creating project: " + input.Text);
+dialog.SecondaryButtonClick += (s, e) => Console.WriteLine("User cancelled");
+dialog.Closed += (s, e) => Console.WriteLine("Dialog closed");
 
 dialog.Show(this);   // this is the current Form; non-blocking, code keeps executing
 
@@ -126,7 +129,10 @@ dialog.Show(this);   // this is the current Form; non-blocking, code keeps execu
 
 - Clicking the smoke-colored overlay (the area outside the dialog) is a light dismissal: it calls `Close()` directly and raises only `Closed`, never any button event.
 - All three buttons close the dialog automatically, so there is no need to call `Close()` again from an event handler; for scenarios such as "validation failed, keep the dialog open", use a custom form instead.
-- `Show` sets the Content's `DoubleBuffered` to true via reflection, to avoid transparent holes appearing in the content controls under a Mica background; the Content is reparented into the dialog panel and gets disposed together with the panel on `Close`, so create fresh content controls for each popup.
+- `Show` sets the Content's `DoubleBuffered` to true via reflection, to avoid transparent holes appearing in the content controls under a Mica background; the Content is reparented into the dialog panel, and `Close` only detaches it from the panel instead of disposing it with the panel, so the same content control can be shown again in the next `Show`. Calling `Close` after the host form has been disposed returns safely instead of throwing.
+- The overlay and the dialog panel both copy the palette as they are built in `Show`, so each of them subscribes to theme changes: switching the theme while the dialog is open recolors the smoke overlay and the surface immediately, without waiting for the next `Show`.
+- When the owner form closes, the dialog closes itself first: the content control is detached from the overlay before it is disposed, so it is not destroyed along with the overlay, its `Parent` returns to `null`, and the instance is handed back to the caller for reuse.
+- The dialog width follows a shrinking owner but never collapses to a negative or invisible size on a very narrow host: it keeps a 240-pixel minimum.
 
 ## FluentFlyout
 
@@ -149,23 +155,23 @@ Fluent flyout: puts any content control into a rounded popup form, shown anchore
 ### Example
 
 ```csharp
-var anchorButton = new FluentButton { Text = "更多操作", AutoSize = true, Location = new Point(24, 24) };
+var anchorButton = new FluentButton { Text = "More actions", AutoSize = true, Location = new Point(24, 24) };
 Controls.Add(anchorButton);
 
 var content = new Panel { Size = new Size(240, 96) };
 content.Controls.Add(new FluentLabel
 {
-    Text = "快捷操作",
+    Text = "Quick actions",
     AutoSize = true,
     UseSecondaryColor = false,
     Location = new Point(12, 10)
 });
-var action = new FluentButton { Text = "重命名", AutoSize = true, Location = new Point(12, 40) };
+var action = new FluentButton { Text = "Rename", AutoSize = true, Location = new Point(12, 40) };
 content.Controls.Add(action);
 
 var flyout = new FluentFlyout { Content = content };
 action.Click += (s, e) => flyout.Close();
-flyout.Closed += (s, e) => Console.WriteLine("弹出层已关闭");
+flyout.Closed += (s, e) => Console.WriteLine("Flyout closed");
 anchorButton.Click += (s, e) => flyout.ShowAt(anchorButton);
 ```
 
@@ -196,13 +202,13 @@ Everything else is inherited from `Form` (`Show`, `Close`, `FormClosed`, etc.).
 ### Example
 
 ```csharp
-var anchorButton = new FluentButton { Text = "选择", AutoSize = true, Location = new Point(24, 24) };
+var anchorButton = new FluentButton { Text = "Choose", AutoSize = true, Location = new Point(24, 24) };
 Controls.Add(anchorButton);
 
 var popup = new FluentPopupForm();
 var list = new FluentDropDownList
 {
-    Items = new List<string> { "选项一", "选项二", "选项三" },
+    Items = new List<string> { "Option one", "Option two", "Option three" },
     Dock = DockStyle.Fill
 };
 list.ItemClicked += (s, e) =>
@@ -284,10 +290,10 @@ var drawer = new FluentDrawer
 };
 
 // It is a Panel: add content to Controls and place it yourself (Location or Dock)
-drawer.Controls.Add(new FluentLabel { Text = "筛选条件", AutoSize = true, Location = new Point(14, 16) });
+drawer.Controls.Add(new FluentLabel { Text = "Filter criteria", AutoSize = true, Location = new Point(14, 16) });
 var apply = new FluentButton
 {
-    Text = "应用",
+    Text = "Apply",
     Appearance = ControlAppearance.Primary,
     Size = new Size(88, 32),
     Location = new Point(14, 200)
@@ -295,8 +301,8 @@ var apply = new FluentButton
 drawer.Controls.Add(apply);
 
 apply.Click += (s, e) => drawer.Close();
-drawer.Opened += (s, e) => Console.WriteLine("筛选面板已打开");
-drawer.Closed += (s, e) => Console.WriteLine("筛选面板已关闭");
+drawer.Opened += (s, e) => Console.WriteLine("Filter panel opened");
+drawer.Closed += (s, e) => Console.WriteLine("Filter panel closed");
 
 // Decide whether a dismissal is allowed while changes are pending
 bool hasUnsaved = false;
@@ -318,6 +324,7 @@ drawer.Open();               // use drawer.Toggle() afterwards to open and close
 - The drawer repaints automatically on a theme switch (it subscribes to `ApplicationThemeManager` internally); no manual `Invalidate` is needed.
 - The overlay is removed and disposed when closing completes; disposing the control stops the timer, unhooks the parent and clears the overlay, so it can simply be released with the form.
 - While closed the drawer is parked just outside the host's placement edge, so its `Location` says nothing about visibility — test `IsOpen` or `Visible` instead.
+- Resizing the parent while the animation is in flight no longer snaps the panel hard to its end point: the remaining travel keeps sliding against the new size, and the overlay opacity refreshes in sync.
 
 ## FluentToolTip
 
@@ -336,11 +343,11 @@ No new public events or methods declared by this class; the inherited `Popup` ev
 ```csharp
 var toolTip = new FluentToolTip();
 
-var saveButton = new FluentButton { Text = "保存", Appearance = ControlAppearance.Primary, AutoSize = true };
-toolTip.SetToolTip(saveButton, "保存当前文档(Ctrl+S)");
+var saveButton = new FluentButton { Text = "Save", Appearance = ControlAppearance.Primary, AutoSize = true };
+toolTip.SetToolTip(saveButton, "Save the current document (Ctrl+S)");
 
-var openButton = new FluentButton { Text = "打开", AutoSize = true };
-toolTip.SetToolTip(openButton, "工具提示会自动跟随当前主题。");
+var openButton = new FluentButton { Text = "Open", AutoSize = true };
+toolTip.SetToolTip(openButton, "The tooltip follows the current theme automatically.");
 
 // Optional: adjust the delays
 toolTip.InitialDelay = 300;

@@ -170,6 +170,8 @@ namespace WinformUi.Controls
     /// <summary>Fluent context menu: flyout surface, rounded hover items.</summary>
     public class FluentContextMenuStrip : ContextMenuStrip
     {
+        private Region _roundedRegion;
+
         public FluentContextMenuStrip()
         {
             Renderer = new FluentToolStripRenderer();
@@ -183,9 +185,15 @@ namespace WinformUi.Controls
         private void OnOpening(object sender, System.ComponentModel.CancelEventArgs e)
         {
             BackColor = ApplicationThemeManager.Palette.AcrylicBackgroundFillDefault;
-            using (var path = FluentGraphics.RoundedRect(new RectangleF(0, 0, Width, Height), FluentGraphics.PopupCornerRadius))
+            RegionOwner.Apply(this, ref _roundedRegion, new RectangleF(0, 0, Width, Height), FluentGraphics.PopupCornerRadius);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (disposing)
             {
-                Region = new Region(path);
+                RegionOwner.Release(ref _roundedRegion);
             }
         }
     }

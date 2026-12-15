@@ -113,12 +113,12 @@ The `InfoBarSeverity` enum (defined in `WinformUi.Controls`):
 var bar = new FluentInfoBar
 {
     Severity = InfoBarSeverity.Warning,
-    Title = "磁盘空间不足",
-    Message = "剩余空间低于 10%,建议清理临时文件。",
+    Title = "Low disk space",
+    Message = "Less than 10% is free, consider cleaning up temporary files.",
     IsClosable = true,
     Width = 640
 };
-bar.CloseButtonClick += (s, e) => Console.WriteLine("用户关闭了提示");
+bar.CloseButtonClick += (s, e) => Console.WriteLine("User dismissed the bar");
 Controls.Add(bar);
 ```
 
@@ -211,7 +211,7 @@ A Fluent step bar: numbered dots strung together by a connector line, each step 
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| Steps | FluentStepCollection | empty collection | Collection giving every step caption in order (it derives from `StringCollection`). The step count is exactly its entry count, and mutations repaint the control automatically, see the notes. |
+| Steps | FluentStepCollection | empty collection | Collection giving every step caption in order (it derives from `StringCollection` and re-implements the non-generic `IList`). The step count is exactly its entry count, and mutations repaint the control automatically, see the notes. |
 | Descriptions | FluentStepCollection | empty collection | Second-line descriptions, index-aligned with `Steps`, also repainting on change; a step with no entry simply draws no description. |
 | StepIndex | int | 0 | Zero-based index of the current step; steps with a lower index are drawn as completed (the dot turns into a check). The setter only guarantees it is not negative, and painting keeps the current step within the steps that exist. The class is marked `[DefaultProperty("StepIndex")]`. |
 | Status | FluentStepStatus | Progress | How the current step is marked, and it also affects how far the connector line is filled; see the enum table. |
@@ -260,8 +260,8 @@ No public methods of its own; it is driven purely by the properties above, and e
 
 ```csharp
 var steps = new FluentStepBar { Size = new Size(520, 96), StepIndex = 1 };
-steps.Steps.AddRange(new[] { "准备", "打包", "推送", "校验" });
-steps.Descriptions.AddRange(new[] { "提交", "构建", "发布", "轮询" });
+steps.Steps.AddRange(new[] { "Prepare", "Package", "Push", "Verify" });
+steps.Descriptions.AddRange(new[] { "Commit", "Build", "Release", "Poll" });
 Controls.Add(steps);
 
 // Forward: once past the last step, declare the whole walk successful
@@ -303,6 +303,7 @@ steps.Orientation = FluentStepBarOrientation.Vertical;
 - The description line sits 18 pixels (DPI-scaled) below the caption in a 16-pixel band, single line, no wrapping.
 - Setting `Enabled = false` only swaps the text to the disabled ink and dims the unreached dots; completed and current dots stay accent-colored, so the bar does not fade out as a whole.
 - For a "click a step to jump there" wizard, add your own buttons outside, or overlay a transparent control that maps the click coordinate back to a step index and then write `StepIndex`.
+- Besides the `new`-hidden members, `Steps`/`Descriptions` now also re-implement the non-generic `IList`: `Add`/`Insert`/`Remove`/`RemoveAt`/`Clear`/indexer calls made through `IList` (the route the designer's collection editor takes) go through the same notification path and repaint automatically; a non-string entry throws `ArgumentException`.
 
 ## FluentSnackbar
 
@@ -331,10 +332,10 @@ A Fluent Snackbar: a transient notification bar at the bottom of a form, optiona
 
 ```csharp
 // One-line popup (recommended): bottom-centered, disappears by itself after 4 seconds and cleans up
-FluentSnackbar.Show(this, "消息已发送", "你的消息已送达。", "撤销");
+FluentSnackbar.Show(this, "Message sent", "Your message has been delivered.", "Undo");
 
 // When you need to react to the action button, keep the returned instance
-var snackbar = FluentSnackbar.Show(this, "已删除 3 项", "", "撤销");
+var snackbar = FluentSnackbar.Show(this, "3 items deleted", "", "Undo");
 snackbar.ActionClick += (s, e) =>
 {
     // Run the undo logic here
@@ -344,8 +345,8 @@ snackbar.ActionClick += (s, e) =>
 // You can also place it manually and control when it is shown
 var manual = new FluentSnackbar
 {
-    Title = "同步完成",
-    Message = "共同步 128 个文件。",
+    Title = "Sync complete",
+    Message = "128 files synced in total.",
     Timeout = 6000,
     Location = new Point(16, ClientSize.Height - 72),
     Anchor = AnchorStyles.Bottom | AnchorStyles.Left
@@ -382,7 +383,7 @@ public sealed class ValidationDemoForm : FluentWindow
 
     private readonly FluentTextBox _name = new FluentTextBox
     {
-        PlaceholderText = "请输入名称",
+        PlaceholderText = "Enter a name",
         Location = new Point(24, 24),
         Size = new Size(260, 32)
     };
@@ -401,7 +402,7 @@ public sealed class ValidationDemoForm : FluentWindow
 
         var save = new FluentButton
         {
-            Text = "保存",
+            Text = "Save",
             Appearance = ControlAppearance.Primary,
             Location = new Point(24, 120),
             Size = new Size(88, 32)
@@ -421,21 +422,21 @@ public sealed class ValidationDemoForm : FluentWindow
 
         if (string.IsNullOrWhiteSpace(_name.Text))
         {
-            _errors.SetError(_name, "名称不能为空");
+            _errors.SetError(_name, "Name is required");
         }
         else if (_name.Text.Trim().Length > 30)
         {
-            _errors.SetError(_name, "名称不能超过 30 个字符");
+            _errors.SetError(_name, "Name must be 30 characters or fewer");
         }
 
         string email = (_email.Text ?? string.Empty).Trim();
         if (email.Length == 0)
         {
-            _errors.SetError(_email, "邮箱不能为空");
+            _errors.SetError(_email, "Email is required");
         }
         else if (email.IndexOf('@') <= 0 || email.LastIndexOf('.') <= email.IndexOf('@') + 1)
         {
-            _errors.SetError(_email, "请输入有效的邮箱地址");
+            _errors.SetError(_email, "Enter a valid email address");
         }
     }
 
@@ -523,6 +524,7 @@ In designer mode no runtime `Paint` handler is attached to the associated contro
 - **Showing an error is not the same as validation passing.** Whether to continue when Save is clicked, the form is closed, or a page is switched must be decided by your own business logic.
 - **Dispose the component promptly.** The recommendation is to keep it as a form field and dispose it in `Dispose(bool)`, or to put it into a designer component lifetime based on `IContainer`.
 - **Do not cache stale results.** Records disappear automatically once the control is disposed; query again with `GetError`.
+- **The component only disposes the icon it built itself.** The default warning bitmap generated internally when no custom `Icon` is set is released when it is replaced or when the component is `Dispose`d; an `Image` supplied by the caller is never disposed by the component — that one stays under the owner's lifetime management.
 
 ## FluentLoadingScreen
 
@@ -545,7 +547,7 @@ A Fluent loading screen: a full-screen overlay covering the parent container, wi
 
 ```csharp
 // Pop up a loading layer covering the whole form; hide it manually after a button click
-var loading = FluentLoadingScreen.Show(this, "正在加载...");
+var loading = FluentLoadingScreen.Show(this, "Loading...");
 loading.HideScreen();
 ```
 
@@ -591,6 +593,7 @@ The numbers match the shell's `TBPFLAG` exactly, so they pass straight through:
 | Constructor | `FluentTaskbarProgress(IContainer container)` | Adds itself to a container (the designer's component tray) so the container disposes it. |
 | Apply | `void Apply()` | Repaints with the current `State`/`Value`/`Total`; useful after the handle was recreated. |
 | Reset | `void Reset()` | Clears the taskbar button and returns `State` to `None`. |
+| Dispose | `void Dispose()` | Before releasing the component, clears the bound form's taskbar button to no progress (the same handling as setting `Form` to null or rebinding it) and unhooks the form events. |
 
 ### Example
 
@@ -636,7 +639,9 @@ _taskbar.State = TaskbarProgressState.Indeterminate;
   `None` set the state alone, so the shell never turns the sliding animation into a numeric bar.
 - The shell's `ITaskbarList3` object is cached per UI thread and never released: calling
   `Marshal.ReleaseComObject` makes the taskbar button drop the progress bar it was showing, so the
-  component keeps one instance and `Dispose` only unhooks the form events.
+  component keeps one instance; `Dispose` does not release that instance, it only clears the bound
+  form's taskbar button to no progress — the same handling as setting `Form` to null or rebinding
+  it — and unhooks the form events.
 - The properties may be set from any thread: the component marshals the shell call with
   `BeginInvoke` onto the thread that owns the form, so a worker thread never builds a second
   `ITaskbarList3`. If the form handle does not exist yet the update is skipped and reapplied
@@ -647,3 +652,6 @@ _taskbar.State = TaskbarProgressState.Indeterminate;
   at it; taskbar buttons stay independent.
 - Closing the form clears the progress on its button automatically, so an explicit `Reset()` is not
   required.
+- Posting progress to a form that is closing no longer throws: the race where the form disappears
+  between the handle check and the cross-thread marshal simply drops that one update, leaving later
+  writes unaffected.

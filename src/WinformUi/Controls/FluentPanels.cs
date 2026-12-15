@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
@@ -9,7 +10,7 @@ namespace WinformUi.Controls
 {
     /// <summary>
     /// Themed wrapping panel: lays children out left-to-right in rows that wrap at
-    /// the edge (uniform equal-size items, like the reference wrap panel without
+    /// the edge (uniform equal-size items without
     /// virtualization — use <see cref="FluentGridView"/> for large item sets).
     /// </summary>
     [ToolboxItem(true)]
@@ -54,11 +55,12 @@ namespace WinformUi.Controls
 
     /// <summary>
     /// Equal-cell layout panel: children are arranged in a fixed Rows x Columns grid
-    /// with identical cell sizes, like the reference uniform grid panel.
+    /// with identical cell sizes.
     /// </summary>
     [ToolboxItem(true)]
     public class FluentUniformGrid : Panel
     {
+        private readonly HashSet<Control> _overflow = new HashSet<Control>();
         private int _rows;
         private int _columns = 1;
 
@@ -118,20 +120,35 @@ namespace WinformUi.Controls
                 cols = 1;
             }
 
-            int cellWidth = Math.Max(1, Width / cols);
-            int cellHeight = Math.Max(1, Height / rows);
+            // The padding inset keeps children off the panel edge, the way every other
+            // container honours it.
+            _overflow.RemoveWhere(child => child.Parent != this);
+            Padding inset = Padding;
+            int cellWidth = Math.Max(1, Math.Max(0, ClientSize.Width - inset.Horizontal) / cols);
+            int cellHeight = Math.Max(1, Math.Max(0, ClientSize.Height - inset.Vertical) / rows);
             for (int i = 0; i < count; i++)
             {
                 int r = i / cols;
                 int c = i % cols;
                 if (r >= rows)
                 {
-                    Controls[i].Visible = false;
+                    if (Controls[i].Visible)
+                    {
+                        // Recorded so the next pass may bring this one back: a child the caller hid
+                        // is not, or a resize would revive something they took out on purpose.
+                        _overflow.Add(Controls[i]);
+                        Controls[i].Visible = false;
+                    }
+
                     continue;
                 }
 
-                Controls[i].Visible = true;
-                Controls[i].Bounds = new Rectangle(c * cellWidth, r * cellHeight, cellWidth, cellHeight);
+                if (_overflow.Remove(Controls[i]))
+                {
+                    Controls[i].Visible = true;
+                }
+
+                Controls[i].Bounds = new Rectangle(inset.Left + c * cellWidth, inset.Top + r * cellHeight, cellWidth, cellHeight);
             }
         }
 

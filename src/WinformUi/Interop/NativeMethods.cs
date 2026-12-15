@@ -11,7 +11,7 @@ namespace WinformUi.Interop
         public const int WM_NCRBUTTONUP = 0x00A5;
         public const int WM_SYSCOMMAND = 0x0112;
         public const int SC_MOVE = 0xF010;
-        public const int SC_SIZE = 0xF120;
+        public const int SC_SIZE = 0xF000;
         public const int WM_NCMOUSEMOVE = 0x02A0;
         public const int WM_NCMOUSELEAVE = 0x02A2;
         public const int WM_SIZE = 0x0005;
@@ -55,6 +55,9 @@ namespace WinformUi.Interop
 
         [DllImport("gdi32.dll")]
         public static extern int GetDeviceCaps(IntPtr hdc, int nIndex);
+
+        [DllImport("user32.dll")]
+        public static extern bool DestroyIcon(IntPtr hIcon);
 
         public const uint GW_CHILD = 5;
         public const uint GW_HWNDNEXT = 2;
@@ -125,13 +128,13 @@ namespace WinformUi.Interop
 
         public const int DWMWCP_ROUND = 2;
 
-        // Values must match the SDK's DWM_SYSTEMBACKDROP_TYPE enum exactly;
-        // an off-by-one here silently enables AUTO (Mica) for "None".
-        public const int DWMSBT_AUTO = 1;
-        public const int DWMSBT_NONE = 2;
-        public const int DWMSBT_MAINWINDOW = 3;   // Mica
-        public const int DWMSBT_TRANSIENTWINDOW = 4; // Acrylic
-        public const int DWMSBT_TABBEDWINDOW = 5;  // Mica Alt
+        // The SDK's DWM_SYSTEMBACKDROP_TYPE is an unscoped enum whose first member, DWMSBT_AUTO,
+        // is 0 — so the material the shell draws starts one lower than this list looked. The
+        // attribute accepts any integer, so a wrong value is silently mis-rendered, never refused.
+        public const int DWMSBT_NONE = 1;
+        public const int DWMSBT_MAINWINDOW = 2;      // Mica
+        public const int DWMSBT_TRANSIENTWINDOW = 3; // Desktop Acrylic
+        public const int DWMSBT_TABBEDWINDOW = 4;    // Mica Alt
 
         [StructLayout(LayoutKind.Sequential)]
         public struct MARGINS

@@ -103,8 +103,8 @@ public class DetailPage : FluentPage
 | Control Navigate(Type pageType, object parameter) | 带参数导航。`parameter` 参与缓存键与历史记录,同一类型不同参数会得到不同实例;`e.Parameter` 在 `OnNavigatedTo` 中可读回。 |
 | T Navigate&lt;T&gt;() where T : Control | 泛型版导航,返回强类型页面。 |
 | T Navigate&lt;T&gt;(object parameter) where T : Control | 泛型带参导航。 |
-| void GoBack() | 后退到历史中的上一页(CanGoBack 为 false 时无操作),`Mode` 为 Back。 |
-| void GoForward() | 前进到历史中的下一页(CanGoForward 为 false 时无操作),`Mode` 为 Forward。 |
+| void GoBack() | 后退到历史中的上一页(`Mode` 为 Back,CanGoBack 为 false 时无操作);导航提交后历史指针才移动,所以失败的那次后退还能重试。 |
+| void GoForward() | 前进到历史中的下一页(`Mode` 为 Forward,CanGoForward 为 false 时无操作);同样是导航提交后指针才移动。 |
 
 ### 示例
 
@@ -138,6 +138,8 @@ Controls.Add(frame);
 - 在同一位置导航到新页面会截断其后的前进历史,与浏览器行为一致。
 - 离开页面时,`Disabled` 页(以及 `CacheSize = 0` 时的 `Enabled` 页)会被立即 `Dispose`;`Enabled` 页超出 `CacheSize` 时按最久未使用淘汰,`Required` 页永不淘汰。
 - 调用方自己 `Dispose` 掉 `Navigate` 返回的页面是允许的:缓存条目会在下次导航时发现对象已释放并自动重建一个新实例。
+- `GoBack`/`GoForward` 先完成导航、再移动历史指针:目标页面在构造函数(或 `PageFactory`)里抛异常时,屏幕上的页面与历史指针都停在原地,不会出现指针已经移动、画面却没变的错位,修好之后重试同一次后退依然有效。
+- 导航后排队的重绘在真正执行时才取当前页面,并先确认它尚未被释放:快速连续导航时,已退役的页面不会被碰,重绘始终落在最终显示的那一页上。
 
 ## NavigationViewItem
 
@@ -185,6 +187,8 @@ navigation.MenuItems.Add(new NavigationViewItem("订单 1002", SymbolRegular.Doc
 // 点击后 DetailPage.OnNavigatedTo 收到 e.Parameter == "A-1001" / "A-1002"
 ```
 
+点击条目时 `Tag` 原样交给 `Frame.Navigate(TargetPageType, Tag)`;框架自行导航回到其中某一页时,侧栏的强调色竖条也按同一对"页面类型 + 导航参数"落回对应条目,不会停在另一个入口上(详见 `FluentNavigationView` 一节)。
+
 
 ## FluentNavigationView
 
@@ -194,8 +198,8 @@ Fluent 导航视图:左侧图标菜单栏、选中项强调色竖条、汉堡按
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| MenuItems | List&lt;NavigationViewItem&gt; | 空列表 | 只读集合,主菜单项(汉堡按钮下方从上排列);直接 Add 填充。可混入 `NavigationViewItemHeader`/`NavigationViewItemSeparator` 分组。 |
-| FooterMenuItems | List&lt;NavigationViewItem&gt; | 空列表 | 只读集合,底部菜单项(贴底排列,上方有分隔线),常放"设置"。同样支持分组标题与分隔线。 |
+| MenuItems | FluentNavigationItemCollection | 空集合 | 只读属性,主菜单项集合(继承 `Collection<NavigationViewItem>`,汉堡按钮下方从上排列);增删改会立刻重绘面板,直接 Add 填充即可。可混入 `NavigationViewItemHeader`/`NavigationViewItemSeparator` 分组。 |
+| FooterMenuItems | FluentNavigationItemCollection | 空集合 | 只读属性,底部菜单项集合(贴底排列,上方有分隔线),常放"设置",行为与 `MenuItems` 一致。同样支持分组标题与分隔线。 |
 | Frame | FluentFrame | 内置实例 | 只读,内容框架;高级场景可直接对它 Navigate(含带参)/GoBack/GoForward,也可设置 `CacheSize`、`PageFactory`。 |
 | IsPaneOpen | bool | true | 侧栏是否展开;false 时折叠为 48 像素宽、只显示图标(分组标题此时不占位)。 |
 | PaneWidth | int | 220 | 展开状态的侧栏宽度(像素)。 |
@@ -205,7 +209,7 @@ Fluent 导航视图:左侧图标菜单栏、选中项强调色竖条、汉堡按
 
 | 事件 | 说明 |
 | --- | --- |
-| SelectionChanged | 选中项变化时触发:点击菜单/底部项、调用 SelectItem 或设置 SelectedItem。 |
+| SelectionChanged | 选中项变化时触发:点击菜单/底部项、调用 SelectItem、设置 SelectedItem、框架自行导航后高亮条落到另一个条目,或装有选中项的集合被移除/清空使选中落空。 |
 | Frame.Navigated | 内容框架的导航事件(可拿到 `NavigationEventArgs` 的 Mode/Parameter)。 |
 
 公开方法:`void SelectItem(NavigationViewItem item, bool navigate)` —— 选中指定项;navigate 为 true 且该项 TargetPageType 非空时,以 `item.Tag` 作为导航参数调用 `_frame.Navigate(TargetPageType, Tag)`。item 为 null、与当前选中项相同、或是分组标题/分隔线时无操作。
@@ -250,6 +254,8 @@ navigation.Frame.GoBack();
 - 构造函数中 `Dock = DockStyle.Fill`;普通菜单项行高 38 像素,分组标题 34 像素(折叠时 0)、分隔线 16 像素(折叠时 12),汉堡按钮区 48 像素,折叠宽度固定 48。
 - 点击汉堡按钮切换 IsPaneOpen;底部项与主菜单项共用同一选中态(同一时刻只有一个 SelectedItem)。
 - 页面由内部 FluentFrame 按"类型 + Tag 参数"缓存,默认 `CacheSize = 10`。页面类需为 Control 派生:未设置 `navigation.Frame.PageFactory` 时必须具有公共无参构造(通常继承 FluentPage)。
+- `MenuItems` 与 `FooterMenuItems` 都是 `FluentNavigationItemCollection`(继承 `Collection<NavigationViewItem>`):`Add`/`Insert`/索引赋值/`Remove`/`Clear` 之后面板立刻重绘。移除当前选中项、或 `Clear()` 掉真正装着选中项的那个集合,会让 `SelectedItem` 变回 null 并触发一次 `SelectionChanged`;清空另一个集合不影响选中。集合没有 `AddRange`,批量添加用 `foreach` 逐个 `Add`。
+- 强调色竖条会跟随框架自行到达的页面:`Frame.GoBack`、`Frame.GoForward` 或直接 `Frame.Navigate(...)` 之后,按"目标页面类型相同、且条目 `Tag` 等于本次导航参数"挑选条目,没有精确命中时退而取同页面类型且 `Tag` 为 null 的条目;都匹配不到就保持当前选中不变——详情页挂在父条目下正是这种情况。由 `SelectItem` 发起的导航不参与这次同步,调用方点名的条目优先,即使另一个条目指向同一页面同一参数。
 
 
 ## FluentTabPage
@@ -260,8 +266,8 @@ navigation.Frame.GoBack();
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| Text | string | null | 标签头显示文本。 |
-| Content | Control | null | 页内容控件,由 TabControl 负责定位与显示/隐藏。 |
+| Text | string | null | 标签头显示文本;已在标签条里的页改标题会立刻重绘该标签头。 |
+| Content | Control | null | 页内容控件,由 TabControl 负责定位与显示/隐藏;已在标签条里的页重新赋值会把新控件挂到标签条下方并释放原控件(不 Dispose)。 |
 | Tag | object | null | 任意附加数据。 |
 
 构造函数:`FluentTabPage()`、`FluentTabPage(string text, Control content)`。
@@ -274,8 +280,8 @@ Fluent 标签控件:顶部标签头条,选中标签与下方内容表面连成�
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| TabPages | List&lt;FluentTabPage&gt; | 空列表 | 只读集合,标签页;推荐用 AddTab 添加。 |
-| SelectedIndex | int | -1 | 当前选中标签索引;赋值自动收敛到 [-1, Count-1],触发 SelectedIndexChanged。AddTab 添加第一页时自动置 0。 |
+| TabPages | FluentTabPageCollection | 空集合 | 只读集合,标签页(继承 `Collection<FluentTabPage>`,另有 `AddRange(IEnumerable<FluentTabPage>)`);运行时 Add/Insert 等同 AddTab,内容控件会被挂到标签条下方并重排重绘。 |
+| SelectedIndex | int | -1 | 当前选中标签索引;赋值自动收敛到 [-1, Count-1],触发 SelectedIndexChanged。集合加入第一页且尚无选中项时自动置 0。 |
 
 ### 事件
 
@@ -283,7 +289,7 @@ Fluent 标签控件:顶部标签头条,选中标签与下方内容表面连成�
 | --- | --- |
 | SelectedIndexChanged | 选中标签变化时触发:点击标签头或代码设置 SelectedIndex。 |
 
-公开方法:`FluentTabPage AddTab(string text, Control content)` —— 新建标签页并把内容控件加入本控件,返回该页;首个标签自动选中。
+公开方法:`FluentTabPage AddTab(string text, Control content)` —— 新建标签页并把内容控件加入本控件,返回该页;内部就是走 `TabPages.Add`,首个标签自动选中。
 
 ### 示例
 
@@ -313,6 +319,7 @@ Controls.Add(tabs);
 
 - 标签头高 36 像素,宽度按文本实测;内容控件由控件统一布局到标签头下方,AddTab 会把内容的 Dock 重置为 None,无需自行停靠。
 - 绘制时内容控件的 BackColor 会被同步为内容表面色,以兼容系统背景合成;标签头不支持关闭按钮或拖拽排序。
+- `TabPages` 的增删改都会立刻生效:`Remove`/`RemoveAt` 只释放该页内容控件(从本控件移出,不 Dispose);移除选中的那页会把选中移到后一页(已是最后一页时取剩余页的最后一页),并触发一次 SelectedIndexChanged;移除前面的页则索引同步下移、选中的仍是同一页;`Clear()` 卸下全部内容控件并把 SelectedIndex 置为 -1。
 
 ## FluentBreadcrumbBar
 
@@ -322,7 +329,7 @@ Fluent 面包屑导航:以箭头(chevron)分隔的路径项,末项加粗表示�
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| Items | List&lt;string&gt; | 空列表 | 只读集合,路径各段文本;推荐用 SetPath 一次性设置。 |
+| Items | FluentBreadcrumbItemCollection | 空集合 | 只读集合,路径各段文本(继承 `Collection<string>`,另有 `AddRange(IEnumerable<string>)`);一次性设置整条路径仍用 SetPath。 |
 
 公开方法:`void SetPath(params string[] items)` —— 清空并重建路径。
 
@@ -348,6 +355,7 @@ Controls.Add(state);
 
 - 默认尺寸 300×28,`TabStop = false`;末项(当前层)加粗且不显示悬停底色,但点击仍会触发 ItemClicked。
 - 控件本身不执行导航,需按索引在事件里自行处理(如截断路径、切换页面)。
+- `Items` 的任何增删改(`Add`/`Insert`/索引赋值/`Remove`/`Clear`/`AddRange`)都会立刻重绘面包屑;`SetPath` 行为不变,先清空再整条重建。
 
 ## FluentStatusBar
 
@@ -941,3 +949,4 @@ scroll.ScrollOffset = 200;
 - 仅支持垂直滚动;内容宽度自动设为视口宽(需要滚动条时右侧预留 14 像素),高度决定可滚动范围。
 - 滚动条常态宽 6 像素、悬停或拖动时 10 像素;支持滚轮、拖动滑块、点击轨道翻页(每次一页视口高度)。
 - 控件背景刻意保持不透明以避免透明模拟导致的兄弟控件残影;主题切换与更换父容器时自动刷新背景。
+- 拖动滑块时会捕获鼠标,指针拖出控件边界仍继续滚动;捕获被抢走(Alt+Tab、模态框弹出)时自动结束本次拖拽,不会卡在拖动态。视口或内容变小后偏移自动夹回可滚动范围,内容控件自身尺寸变化也会自动重排并修正偏移。

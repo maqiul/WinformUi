@@ -40,7 +40,7 @@ namespace WinformUi.Controls
 
     /// <summary>
     /// Reflective editor for a plain object: category headers, a name/value table and a description strip,
-    /// the way the reference property panel exposes an settings instance. A single embedded editor is hosted
+    /// the way a property inspector exposes an object's settings. A single embedded editor is hosted
     /// over the value cell while a row is being written, so the grid stays owner-drawn the rest of the time.
     /// </summary>
     [ToolboxItem(true)]
@@ -58,6 +58,10 @@ namespace WinformUi.Controls
         private readonly List<Row> _rows = new List<Row>();
         private readonly List<Rectangle> _rowBounds = new List<Rectangle>();
         private readonly HashSet<string> _collapsed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        // The category the keyboard last folded away: collapsing drops the selection with it, and
+        // without this anchor the right arrow would have nothing left to open again.
+        private string _lastCollapsed;
         private object _target;
         private FluentPropertyGridSortMode _sortMode = FluentPropertyGridSortMode.Categorized;
         private bool _showToolbar = true;
@@ -129,7 +133,7 @@ namespace WinformUi.Controls
         public bool ShowToolbar
         {
             get { return _showToolbar; }
-            set { _showToolbar = value; LayoutRows(); Invalidate(); }
+            set { _showToolbar = value; ClampOffset(); LayoutRows(); Invalidate(); }
         }
 
         /// <summary>Paints the description of the selected property along the bottom edge.</summary>
@@ -138,7 +142,7 @@ namespace WinformUi.Controls
         public bool ShowHelp
         {
             get { return _showHelp; }
-            set { _showHelp = value; LayoutRows(); Invalidate(); }
+            set { _showHelp = value; ClampOffset(); LayoutRows(); Invalidate(); }
         }
 
         /// <summary>Blocks editing for every row, on top of each property's own read-only state.</summary>
@@ -215,23 +219,70 @@ namespace WinformUi.Controls
             Invalidate();
         }
 
-        /// <summary>Selects a property by display or member name and scrolls it into view.</summary>
+        /// <summary>Selects a property by display or member name and scrolls it into view.
+        /// A property folded away inside a collapsed category is opened rather than reported missing.
+        /// </summary>
         public bool SelectProperty(string name)
+        {
+            int index = IndexOfRow(name);
+            if (index < 0)
+            {
+                string owner = OwningCategory(name);
+                if (owner == null || !_collapsed.Remove(owner))
+                {
+                    return false;
+                }
+
+                Rebuild();
+                index = IndexOfRow(name);
+            }
+
+            if (index < 0)
+            {
+                return false;
+            }
+
+            _selected = index;
+            EnsureVisible(index);
+            Invalidate();
+            return true;
+        }
+
+        private int IndexOfRow(string name)
         {
             for (int i = 0; i < _rows.Count; i++)
             {
-                PropertyDescriptor descriptor = _rows[i].Descriptor;
-                if (descriptor != null && string.Equals(descriptor.DisplayName, name, StringComparison.OrdinalIgnoreCase)
-                    || descriptor != null && string.Equals(descriptor.Name, name, StringComparison.OrdinalIgnoreCase))
+                if (Matches(_rows[i].Descriptor, name))
                 {
-                    _selected = i;
-                    EnsureVisible(i);
-                    Invalidate();
-                    return true;
+                    return i;
                 }
             }
 
-            return false;
+            return -1;
+        }
+
+        private static bool Matches(PropertyDescriptor descriptor, string name)
+        {
+            return descriptor != null && (string.Equals(descriptor.DisplayName, name, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(descriptor.Name, name, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private string OwningCategory(string name)
+        {
+            if (_target == null || _sortMode != FluentPropertyGridSortMode.Categorized)
+            {
+                return null;
+            }
+
+            foreach (PropertyDescriptor descriptor in TypeDescriptor.GetProperties(_target))
+            {
+                if (Matches(descriptor, name))
+                {
+                    return descriptor.Category;
+                }
+            }
+
+            return null;
         }
 
         private Row RowAt(int index)
@@ -244,6 +295,9 @@ namespace WinformUi.Controls
         {
             EndEdit(false);
             int previous = _selected;
+            PropertyDescriptor previousDescriptor = previous >= 0 && previous < _rows.Count
+                ? _rows[previous].Descriptor
+                : null;
             _rows.Clear();
             if (_target != null)
             {
@@ -312,9 +366,26 @@ namespace WinformUi.Controls
                 _rowBounds.Add(Rectangle.Empty);
             }
 
-            if (previous >= 0)
+            if (previousDescriptor != null)
             {
-                _selected = previous < _rows.Count ? previous : -1;
+                // Collapsing a category or changing the sort order shifts the row table, so the
+                // selection follows the property rather than the row number it used to sit on.
+                _selected = -1;
+                for (int i = 0; i < _rows.Count; i++)
+                {
+                    if (ReferenceEquals(_rows[i].Descriptor, previousDescriptor))
+                    {
+                        _selected = i;
+                        break;
+                    }
+                }
+            }
+            else if (previous >= 0)
+            {
+                // The row number only means anything if the row sitting there now is still a
+                // property; a header that moved out of the way must not hand the caller a property
+                // nobody ever picked.
+                _selected = previous < _rows.Count && _rows[previous].Descriptor != null ? previous : -1;
             }
 
             ClampOffset();
@@ -741,6 +812,8 @@ namespace WinformUi.Controls
 
             if (_thumb.Contains(e.Location))
             {
+                // A thumb pulled out of the grid still has to track and has to see its own release.
+                Capture = true;
                 _draggingThumb = true;
                 _dragAnchor = e.Y - _thumb.Top;
                 return;
@@ -774,7 +847,7 @@ namespace WinformUi.Controls
             }
             else if (row.Descriptor.PropertyType == typeof(bool) && CanEdit(row.Descriptor))
             {
-                Write(row.Descriptor, !(bool)row.Descriptor.GetValue(_target));
+                ToggleBool(row.Descriptor);
             }
 
             Invalidate();
@@ -805,11 +878,24 @@ namespace WinformUi.Controls
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
-            if (_draggingThumb)
+            EndThumbDrag();
+        }
+
+        protected override void OnCaptureLost()
+        {
+            EndThumbDrag();
+        }
+
+        private void EndThumbDrag()
+        {
+            if (!_draggingThumb)
             {
-                _draggingThumb = false;
-                Invalidate();
+                return;
             }
+
+            _draggingThumb = false;
+            Capture = false;
+            Invalidate();
         }
 
         protected override void OnMouseLeave(EventArgs e)
@@ -935,8 +1021,24 @@ namespace WinformUi.Controls
                 return;
             }
 
-            int next = _selected + delta;
-            _selected = next < 0 ? 0 : next >= _rows.Count ? _rows.Count - 1 : next;
+            // Category headers are not properties, so the arrows walk over them instead of
+            // stopping on one and looking dead.
+            int next = _selected;
+            for (;;)
+            {
+                next += delta;
+                if (next < 0 || next >= _rows.Count)
+                {
+                    return;
+                }
+
+                if (_rows[next].Descriptor != null)
+                {
+                    break;
+                }
+            }
+
+            _selected = next;
             EnsureVisible(_selected);
             Invalidate();
         }
@@ -947,6 +1049,7 @@ namespace WinformUi.Controls
             if (row != null && row.Descriptor != null)
             {
                 _collapsed.Add(row.Title);
+                _lastCollapsed = row.Title;
                 Rebuild();
                 Invalidate();
             }
@@ -954,10 +1057,15 @@ namespace WinformUi.Controls
 
         private void ExpandSelected()
         {
+            // A property row names its own category and a header row is its title, so the arrow
+            // opens whichever branch the focus sits in; with nothing left selected it falls back to
+            // the branch the keyboard last closed.
             Row row = RowAt(_selected);
-            if (row != null && row.Descriptor == null && _collapsed.Contains(row.Title))
+            string category = row != null ? row.Title : _lastCollapsed;
+            if (category != null && _collapsed.Contains(category))
             {
-                _collapsed.Remove(row.Title);
+                _collapsed.Remove(category);
+                _lastCollapsed = null;
                 Rebuild();
                 Invalidate();
             }
@@ -979,7 +1087,7 @@ namespace WinformUi.Controls
 
             if (row.Descriptor.PropertyType == typeof(bool) && CanEdit(row.Descriptor))
             {
-                Write(row.Descriptor, !(bool)row.Descriptor.GetValue(_target));
+                ToggleBool(row.Descriptor);
                 Invalidate();
             }
         }
@@ -1084,6 +1192,7 @@ namespace WinformUi.Controls
             {
                 check.Checked = value is bool && (bool)value;
                 check.CheckedChanged += OnEditorCommit;
+                check.Leave += OnEditorLostFocus;
                 return;
             }
 
@@ -1096,6 +1205,7 @@ namespace WinformUi.Controls
                 }
 
                 combo.SelectedIndexChanged += OnEditorCommit;
+                combo.Leave += OnEditorLostFocus;
                 return;
             }
 
@@ -1156,7 +1266,15 @@ namespace WinformUi.Controls
                     var number = editor as FluentNumberBox;
                     if (number != null)
                     {
-                        next = ConvertTo(number.Value, descriptor.PropertyType);
+                        try
+                        {
+                            next = ConvertTo(number.Value, descriptor.PropertyType);
+                        }
+                        catch (Exception)
+                        {
+                            InvalidEdit();
+                            return;
+                        }
                     }
                     else
                     {
@@ -1204,12 +1322,38 @@ namespace WinformUi.Controls
             }
         }
 
+        /// <summary>Flips a bool property from a label click or the space bar. A getter that throws
+        /// must not take the mouse handler down with it, so the read is guarded like ValueText's.</summary>
+        private void ToggleBool(PropertyDescriptor descriptor)
+        {
+            bool current;
+            try
+            {
+                object raw = descriptor.GetValue(_target);
+                current = raw is bool && (bool)raw;
+            }
+            catch (Exception)
+            {
+                return;
+            }
+
+            Write(descriptor, !current);
+        }
+
         private void Write(PropertyDescriptor descriptor, object value)
         {
             object previous;
             try
             {
                 previous = descriptor.GetValue(_target);
+                if (Equals(previous, value))
+                {
+                    // Ending an edit is not a change: writing anyway runs the setter and raises
+                    // PropertyChanged on every blur, so "apply on change" handlers fire constantly.
+                    Invalidate();
+                    return;
+                }
+
                 descriptor.SetValue(_target, value);
             }
             catch (Exception)

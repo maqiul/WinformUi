@@ -21,7 +21,7 @@ namespace WinformUi.Controls
 
     /// <summary>
     /// Layout panel that packs its children into a honeycomb: the cells interlock the way a wax comb
-    /// does, which a plain grid cannot manage (the reference honeycomb panel). With
+    /// does, which a plain grid cannot manage. With
     /// <see cref="ClipChildren"/> on, square controls are cut to the hexagon of their cell and the
     /// comb reads as one surface.
     /// </summary>
@@ -124,6 +124,10 @@ namespace WinformUi.Controls
             set
             {
                 _orientation = value;
+
+                // The clip cache is keyed on the cell size, and a cell of the same size takes a
+                // different hexagon once the comb turns, so the cached cuts have to be forgotten.
+                _clipped.Clear();
                 PerformLayout();
             }
         }
@@ -156,6 +160,13 @@ namespace WinformUi.Controls
         protected override void OnControlRemoved(ControlEventArgs e)
         {
             _sizes.Untrack(e.Control);
+            if (_clipped.Remove(e.Control))
+            {
+                // The pruning pass only walks the children still here, so a departing child would
+                // otherwise keep the hexagon it was handed and re-clip whatever hosts it next.
+                Hand(e.Control, null);
+            }
+
             base.OnControlRemoved(e);
             PerformLayout();
         }
@@ -166,6 +177,7 @@ namespace WinformUi.Controls
             int count = Controls.Count;
             if (count == 0)
             {
+                SetExtent(Size.Empty);
                 return;
             }
 
@@ -204,6 +216,12 @@ namespace WinformUi.Controls
                 rows = _rows;
                 columns = Math.Max(1, Ceil(count, rows));
             }
+            else if (horizontal && _columns > 0 && _rows == 0)
+            {
+                // The horizontal comb fills a column before starting the next one, so the requested
+                // column count only reaches the placement through the column height.
+                rows = Ceil(count, columns);
+            }
 
             int right = 0;
             int bottom = 0;
@@ -227,14 +245,20 @@ namespace WinformUi.Controls
             }
 
             PruneClipped();
-            Size extent = new Size(right + Padding.Right, bottom + Padding.Bottom);
-            if (extent != _extent)
+            SetExtent(new Size(right + Padding.Right, bottom + Padding.Bottom));
+        }
+
+        private void SetExtent(Size extent)
+        {
+            if (extent == _extent)
             {
-                _extent = extent;
-                if (AutoScroll)
-                {
-                    AutoScrollMinSize = extent;
-                }
+                return;
+            }
+
+            _extent = extent;
+            if (AutoScroll)
+            {
+                AutoScrollMinSize = extent;
             }
         }
 

@@ -61,11 +61,14 @@ namespace WinformUi.Controls
     public sealed class FluentToastHost : Form
     {
         private readonly FluentToast _toast;
+        private Region _roundedRegion;
         private Timer _autoClose;
         private Timer _fade;
         private bool _fadingOut;
         private bool _closeHovered;
         private bool _hovered;
+        private int _deadline;
+        private int _remaining;
         private ThemeSubscription _themeSubscription;
 
         internal FluentToastHost(FluentToast toast)
@@ -91,22 +94,36 @@ namespace WinformUi.Controls
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            _themeSubscription = new ThemeSubscription(this, () => Invalidate());
+
+            // A form handle can be rebuilt, and a second subscription would double the repaints while a
+            // second timer would fade and dismiss at twice the speed.
+            if (_themeSubscription == null)
+            {
+                _themeSubscription = new ThemeSubscription(this, () => Invalidate());
+            }
             Font = FluentTypography.Body;
             bool hasBoth = !string.IsNullOrEmpty(_toast.Title) && !string.IsNullOrEmpty(_toast.Message);
             int width = (int)(340 * S);
             int height = (int)((hasBoth ? 74 : 50) * S);
             ClientSize = new Size(width, height);
-            using (var path = RoundedRegion(width, height))
+            RegionOwner.Apply(this, ref _roundedRegion, new RectangleF(0, 0, width, height), 8f * S);
+
+            if (_autoClose == null)
             {
-                Region = new Region(path);
+                _autoClose = new Timer();
+                _autoClose.Tick += (s, ev) => BeginDismiss();
             }
 
-            _autoClose = new Timer { Interval = Math.Max(500, (int)_toast.Duration.TotalMilliseconds) };
-            _autoClose.Tick += (s, ev) => BeginDismiss();
+            _autoClose.Interval = Math.Max(500, (int)_toast.Duration.TotalMilliseconds);
+            _deadline = Environment.TickCount + _autoClose.Interval;
             _autoClose.Start();
-            _fade = new Timer { Interval = 30 };
-            _fade.Tick += OnFadeTick;
+
+            if (_fade == null)
+            {
+                _fade = new Timer { Interval = 30 };
+                _fade.Tick += OnFadeTick;
+            }
+
             _fade.Start();
             Invalidate();
         }
@@ -115,11 +132,15 @@ namespace WinformUi.Controls
         {
             if (!_fadingOut)
             {
-                if (Opacity < 1)
+                if (Opacity >= 1)
                 {
-                    Opacity = Math.Min(1, Opacity + 0.15);
+                    // Nothing left to animate until the dismissal starts, so the 30ms tick has no more
+                    // business running for the toast's whole visible life.
+                    _fade.Stop();
+                    return;
                 }
 
+                Opacity = Math.Min(1, Opacity + 0.15);
                 return;
             }
 
@@ -167,6 +188,9 @@ namespace WinformUi.Controls
         {
             base.OnMouseEnter(e);
             _hovered = true;
+            // The countdown is paused rather than restarted, or a pointer that keeps brushing past
+            // the card would hold it on screen indefinitely.
+            _remaining = _deadline - Environment.TickCount;
             _autoClose.Stop();
         }
 
@@ -177,6 +201,8 @@ namespace WinformUi.Controls
             _closeHovered = false;
             if (!_fadingOut)
             {
+                _autoClose.Interval = Math.Max(1, _remaining > 0 ? _remaining : _autoClose.Interval);
+                _deadline = Environment.TickCount + _autoClose.Interval;
                 _autoClose.Start();
             }
 
@@ -301,6 +327,10 @@ namespace WinformUi.Controls
             }
 
             base.Dispose(disposing);
+            if (disposing)
+            {
+                RegionOwner.Release(ref _roundedRegion);
+            }
         }
     }
 
@@ -316,6 +346,16 @@ namespace WinformUi.Controls
                 _open.Remove(host);
                 Layout();
             };
+
+            // A host is public: the caller may dispose it instead of letting it dismiss, and the list
+            // would otherwise keep it alive and lay out a disposed window.
+            host.Disposed += (s, e) =>
+            {
+                if (_open.Remove(host))
+                {
+                    Layout();
+                }
+            };
             host.Show();
             Layout();
         }
@@ -326,15 +366,48 @@ namespace WinformUi.Controls
             Layout();
         }
 
+        private static bool _layingOut;
+
         public static void Layout()
         {
-            Rectangle area = Screen.PrimaryScreen.WorkingArea;
-            int top = area.Top + (int)(12 * (Dpi / 96f));
-            foreach (FluentToastHost host in _open)
+            if (_layingOut)
             {
-                int left = area.Right - host.Width - (int)(12 * (Dpi / 96f));
-                host.Location = new Point(left, top);
-                top += host.Height + (int)(12 * (Dpi / 96f));
+                return;
+            }
+
+            _layingOut = true;
+            try
+            {
+                Rectangle area = Screen.PrimaryScreen.WorkingArea;
+                int gap = (int)(12 * (Dpi / 96f));
+
+                // The newest toast sits against the corner and the stack grows up from it, so the
+                // one the user asked for last is the one the corner always has room for.
+                int bottom = area.Bottom - gap;
+                foreach (FluentToastHost host in _open.ToArray())
+                {
+                    if (host.IsDisposed)
+                    {
+                        _open.Remove(host);
+                        continue;
+                    }
+
+                    int top = bottom - host.Height;
+                    if (top < area.Top + gap)
+                    {
+                        // Out of room above: the oldest card makes way instead of parking off screen.
+                        _open.Remove(host);
+                        host.Close();
+                        continue;
+                    }
+
+                    host.Location = new Point(area.Right - host.Width - gap, top);
+                    bottom = top - gap;
+                }
+            }
+            finally
+            {
+                _layingOut = false;
             }
         }
 

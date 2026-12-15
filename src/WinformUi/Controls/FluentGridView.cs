@@ -46,7 +46,7 @@ namespace WinformUi.Controls
         public FluentGridView()
         {
             _binding = new ListBinding(this);
-            _binding.UnboundItems = _items;
+            _items = _binding.CreateUnboundList();
             _binding.ListChanged += OnBindingListChanged;
             _binding.PositionChanged += (s, e) => SelectedIndex = _binding.Position;
             Size = new Size(320, 220);
@@ -83,7 +83,7 @@ namespace WinformUi.Controls
                     throw new InvalidOperationException("Assign DataSource instead of Items while bound.");
                 }
 
-                _items = value ?? new List<object>();
+                _items = value ?? _binding.CreateUnboundList();
                 _binding.UnboundItems = _items;
                 SelectedIndex = -1;
                 _scrollOffset = 0;
@@ -149,6 +149,12 @@ namespace WinformUi.Controls
             get { return _binding.GetItemValue(SelectedItem); }
             set
             {
+                if (value == null)
+                {
+                    SelectedIndex = -1;
+                    return;
+                }
+
                 for (int i = 0; i < _items.Count; i++)
                 {
                     if (Equals(_binding.GetItemValue(_items[i]), value))
@@ -157,6 +163,10 @@ namespace WinformUi.Controls
                         return;
                     }
                 }
+
+                // Nothing carries that value: clear the selection rather than leave the caller reading
+                // a row they never asked for.
+                SelectedIndex = -1;
             }
         }
 
@@ -194,6 +204,8 @@ namespace WinformUi.Controls
             set
             {
                 _tileSize = new Size(Math.Max(24, value.Width), Math.Max(24, value.Height));
+                _metricsDirty = true;
+                ClampScroll();
                 Invalidate();
             }
         }
@@ -206,6 +218,8 @@ namespace WinformUi.Controls
             set
             {
                 _spacing = Math.Max(0, value);
+                _metricsDirty = true;
+                ClampScroll();
                 Invalidate();
             }
         }
@@ -219,6 +233,8 @@ namespace WinformUi.Controls
             set
             {
                 _stretchTiles = value;
+                _metricsDirty = true;
+                ClampScroll();
                 Invalidate();
             }
         }
@@ -276,13 +292,15 @@ namespace WinformUi.Controls
 
         private int _cachedCount = -1;
         private int _cachedWidth = -1;
+        private int _cachedDpi = -1;
+        private bool _metricsDirty = true;
         private int _cachedCols;
         private Size _cachedCell;
         private int _cachedSpacing;
 
         private void ComputeGridMetrics(out int cols, out Size cell, out int spacing)
         {
-            if (_cachedCount == Count && _cachedWidth == Width)
+            if (!_metricsDirty && _cachedCount == Count && _cachedWidth == Width && _cachedDpi == ControlHelper.DpiOf(this))
             {
                 cols = _cachedCols;
                 cell = _cachedCell;
@@ -298,6 +316,8 @@ namespace WinformUi.Controls
             int cellW = StretchTiles ? (available - (c - 1) * s) / c : tileW;
             var size = new Size(Math.Max(1, cellW), tileH);
 
+            _metricsDirty = false;
+            _cachedDpi = ControlHelper.DpiOf(this);
             _cachedCount = Count;
             _cachedWidth = Width;
             _cachedCols = c;
@@ -579,7 +599,8 @@ namespace WinformUi.Controls
             _cachedCount = -1;
             if (_selectedIndex >= _items.Count)
             {
-                _selectedIndex = _items.Count - 1;
+                // Through the property: a shrinking list drops a row the host is still reading.
+                SelectedIndex = Math.Min(_selectedIndex, _items.Count - 1);
             }
 
             ClampScroll();

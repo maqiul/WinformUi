@@ -7,8 +7,8 @@ namespace WinformUi.Controls
 {
     /// <summary>
     /// Fluent notification-area (system tray) icon component: tooltip, icon,
-    /// themed context menu, balloon tips and per-button click events, mirroring
-    /// the reference NotifyIcon API on top of the Win32 shell tray.
+    /// themed context menu, and per-button click events, layered on top of the
+    /// Win32 shell tray.
     /// </summary>
     [DefaultEvent("LeftClick")]
     public class FluentNotifyIcon : Component
@@ -19,6 +19,8 @@ namespace WinformUi.Controls
         private bool _menuOnRightClick = true;
         private string _tooltipText = string.Empty;
         private TimeSpan _balloonTimeout = TimeSpan.FromSeconds(3);
+        private Icon _builtIcon;
+        private IntPtr _builtHandle = IntPtr.Zero;
 
         public FluentNotifyIcon()
         {
@@ -49,17 +51,55 @@ namespace WinformUi.Controls
         public Icon Icon
         {
             get { return _notify.Icon; }
-            set { _notify.Icon = value; }
+            set
+            {
+                // An icon handed in by the caller belongs to the caller; only the one SetIcon built
+                // is ours to destroy.
+                _notify.Icon = value;
+                ReleaseBuiltIcon();
+            }
         }
 
         /// <summary>Convenience: builds an Icon from a bitmap and assigns it.</summary>
         public void SetIcon(Bitmap bitmap)
         {
-            Icon previous = _notify.Icon;
-            _notify.Icon = bitmap == null ? null : Icon.FromHandle(bitmap.GetHicon());
-            if (previous != null && !ReferenceEquals(previous, SystemIcons.Application))
+            if (bitmap == null)
             {
-                previous.Dispose();
+                _notify.Icon = null;
+                ReleaseBuiltIcon();
+                return;
+            }
+
+            // GetHicon allocates an unmanaged icon that Icon.FromHandle merely wraps, so the handle
+            // has to be destroyed by hand once the icon is replaced. The replacement goes up first so
+            // the tray never shows the stock glyph between the two writes.
+            IntPtr handle = bitmap.GetHicon();
+            Icon icon = Icon.FromHandle(handle);
+            _notify.Icon = icon;
+            ReleaseBuiltIcon();
+            _builtHandle = handle;
+            _builtIcon = icon;
+        }
+
+        private void ReleaseBuiltIcon()
+        {
+            if (_builtIcon != null)
+            {
+                // Only the icon the tray is still showing has to be withdrawn; once a replacement is
+                // already assigned, dropping this one must not reach over and clear it.
+                if (ReferenceEquals(_notify.Icon, _builtIcon))
+                {
+                    _notify.Icon = null;
+                }
+
+                _builtIcon.Dispose();
+                _builtIcon = null;
+            }
+
+            if (_builtHandle != IntPtr.Zero)
+            {
+                WinformUi.Interop.NativeMethods.DestroyIcon(_builtHandle);
+                _builtHandle = IntPtr.Zero;
             }
         }
 
@@ -100,6 +140,7 @@ namespace WinformUi.Controls
             }
         }
 
+        /// <summary>How long <see cref="ShowBalloonTip(string,string,ToolTipIcon)"/> keeps the balloon up.</summary>
         [Category("Behavior")]
         [DefaultValue(typeof(TimeSpan), "00:00:03")]
         public TimeSpan BalloonTimeout
@@ -135,6 +176,12 @@ namespace WinformUi.Controls
         public void ShowBalloonTip(TimeSpan timeout)
         {
             _notify.ShowBalloonTip((int)timeout.TotalMilliseconds);
+        }
+
+        /// <summary>Shows a balloon for as long as <see cref="BalloonTimeout"/> says.</summary>
+        public void ShowBalloonTip(string title, string message, ToolTipIcon icon = ToolTipIcon.Info)
+        {
+            ShowBalloonTip(_balloonTimeout, title, message, icon);
         }
 
         public void ShowBalloonTip(TimeSpan timeout, string title, string message, ToolTipIcon icon = ToolTipIcon.Info)
@@ -193,6 +240,7 @@ namespace WinformUi.Controls
 
         private void FocusMainWindow()
         {
+            Form target = null;
             foreach (Form form in Application.OpenForms)
             {
                 if (!form.IsHandleCreated || form is FluentToastHost)
@@ -200,14 +248,30 @@ namespace WinformUi.Controls
                     continue;
                 }
 
-                if (form.WindowState == FormWindowState.Minimized)
+                // A tray app keeps a hidden helper window open, and Activate() on one of those does
+                // nothing at all: the window the user can see is the one to bring forward.
+                if (target == null || (form.Visible && !target.Visible))
                 {
-                    form.WindowState = FormWindowState.Normal;
+                    target = form;
                 }
+            }
 
-                form.Activate();
+            if (target == null)
+            {
                 return;
             }
+
+            if (target.WindowState == FormWindowState.Minimized)
+            {
+                target.WindowState = FormWindowState.Normal;
+            }
+
+            if (!target.Visible)
+            {
+                target.Show();
+            }
+
+            target.Activate();
         }
 
         private static string Truncate(string value, int max)
@@ -219,7 +283,10 @@ namespace WinformUi.Controls
         {
             if (disposing)
             {
+                // Out of the tray first: nulling the icon of a visible NotifyIcon makes WinForms
+                // paint the stock application glyph in its place, which the user would see flash.
                 _notify.Visible = false;
+                ReleaseBuiltIcon();
                 _notify.Dispose();
             }
 
@@ -227,6 +294,6 @@ namespace WinformUi.Controls
         }
     }
 
-    /// <summary>Delegate for tray icon click events, matching the reference routed style.</summary>
+    /// <summary>Delegate for tray icon click events, routed per mouse button.</summary>
     public delegate void RoutedNotifyIconEventHandler(object sender, EventArgs e);
 }

@@ -141,7 +141,7 @@ namespace WinformUi.Theming
 
         public static FluentPalette CreateLight()
         {
-            return new FluentPalette
+            var palette = new FluentPalette
             {
                 Theme = ApplicationTheme.Light,
                 ApplicationBackground = C("#FFFAFAFA"),
@@ -240,11 +240,16 @@ namespace WinformUi.Theming
                 SystemFillSolidAttentionBackground = C("#F7F7F7"),
                 SystemFillSolidNeutralBackground = C("#F3F3F3"),
             };
+
+            // The accent block is otherwise only filled by ApplicationThemeManager, which leaves
+            // anyone holding a palette from this factory with invisible accent surfaces.
+            AccentColor.FillAccent(palette, AccentColor.Default);
+            return palette;
         }
 
         public static FluentPalette CreateDark()
         {
-            return new FluentPalette
+            var palette = new FluentPalette
             {
                 Theme = ApplicationTheme.Dark,
                 ApplicationBackground = C("#FF202020"),
@@ -343,6 +348,9 @@ namespace WinformUi.Theming
                 SystemFillSolidAttentionBackground = C("#2E2E2E"),
                 SystemFillSolidNeutralBackground = C("#2E2E2E"),
             };
+
+            AccentColor.FillAccent(palette, AccentColor.Default);
+            return palette;
         }
     }
 }

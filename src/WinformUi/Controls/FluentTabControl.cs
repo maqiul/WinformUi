@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
@@ -11,9 +12,10 @@ namespace WinformUi.Controls
     /// <summary>A tab page in <see cref="FluentTabControl"/>.</summary>
     public class FluentTabPage
     {
-        public string Text { get; set; }
-        public Control Content { get; set; }
-        public object Tag { get; set; }
+        private string _text;
+        private Control _content;
+
+        internal FluentTabControl Owner;
 
         public FluentTabPage()
         {
@@ -23,6 +25,99 @@ namespace WinformUi.Controls
         {
             Text = text;
             Content = content;
+        }
+
+        /// <summary>Header caption; editing a page that is already in a tab strip repaints it.</summary>
+        public string Text
+        {
+            get { return _text; }
+            set
+            {
+                if (_text != value)
+                {
+                    _text = value;
+                    Owner?.PagesChanged();
+                }
+            }
+        }
+
+        /// <summary>
+        /// The surface shown while this page is selected; assigning it to a page that is already
+        /// in a tab strip puts the new control under the strip and hides the old one.
+        /// </summary>
+        public Control Content
+        {
+            get { return _content; }
+            set
+            {
+                if (_content != value)
+                {
+                    Control previous = _content;
+                    _content = value;
+                    Owner?.PageSurfaceChanged(this, previous);
+                }
+            }
+        }
+
+        public object Tag { get; set; }
+    }
+
+    /// <summary>Pages of a <see cref="FluentTabControl"/>; every edit wires the surfaces into the strip.</summary>
+    public sealed class FluentTabPageCollection : Collection<FluentTabPage>
+    {
+        private readonly FluentTabControl _owner;
+
+        internal FluentTabPageCollection(FluentTabControl owner)
+        {
+            _owner = owner;
+        }
+
+        /// <summary>Adds several pages and refreshes the strip once.</summary>
+        public void AddRange(IEnumerable<FluentTabPage> pages)
+        {
+            if (pages == null)
+            {
+                return;
+            }
+
+            foreach (FluentTabPage page in pages)
+            {
+                Add(page);
+            }
+        }
+
+        protected override void InsertItem(int index, FluentTabPage item)
+        {
+            base.InsertItem(index, item);
+            _owner.PageAdded(item, index);
+        }
+
+        protected override void RemoveItem(int index)
+        {
+            FluentTabPage item = this[index];
+            bool wasSelected = index == _owner.SelectedIndexValue;
+            base.RemoveItem(index);
+            _owner.PageRemoved(item, index, wasSelected);
+        }
+
+        protected override void SetItem(int index, FluentTabPage item)
+        {
+            FluentTabPage previous = this[index];
+            bool wasSelected = index == _owner.SelectedIndexValue;
+            base.SetItem(index, item);
+            _owner.PageRemoved(previous, index, wasSelected);
+            _owner.PageAdded(item, index);
+        }
+
+        protected override void ClearItems()
+        {
+            foreach (FluentTabPage page in Items)
+            {
+                _owner.Detach(page);
+            }
+
+            base.ClearItems();
+            _owner.StripCleared();
         }
     }
 
@@ -34,7 +129,7 @@ namespace WinformUi.Controls
     {
         private const int HeaderHeight = 36;
 
-        private readonly List<FluentTabPage> _tabPages = new List<FluentTabPage>();
+        private readonly FluentTabPageCollection _tabPages;
         private ThemeSubscription _themeSubscription;
         private int _selectedIndex = -1;
         private int _hoverIndex = -1;
@@ -46,14 +141,16 @@ namespace WinformUi.Controls
 
         public FluentTabControl()
         {
+            _tabPages = new FluentTabPageCollection(this);
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
             Font = FluentTypography.Body;
             Size = new Size(400, 250);
         }
 
+        /// <summary>The pages; adding one puts its content under the header and selecting it shows it.</summary>
         [Browsable(false)]
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-        public List<FluentTabPage> TabPages => _tabPages;
+        public FluentTabPageCollection TabPages => _tabPages;
 
         [DefaultValue(-1)]
         [Category("Fluent")]
@@ -79,21 +176,117 @@ namespace WinformUi.Controls
         {
             var page = new FluentTabPage(text, content);
             _tabPages.Add(page);
-            if (content != null)
+            return page;
+        }
+
+        internal int SelectedIndexValue => _selectedIndex;
+
+        /// <summary>Takes ownership of a page that entered the strip: its surface becomes a child.</summary>
+        internal void PageAdded(FluentTabPage page, int index)
+        {
+            if (page == null)
             {
-                content.Dock = DockStyle.None;
-                content.Visible = false;
-                Controls.Add(content);
+                return;
             }
 
+            page.Owner = this;
+            Attach(page);
             if (_selectedIndex < 0)
             {
-                SelectedIndex = 0;
+                _selectedIndex = 0;
+                OnSelectedIndexChanged(EventArgs.Empty);
             }
 
+            PagesChanged();
+        }
+
+        /// <summary>Gives up a page that left the strip, so its surface does not linger over the rest.</summary>
+        internal void PageRemoved(FluentTabPage page, int index, bool wasSelected)
+        {
+            if (page == null)
+            {
+                return;
+            }
+
+            page.Owner = null;
+            Detach(page);
+            if (_tabPages.Count == 0)
+            {
+                _selectedIndex = -1;
+                if (wasSelected)
+                {
+                    OnSelectedIndexChanged(EventArgs.Empty);
+                }
+            }
+            else if (wasSelected)
+            {
+                _selectedIndex = Math.Min(index, _tabPages.Count - 1);
+                OnSelectedIndexChanged(EventArgs.Empty);
+            }
+            else if (_selectedIndex > index)
+            {
+                _selectedIndex--;
+            }
+
+            PagesChanged();
+        }
+
+        internal void StripCleared()
+        {
+            if (_selectedIndex != -1)
+            {
+                _selectedIndex = -1;
+                OnSelectedIndexChanged(EventArgs.Empty);
+            }
+
+            PagesChanged();
+        }
+
+        /// <summary>A page swapped its surface in from outside the collection.</summary>
+        internal void PageSurfaceChanged(FluentTabPage page, Control previous)
+        {
+            // The field already holds the new control by the time this runs, so the caller hands
+            // over what was displaced; releasing the current one would leave the old surface behind.
+            if (previous != null && previous.Parent == this)
+            {
+                Controls.Remove(previous);
+            }
+
+            Attach(page);
+            PagesChanged();
+        }
+
+        private void Attach(FluentTabPage page)
+        {
+            Control content = page.Content;
+            if (content == null)
+            {
+                return;
+            }
+
+            content.Dock = DockStyle.None;
+            content.Visible = false;
+            if (content.Parent != this)
+            {
+                Controls.Add(content);
+            }
+        }
+
+        internal void Detach(FluentTabPage page)
+        {
+            Control content = page == null ? null : page.Content;
+            if (content != null && content.Parent == this)
+            {
+                Controls.Remove(content);
+            }
+        }
+
+        /// <summary>Re-lays the surfaces into the body, fixes which one is shown and repaints the headers.</summary>
+        internal void PagesChanged()
+        {
+            UpdateContentVisibility();
             LayoutContent();
             Invalidate();
-            return page;
         }
 
         protected virtual void OnSelectedIndexChanged(EventArgs e)
@@ -290,11 +483,60 @@ namespace WinformUi.Controls
         }
     }
 
+    /// <summary>Path items of a <see cref="FluentBreadcrumbBar"/>; every edit repaints the bar.</summary>
+    public sealed class FluentBreadcrumbItemCollection : Collection<string>
+    {
+        private readonly FluentBreadcrumbBar _owner;
+
+        internal FluentBreadcrumbItemCollection(FluentBreadcrumbBar owner)
+        {
+            _owner = owner;
+        }
+
+        /// <summary>Appends several items and repaints once.</summary>
+        public void AddRange(IEnumerable<string> items)
+        {
+            if (items == null)
+            {
+                return;
+            }
+
+            foreach (string item in items)
+            {
+                Add(item);
+            }
+        }
+
+        protected override void InsertItem(int index, string item)
+        {
+            base.InsertItem(index, item);
+            _owner.Invalidate();
+        }
+
+        protected override void RemoveItem(int index)
+        {
+            base.RemoveItem(index);
+            _owner.Invalidate();
+        }
+
+        protected override void SetItem(int index, string item)
+        {
+            base.SetItem(index, item);
+            _owner.Invalidate();
+        }
+
+        protected override void ClearItems()
+        {
+            base.ClearItems();
+            _owner.Invalidate();
+        }
+    }
+
     /// <summary>Fluent breadcrumb bar: chevron-separated path items.</summary>
     [System.ComponentModel.ToolboxItem(true)]
     public class FluentBreadcrumbBar : FluentControlBase
     {
-        private readonly List<string> _items = new List<string>();
+        private readonly FluentBreadcrumbItemCollection _items;
         private int _hoverIndex = -1;
         private readonly List<RectangleF> _itemRects = new List<RectangleF>();
 
@@ -302,14 +544,16 @@ namespace WinformUi.Controls
 
         public FluentBreadcrumbBar()
         {
+            _items = new FluentBreadcrumbItemCollection(this);
             Size = new Size(300, 28);
             Cursor = Cursors.Hand;
             TabStop = false;
         }
 
+        /// <summary>The path, left to right; the last item renders as the current location.</summary>
         [Browsable(false)]
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-        public List<string> Items => _items;
+        public FluentBreadcrumbItemCollection Items => _items;
 
         public void SetPath(params string[] items)
         {

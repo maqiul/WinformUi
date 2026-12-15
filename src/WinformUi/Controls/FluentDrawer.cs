@@ -25,7 +25,7 @@ namespace WinformUi.Controls
 
     /// <summary>
     /// Sliding side panel: lays over its container from one edge, optionally dimming the
-    /// content behind it with a click-away scrim (the reference Drawer).
+    /// content behind it with a click-away scrim.
     /// </summary>
     [ToolboxItem(true)]
     [DefaultEvent("Opened")]
@@ -480,10 +480,14 @@ namespace WinformUi.Controls
 
         private void OnParentSizeChanged(object sender, EventArgs e)
         {
-            ApplyBounds(_isOpen || (_animating && _opening) ? 1f : 0f);
-            if (_isOpen && _scrim != null)
+            // A resize in the middle of a slide keeps the panel where the animation left it;
+            // jumping to an end position for one frame reads as a flicker.
+            float along = _animating ? _along : (_isOpen ? 1f : 0f);
+            ApplyBounds(along);
+            if (_scrim != null)
             {
                 _scrim.CaptureFrom(Parent);
+                _scrim.SetAlpha(ScrimAlpha(along));
             }
         }
 

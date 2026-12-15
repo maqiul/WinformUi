@@ -187,19 +187,19 @@ Controls.Add(drop);
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| Items | IList | 空的 List&lt;object&gt; | 分段内容,可直接 Add 也可整体替换(替换会清空选择)。已设置 DataSource 时赋值抛 InvalidOperationException。 |
+| Items | IList | 空的 FluentItemList | 分段内容,可直接 Add 也可整体替换(替换会清空选择,原焦点段随之触发一次 `SelectedIndexChanged`)。默认列表会自报修改:直接在 Items 上增删改会自动重绘并校对状态,越界的活动索引被剔除、越界的焦点段经公开的 `SelectedIndex` 属性清空(触发一次事件),分段矩形同时立即重算;批量方法整批只上报一次,批量填充只重绘一次。已设置 DataSource 时赋值抛 InvalidOperationException。给 Items 赋外部列表时,该列表的修改控件感知不到,改完需调用 `RefreshItems()`。 |
 | DataSource | object | null | 数据源:IList、IListSource、IEnumerable、DataTable、DataSet、BindingSource 等。 |
 | DataMember | string | "" | 绑定 DataSet 时指定表名。 |
 | DisplayMember | string | "" | 用作分段文本的项属性名;为空时取 ToString();TextSelector 优先于它。 |
 | ValueMember | string | "" | 用作 SelectedValue 的项属性名;为空时 SelectedValue 即项本身。 |
-| SelectedValue | object | null(未选中时) | 焦点段的 ValueMember 值;赋值按值定位并选中对应分段,赋 null 等价于取消选中。 |
+| SelectedValue | object | null(未选中时) | 焦点段的 ValueMember 值;赋值按值定位并选中对应分段,赋 null 或一个任何分段都匹配不到的值都会清空选中(原先有焦点段时照常通知一次)。 |
 | TextSelector | Func&lt;object, string&gt; | null | 自定义每段文本的提取函数。 |
 | Appearance | ControlAppearance | ControlAppearance.Primary | 活动段的填充风格;Primary 为强调色实心药丸,其余值(含 Secondary)为中性浅色底。 |
 | SelectionMode | FluentButtonGroupSelectionMode | FluentButtonGroupSelectionMode.Single | 单选或多选;切换模式会清空当前选择。 |
 | CornerRadius | float | FluentGraphics.ControlCornerRadius(4f) | 外壳圆角,赋值钳制到非负;内段圆角自动减 1px。 |
-| SelectedIndex | int | -1 | 焦点段索引;赋值会把活动集合重置为"仅该段",越界自动钳制。 |
+| SelectedIndex | int | -1 | 焦点段索引;赋值会把活动集合重置为"仅该段",越界自动钳制;选择因集合变化而失效时也走这条属性路径清空。 |
 | SelectedItem | object | null | 焦点段对应的项;赋值等价于按 IndexOf 设置 SelectedIndex。 |
-| ActiveIndices | IEnumerable&lt;int&gt; | 空集合 | 只读,当前处于活动状态的段索引。 |
+| ActiveIndices | IEnumerable&lt;int&gt; | 空集合 | 只读,当前处于活动状态的段索引;每次读取返回一份快照,调用方把它留在手里不会看到集合被控件后续改动改写。 |
 | ActiveItems | IList | 空集合 | 只读,活动段对应的项,按索引升序排列。 |
 
 `FluentButtonGroupSelectionMode`:
@@ -223,6 +223,7 @@ Controls.Add(drop);
 | bool GetItemActive(int index) | 该段是否处于活动状态;index 为负返回 false。 |
 | void SetItemActive(int index, bool value) | 代码设置某段的活动状态;index 越界抛 ArgumentOutOfRangeException;Single 模式下等价于设置 SelectedIndex。 |
 | Size GetPreferredSize(Size) | 按各段内容宽度累加,最小 62 宽、高度取 Max(30, 字体高 + 16)。 |
+| void RefreshItems() | 重读 Items 列表,执行同款选择校对并立即重排分段矩形、重绘;编辑过赋值给 Items 的外部列表后调用。 |
 
 ### 示例
 
@@ -267,10 +268,12 @@ Controls.Add(filters);
 
 - 默认尺寸 240x34、手型光标、背景透明。外壳内边距 3px、段间 1px、每段最小宽 56px、文本左右各留 14px;段宽先按内容分配再拉伸填满控件宽度,空间不足时改为等宽并用省略号裁剪文本。控件不启用自动尺寸,请按项数给足 `Width`。
 - 选择状态有两套口径:`SelectedIndex` 记录"焦点段",`ActiveIndices`/`ActiveItems` 才是视觉上的活动集合。Single 模式下两者始终一致;Multiple 模式下点击同样增删活动集合,并且 `SelectedIndex` 跟随最后一次被切开的段;把当前焦点段关掉时,它退到剩余活动段中最小的索引,全部关掉后为 -1。每次焦点段变化都会触发 `SelectedIndexChanged`,所以订阅者总能用 `SelectedIndex` 指回一个活动段。
-- 以下操作会静默清空选择、且不触发 `SelectedIndexChanged`:替换 `Items`、更换 `DataSource` 导致底层列表对象变化、切换 `SelectionMode`。绑定态下仅增删项时只剔除越界索引,不重置选择。
+- 选择被集合变化取消时走 `SelectedIndex` 属性路径:清空活动集合并通知一次 `SelectedIndexChanged`(本来就没有焦点段时不产生变化,也就不触发)。触发场景:替换 `Items`、更换 `DataSource` 导致底层列表对象变化、切换 `SelectionMode`,以及绑定态下列表收缩到当前焦点段越界。绑定态下增删项时,位置仍有效的焦点段保持不变,只有越界的活动索引被剔除。赋 `SelectedValue` 时任何分段都匹配不到也走同一条路径,不会保留旧选中按钮。
 - 键盘:Left/Right 移动焦点段(Right 到末段后回到第 0 段,Left 到第 0 段为止),Enter/Space 切换焦点段的活动状态并触发 `ItemClicked`;获得焦点且显示焦点框时会绘制焦点视觉。`TabStop` 默认 true。
 - 禁用态下不响应悬停,活动段文字色在 Primary 外观下用 TextOnAccentDisabled,其余用 TextFillDisabled。
 - 数据绑定语义与设计器智能标记与 FluentListBox 一致,详见《集合与数据控件参考》。
+- 绑定源或 `Items` 变化后分段矩形会立即重排,即使此时还没发生重绘,紧随其后的点击也能命中正确的分段。
+- 默认的 `Items` 集合是 `FluentItemList`:逐项增删改和 `AddRange`/`InsertRange`/`RemoveRange`/`Sort` 等批量方法都会上报给控件,整批只上报一次,批量填充只重绘一次;列表缩短时越界的活动索引被剔除,越界的焦点段经公开的 `SelectedIndex` 属性清空并触发一次 `SelectedIndexChanged`。给 `Items` 赋值的外部列表其修改控件感知不到,改完调用 `RefreshItems()`。
 
 ## FluentProgressButton
 
@@ -626,6 +629,7 @@ Controls.Add(showOnly);
 
 - 鼠标悬停时以强调色预览将要选中的星数,离开后恢复实际值;左键点击第 N 颗星即把 `Value` 设为 N。
 - 星星尺寸由控件大小自动推算(`Min(Height-4, (Width-4)/Maximum)`),默认尺寸 140x28;修改 `Maximum` 后建议同步加宽控件。
+- 调小 `Maximum` 时,超出的评分会被夹回新上限并触发 `ValueChanged`,指向已消失星星的悬停预览也会一并清除,不会残留半截高亮。
 
 ## FluentThumbRate
 
@@ -770,8 +774,8 @@ Controls.Add(typed);
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| Gap | int | 6 | 芯片之间的水平与垂直间距(像素);赋值钳制到非负并立即重排。 |
-| MaxRows | int | 0 | 行数上限,0 表示不限行数、全部显示;赋值钳制到非负并重排。 |
+| Gap | int | 6 | 芯片之间的水平与垂直间距(像素);赋值钳制到非负,立即重排并重绘容器表面。 |
+| MaxRows | int | 0 | 行数上限,0 表示不限行数、全部显示;赋值钳制到非负,重排并重绘容器表面。 |
 | CanRemoveTags | bool | true | 容器级移除策略,施加到所有未显式设置过 CanRemove 的芯片。 |
 | Tags | ReadOnlyCollection&lt;FluentTag&gt; | 空集合 | 只读视图,当前托管的标签列表;任何增删操作都会抛 `NotSupportedException`。 |
 | HiddenCount | int | 0 | 只读,被收进 `+N` 芯片的标签数量。 |
@@ -833,6 +837,6 @@ Controls.Add(editable);
 - `Tags` 返回 `ReadOnlyCollection<FluentTag>` 快照式视图,任何增删都会抛 `NotSupportedException`;要改集合请用 `AddTag`/`RemoveTag` 或直接操作 `Controls`。
 - 布局按 `Width - Padding` 判定换行:仅由容器宽度和 `MaxRows` 决定,与容器 `Height` 无关。高度不足时后面的行会被裁掉,需要自己给足高度。
 - 达到 `MaxRows` 时在末行剩余位置画 `+N`(N = HiddenCount,最小宽 34px、高度取当前行高且不小于 22px),并把其余芯片 `Visible = false`。若末行已无空间容纳该芯片,溢出芯片会占用最后一个已放置标签的矩形并把它隐藏(仅有一个标签时退化为从 Padding.Left 起画)。
-- 溢出芯片只是绘制在容器表面,不是子控件:它只在 `HiddenCount > 0` 时可点,且点击不会自动展开,请在 `OverflowClicked` 里自行放宽 `MaxRows` 或加高容器。
+- 溢出芯片只是绘制在容器表面,不是子控件:它只在 `HiddenCount > 0` 时可点,且点击不会自动展开,请在 `OverflowClicked` 里自行放宽 `MaxRows` 或加高容器。也正因为由容器绘制,改 `Gap` 与改 `MaxRows` 一样会在重排之外整体重绘容器,溢出片跟着搬到新位置。
 - 移除按钮显隐遵循"芯片显式赋值优先":容器 `CanRemoveTags` 只影响未单独设置过 `CanRemove` 的芯片,已设置过的保持自己的值。
 - 容器开启双缓冲与 UserPaint,背景透明,订阅主题变化后自动重绘;芯片的实际高度取 `FluentTag.GetPreferredSize` 的行高,同一行内标签高度会被拉齐到该行最大值。

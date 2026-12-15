@@ -17,6 +17,9 @@ namespace WinformUi.Controls
     {
         private const int WM_MOUSEACTIVATE = 0x0021;
         private const int MA_NOACTIVATE = 3;
+        private ThemeSubscription _themeSubscription;
+        private Color _surface = Color.Empty;
+        private Region _roundedRegion;
 
         public FluentPopupForm()
         {
@@ -25,6 +28,7 @@ namespace WinformUi.Controls
             StartPosition = FormStartPosition.Manual;
             TopMost = true;
             BackColor = ApplicationThemeManager.Palette.AcrylicBackgroundFillDefault;
+            _surface = BackColor;
             Font = FluentTypography.Body;
             KeyPreview = true;
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -33,6 +37,38 @@ namespace WinformUi.Controls
         /// <summary>When true the popup keeps focus on its owner (used for suggestion lists while typing).</summary>
         [DefaultValue(false)]
         public bool NoActivate { get; set; }
+
+        /// <summary>
+        /// A popup that is meant to leave the caret where it is has to appear without taking it.
+        /// WM_MOUSEACTIVATE only answers the clicks that arrive afterwards; the show itself would
+        /// move the focus away from the owner and close a list the caller was typing into.
+        /// </summary>
+        protected override bool ShowWithoutActivation
+        {
+            get { return NoActivate; }
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            if (_themeSubscription == null)
+            {
+                _themeSubscription = new ThemeSubscription(this, OnThemeChanged);
+            }
+        }
+
+        /// <summary>Follows the palette unless the host repainted the surface itself.</summary>
+        private void OnThemeChanged()
+        {
+            Color next = ApplicationThemeManager.Palette.AcrylicBackgroundFillDefault;
+            if (_surface.Equals(BackColor))
+            {
+                BackColor = next;
+            }
+
+            _surface = next;
+            Invalidate();
+        }
 
         protected override CreateParams CreateParams
         {
@@ -61,9 +97,15 @@ namespace WinformUi.Controls
 
         private void ApplyRoundedRegion()
         {
-            using (var path = FluentGraphics.RoundedRect(new RectangleF(0, 0, Width, Height), FluentGraphics.PopupCornerRadius))
+            RegionOwner.Apply(this, ref _roundedRegion, new RectangleF(0, 0, Width, Height), FluentGraphics.PopupCornerRadius);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (disposing)
             {
-                Region = new Region(path);
+                RegionOwner.Release(ref _roundedRegion);
             }
         }
 
@@ -111,22 +153,30 @@ namespace WinformUi.Controls
         /// <summary>Positions the popup below (or above) the anchor, keeping it on screen.</summary>
         public void ShowBelow(Control anchor, int popupHeight, int popupWidth = 0)
         {
-            Screen screen = Screen.FromControl(anchor);
-            Point location = anchor.PointToScreen(new Point(0, anchor.Height));
-            int width = popupWidth > 0 ? popupWidth : Math.Max(anchor.Width, 120);
-
-            if (location.Y + popupHeight > screen.WorkingArea.Bottom)
-            {
-                location = anchor.PointToScreen(new Point(0, -popupHeight));
-            }
-
-            if (location.X + width > screen.WorkingArea.Right)
-            {
-                location.X = screen.WorkingArea.Right - width;
-            }
-
-            Bounds = new Rectangle(location, new Size(width, popupHeight));
+            Bounds = PlacePopup(anchor, popupHeight, popupWidth);
             Show(anchor.FindForm());
+        }
+
+        /// <summary>
+        /// Where the popup goes: under the anchor unless the work area has no room there, and inside
+        /// the work area either way. Flipping above is no good on a short screen, and a list wider
+        /// than the monitor cannot be reached at either end, so both get held to the work area.
+        /// </summary>
+        private Rectangle PlacePopup(Control anchor, int popupHeight, int popupWidth)
+        {
+            Rectangle work = Screen.FromControl(anchor).WorkingArea;
+            Point below = anchor.PointToScreen(new Point(0, anchor.Height));
+            Point above = anchor.PointToScreen(new Point(0, -popupHeight));
+            int height = Math.Min(Math.Max(popupHeight, 1), work.Height);
+            int width = popupWidth > 0 ? popupWidth : Math.Max(anchor.Width, 120);
+            width = Math.Min(width, work.Width);
+            Point location = below.Y + height <= work.Bottom ? below : above;
+
+            location.Y = Math.Min(location.Y, work.Bottom - height);
+            location.X = Math.Min(location.X, work.Right - width);
+            location.Y = Math.Max(location.Y, work.Top);
+            location.X = Math.Max(location.X, work.Left);
+            return new Rectangle(location, new Size(width, height));
         }
     }
 
@@ -156,7 +206,7 @@ namespace WinformUi.Controls
             BackColor = Color.Transparent;
 
             _binding = new ListBinding(this);
-            _binding.UnboundItems = _items;
+            _items = _binding.CreateUnboundList();
             _binding.ListChanged += OnBindingListChanged;
             _binding.PositionChanged += (s, e) => SelectedIndex = _binding.Position;
         }
@@ -180,7 +230,7 @@ namespace WinformUi.Controls
                     throw new InvalidOperationException("Items collection cannot be modified when the DataSource property is set.");
                 }
 
-                _binding.UnboundItems = value ?? new List<object>();
+                _binding.UnboundItems = value ?? _binding.CreateUnboundList();
                 _items = _binding.UnboundItems;
                 _scrollOffset = 0;
                 Invalidate();
@@ -267,6 +317,10 @@ namespace WinformUi.Controls
                         return;
                     }
                 }
+
+                // Nothing carries that value: clear the selection rather than leave the caller reading
+                // an item they never asked for.
+                SelectedIndex = -1;
             }
         }
 
@@ -326,6 +380,16 @@ namespace WinformUi.Controls
             return _binding.GetItemText(item);
         }
 
+        /// <summary>
+        /// Re-reads the item list after an edit this control cannot observe — a change through
+        /// the indexer, or a mutation of a list assigned to <see cref="Items" /> — reconciling
+        /// selection and repaint with the current contents.
+        /// </summary>
+        public void RefreshItems()
+        {
+            OnBindingListChanged(this, EventArgs.Empty);
+        }
+
         private void OnBindingListChanged(object sender, EventArgs e)
         {
             IList current = _binding.CurrentItems;
@@ -341,7 +405,9 @@ namespace WinformUi.Controls
             }
             else if (_selectedIndex >= _items.Count)
             {
-                _selectedIndex = -1;
+                // Through the property, so the host sees the selection it lost when the
+                // bound list shrank under it.
+                SelectedIndex = -1;
             }
 
             Invalidate();

@@ -84,7 +84,7 @@ namespace WinformUi.Controls
             }
         }
 
-        /// <summary>Copies the source text to the clipboard, like the reference copy button.</summary>
+        /// <summary>Copies the source text to the clipboard.</summary>
         public void CopySourceToClipboard()
         {
             if (!string.IsNullOrEmpty(base.Text))
@@ -240,12 +240,13 @@ namespace WinformUi.Controls
         }
 
         private static string _codeFamily;
+        private static FontFamily _resolved;
 
         private static FontFamily ResolveCodeFamily()
         {
-            if (_codeFamily != null)
+            if (_resolved != null)
             {
-                return _codeFamily == "__default__" ? null : GetFont(_codeFamily);
+                return _resolved;
             }
 
             using (var installed = new InstalledFontCollection())
@@ -271,7 +272,8 @@ namespace WinformUi.Controls
                 _codeFamily = preferred ?? "Courier New";
             }
 
-            return GetFont(_codeFamily);
+            _resolved = GetFont(_codeFamily);
+            return _resolved;
         }
 
         private static FontFamily GetFont(string name)
@@ -286,10 +288,20 @@ namespace WinformUi.Controls
             }
         }
 
+        // One family and one face for the whole process: a FontFamily is an unmanaged handle and a
+        // Font a GDI object, and a page full of code blocks used to leak a pair each.
+        private static Font _sharedFont;
+
         private static Font CodeFont()
         {
+            if (_sharedFont != null)
+            {
+                return _sharedFont;
+            }
+
             FontFamily family = ResolveCodeFamily() ?? FontFamily.GenericMonospace;
-            return new Font(family, 10f, FontStyle.Regular, GraphicsUnit.Point);
+            _sharedFont = new Font(family, 10f, FontStyle.Regular, GraphicsUnit.Point);
+            return _sharedFont;
         }
     }
 }

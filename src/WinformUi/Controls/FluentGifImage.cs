@@ -10,7 +10,7 @@ namespace WinformUi.Controls
 {
     /// <summary>
     /// Animated image host: plays GIF frames inside a rounded, optionally bordered surface and
-    /// can be paused (the reference GifImage).
+    /// can be paused.
     /// </summary>
     [ToolboxItem(true)]
     [DefaultProperty("Image")]

@@ -182,9 +182,8 @@ namespace WinformUi.Controls
     }
 
     /// <summary>
-    /// Slide show: one picture at a time with dots to jump between them and arrows to step, the way the
-    /// reference carousel behaves. Captions are drawn over the image, so a banner strip needs no child
-    /// controls at all.
+    /// Slide show: one picture at a time with dots to jump between them and arrows to step. Captions are drawn over the image, so a banner
+    /// strip needs no child controls at all.
     /// </summary>
     [ToolboxItem(true)]
     [DefaultEvent("SelectedIndexChanged")]
@@ -472,6 +471,10 @@ namespace WinformUi.Controls
                 t = 1d;
                 _animTimer.Stop();
                 _animating = false;
+
+                // The auto timer was parked for the duration of the changeover, so it is the
+                // animation's end that restarts it; otherwise the show stops after one slide.
+                UpdateAutoTimer();
             }
 
             // Cubic ease-out: the slide leaves briskly and settles.
@@ -487,7 +490,7 @@ namespace WinformUi.Controls
         private void UpdateAutoTimer()
         {
             _autoTimer.Stop();
-            if (_autoScroll && _items.Count > 1 && Enabled && IsHandleCreated
+            if (_autoScroll && _items.Count > 1 && Enabled && Visible && IsHandleCreated
                 && !(_pauseOnHover && (IsHovered || _animating)))
             {
                 _autoTimer.Interval = _interval;
@@ -543,13 +546,15 @@ namespace WinformUi.Controls
                 return;
             }
 
-            if (ArrowBounds(true).Contains(e.Location))
+            // Where the arrows would sit is the caller's slide when the arrows are switched off, so
+            // an unguarded hit test turns a click on the picture into a page turn.
+            if (_showArrows && ArrowBounds(true).Contains(e.Location))
             {
                 Previous();
                 return;
             }
 
-            if (ArrowBounds(false).Contains(e.Location))
+            if (_showArrows && ArrowBounds(false).Contains(e.Location))
             {
                 Next();
                 return;
@@ -597,6 +602,21 @@ namespace WinformUi.Controls
         protected override void OnEnabledChanged(EventArgs e)
         {
             base.OnEnabledChanged(e);
+            UpdateAutoTimer();
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            // AutoScroll set in the designer runs before this control has a handle, and a Timer
+            // cannot be armed without one; without this pass the show sits still until some other
+            // property changes.
+            UpdateAutoTimer();
+        }
+
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
             UpdateAutoTimer();
         }
 
@@ -733,7 +753,7 @@ namespace WinformUi.Controls
             bool fade = _transition == FluentCarouselTransition.Fade;
             double alpha = fade ? (incoming ? progress : 1d - progress) : 1d;
             int shift = _transition == FluentCarouselTransition.Slide
-                ? (int)Math.Round(frame.Width * _direction * (incoming ? progress - 1d : progress))
+                ? (int)Math.Round(-frame.Width * _direction * (incoming ? progress - 1d : progress))
                 : 0;
             var bounds = new Rectangle(frame.Left + shift, frame.Top, frame.Width, frame.Height);
             if (bounds.Right <= 0 || bounds.Left >= Width)

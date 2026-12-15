@@ -44,6 +44,13 @@ namespace WinformUi.Drawing
 
         public static void FillRoundedRect(Graphics g, Brush brush, RectangleF bounds, float radius)
         {
+            // GDI+ rejects an empty path and a zero-area gradient rectangle outright, and a control
+            // mid-layout is routinely one pixel wide or not sized at all.
+            if (bounds.Width <= 0f || bounds.Height <= 0f)
+            {
+                return;
+            }
+
             using (var path = RoundedRect(bounds, radius))
             {
                 g.FillPath(brush, path);
@@ -52,6 +59,11 @@ namespace WinformUi.Drawing
 
         public static void DrawRoundedRect(Graphics g, Pen pen, RectangleF bounds, float radius)
         {
+            if (bounds.Width <= 0f || bounds.Height <= 0f)
+            {
+                return;
+            }
+
             using (var path = RoundedRect(bounds, radius))
             {
                 g.DrawPath(pen, path);
@@ -63,6 +75,11 @@ namespace WinformUi.Drawing
         /// </summary>
         public static void DrawElevationBorder(Graphics g, RectangleF bounds, float radius, FluentPalette palette, bool onAccent = false)
         {
+            if (bounds.Width <= 0f || bounds.Height <= 0f)
+            {
+                return;
+            }
+
             Color top = onAccent ? palette.ControlStrokeOnAccentDefault : palette.ControlStrokeSecondary;
             Color bottom = onAccent ? palette.ControlStrokeOnAccentSecondary : palette.ControlStrokeDefault;
 

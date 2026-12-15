@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
@@ -288,20 +289,28 @@ namespace WinformUi.Controls
 
         public void GoBack()
         {
-            if (CanGoBack)
+            if (!CanGoBack)
             {
-                _historyIndex--;
-                NavigateCore(_history[_historyIndex], NavigationMode.Back);
+                return;
             }
+
+            // The pointer moves once the navigation has committed; a page that throws on the way in
+            // would otherwise leave the history one entry off the page on screen.
+            int target = _historyIndex - 1;
+            NavigateCore(_history[target], NavigationMode.Back);
+            _historyIndex = target;
         }
 
         public void GoForward()
         {
-            if (CanGoForward)
+            if (!CanGoForward)
             {
-                _historyIndex++;
-                NavigateCore(_history[_historyIndex], NavigationMode.Forward);
+                return;
             }
+
+            int target = _historyIndex + 1;
+            NavigateCore(_history[target], NavigationMode.Forward);
+            _historyIndex = target;
         }
 
         private void NavigateCore(HistoryEntry entry, NavigationMode mode)
@@ -500,10 +509,12 @@ namespace WinformUi.Controls
             {
                 BeginInvoke((Action)(() =>
                 {
-                    if (CurrentPage != null)
+                    // Another navigation can retire this page before the queued pass runs.
+                    Control page = CurrentPage;
+                    if (page != null && !page.IsDisposed)
                     {
-                        CurrentPage.Invalidate(true);
-                        CurrentPage.Refresh();
+                        page.Invalidate(true);
+                        page.Refresh();
                     }
                 }));
             }
@@ -565,6 +576,45 @@ namespace WinformUi.Controls
     }
 
     /// <summary>A NavigationView menu entry.</summary>
+    /// <summary>
+    /// The items of a <see cref="FluentNavigationView"/> pane. Mutating one repaints the pane, and a
+    /// mutation that drops the selected item clears the selection instead of leaving it dangling.
+    /// </summary>
+    public sealed class FluentNavigationItemCollection : Collection<NavigationViewItem>
+    {
+        private readonly FluentNavigationView _owner;
+        internal FluentNavigationItemCollection(FluentNavigationView owner)
+        {
+            _owner = owner;
+        }
+
+        protected override void InsertItem(int index, NavigationViewItem item)
+        {
+            base.InsertItem(index, item);
+            _owner.ItemsChanged(item);
+        }
+
+        protected override void RemoveItem(int index)
+        {
+            NavigationViewItem removed = this[index];
+            base.RemoveItem(index);
+            _owner.ItemsChanged(removed);
+        }
+
+        protected override void SetItem(int index, NavigationViewItem item)
+        {
+            NavigationViewItem previous = this[index];
+            base.SetItem(index, item);
+            _owner.ItemsChanged(previous);
+        }
+
+        protected override void ClearItems()
+        {
+            base.ClearItems();
+            _owner.ItemsChanged(null);
+        }
+    }
+
     public class NavigationViewItem
     {
         public string Content { get; set; }
@@ -616,11 +666,12 @@ namespace WinformUi.Controls
         private const int ItemHeight = 38;
         private const int HamburgerRowHeight = 48;
 
-        private readonly List<NavigationViewItem> _menuItems = new List<NavigationViewItem>();
-        private readonly List<NavigationViewItem> _footerItems = new List<NavigationViewItem>();
+        private readonly FluentNavigationItemCollection _menuItems;
+        private readonly FluentNavigationItemCollection _footerItems;
         private readonly FluentFrame _frame;
         private ThemeSubscription _themeSubscription;
         private NavigationViewItem _selectedItem;
+        private bool _selfNavigating;
         private int _hoverIndex = -1; // index into combined hit list
         private bool _isPaneOpen = true;
         private int _paneWidth = 220;
@@ -634,18 +685,26 @@ namespace WinformUi.Controls
             Font = FluentTypography.Body;
             Dock = DockStyle.Fill;
 
+            _menuItems = new FluentNavigationItemCollection(this);
+            _footerItems = new FluentNavigationItemCollection(this);
+
             _frame = new FluentFrame { Dock = DockStyle.None };
+            _frame.Navigated += (s, ev) => SyncSelectionWithPage();
             Controls.Add(_frame);
             UpdateFrameBounds();
         }
 
+        /// <summary>The pane items. Adding or removing one repaints the pane; removing the selected
+        /// entry clears the selection.</summary>
         [Browsable(false)]
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-        public List<NavigationViewItem> MenuItems => _menuItems;
+        public FluentNavigationItemCollection MenuItems => _menuItems;
 
+        /// <summary>The items pinned to the bottom of the pane, with the same behaviour as
+        /// <see cref="MenuItems"/>.</summary>
         [Browsable(false)]
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-        public List<NavigationViewItem> FooterMenuItems => _footerItems;
+        public FluentNavigationItemCollection FooterMenuItems => _footerItems;
 
         /// <summary>The content frame; navigate it directly for advanced scenarios.</summary>
         [Browsable(false)]
@@ -723,7 +782,17 @@ namespace WinformUi.Controls
             _selectedItem = item;
             if (navigate && item.TargetPageType != null)
             {
-                _frame.Navigate(item.TargetPageType, item.Tag);
+                // The caller has already chosen the entry, so the page this navigation reaches must
+                // not pull the pill onto a different item that happens to point at the same page.
+                _selfNavigating = true;
+                try
+                {
+                    _frame.Navigate(item.TargetPageType, item.Tag);
+                }
+                finally
+                {
+                    _selfNavigating = false;
+                }
             }
 
             OnSelectionChanged(EventArgs.Empty);
@@ -733,6 +802,75 @@ namespace WinformUi.Controls
         protected virtual void OnSelectionChanged(EventArgs e)
         {
             SelectionChanged?.Invoke(this, e);
+        }
+
+        /// <summary>
+        /// Brings the accent pill along with a page the frame reached on its own (GoBack, GoForward,
+        /// or a Navigate call straight on <see cref="Frame"/>). A page no item points at leaves the
+        /// selection alone, which is what a detail page under a parent entry wants, and so does a
+        /// navigation <see cref="SelectItem"/> started on the caller's behalf.
+        /// </summary>
+        private void SyncSelectionWithPage()
+        {
+            if (_selfNavigating)
+            {
+                return;
+            }
+
+            Type pageType = _frame.CurrentPageType;
+            if (pageType == null)
+            {
+                return;
+            }
+
+            NavigationViewItem match = FindSelectableItem(pageType, _frame.CurrentParameter) ?? FindSelectableItem(pageType, null);
+            if (match == null || ReferenceEquals(match, _selectedItem))
+            {
+                return;
+            }
+
+            _selectedItem = match;
+            OnSelectionChanged(EventArgs.Empty);
+            Invalidate();
+        }
+
+        private NavigationViewItem FindSelectableItem(Type pageType, object parameter)
+        {
+            for (int i = 0; i < _menuItems.Count; i++)
+            {
+                NavigationViewItem item = _menuItems[i];
+                if (IsSelectable(item) && item.TargetPageType == pageType && Equals(item.Tag, parameter))
+                {
+                    return item;
+                }
+            }
+
+            for (int i = 0; i < _footerItems.Count; i++)
+            {
+                NavigationViewItem item = _footerItems[i];
+                if (IsSelectable(item) && item.TargetPageType == pageType && Equals(item.Tag, parameter))
+                {
+                    return item;
+                }
+            }
+
+            return null;
+        }
+
+        private static bool IsSelectable(NavigationViewItem item)
+        {
+            return item != null && !(item is NavigationViewItemHeader) && !(item is NavigationViewItemSeparator);
+        }
+
+        internal void ItemsChanged(NavigationViewItem touched)
+        {
+            if (_selectedItem != null && !_menuItems.Contains(_selectedItem) && !_footerItems.Contains(_selectedItem))
+            {
+                _selectedItem = null;
+                OnSelectionChanged(EventArgs.Empty);
+            }
+
+            Invalidate();
         }
 
         private RectangleF HamburgerRect => new RectangleF(4, 4, 40, 40);

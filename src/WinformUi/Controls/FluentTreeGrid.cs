@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
@@ -32,19 +33,199 @@ namespace WinformUi.Controls
         public HorizontalAlignment TextAlign { get; set; } = HorizontalAlignment.Left;
     }
 
+    /// <summary>Child nodes of a <see cref="FluentTreeGridNode"/>, and the root list of the grid.</summary>
+    public sealed class FluentTreeNodeCollection : Collection<FluentTreeGridNode>
+    {
+        private readonly FluentTreeGridNode _owner;
+
+        internal FluentTreeNodeCollection(FluentTreeGridNode owner)
+        {
+            _owner = owner;
+        }
+
+        /// <summary>Adds several nodes and re-flattens once.</summary>
+        public void AddRange(IEnumerable<FluentTreeGridNode> nodes)
+        {
+            if (nodes == null)
+            {
+                return;
+            }
+
+            _owner.BeginBatch();
+            try
+            {
+                foreach (FluentTreeGridNode node in nodes)
+                {
+                    Add(node);
+                }
+            }
+            finally
+            {
+                _owner.EndBatch();
+            }
+        }
+
+        protected override void InsertItem(int index, FluentTreeGridNode item)
+        {
+            Guard(item);
+            base.InsertItem(index, item);
+            _owner.Adopt(item);
+            _owner.RowsChanged();
+        }
+
+        protected override void RemoveItem(int index)
+        {
+            FluentTreeGridNode item = this[index];
+            base.RemoveItem(index);
+            _owner.Orphan(item);
+            _owner.RowsChanged();
+        }
+
+        protected override void SetItem(int index, FluentTreeGridNode item)
+        {
+            Guard(item);
+            FluentTreeGridNode previous = this[index];
+            base.SetItem(index, item);
+            _owner.Orphan(previous);
+            _owner.Adopt(item);
+            _owner.RowsChanged();
+        }
+
+        /// <summary>
+        /// Refuses a node that already wraps the one it is being added to: the flatten walk follows
+        /// children, so a cycle would take the process down with it.
+        /// </summary>
+        private void Guard(FluentTreeGridNode item)
+        {
+            if (item != null && (ReferenceEquals(item, _owner) || item.Holds(_owner)))
+            {
+                throw new ArgumentException("A node cannot be placed inside itself.", "item");
+            }
+        }
+
+        protected override void ClearItems()
+        {
+            foreach (FluentTreeGridNode node in this)
+            {
+                _owner.Orphan(node);
+            }
+
+            base.ClearItems();
+            _owner.RowsChanged();
+        }
+    }
+
+    /// <summary>Column declarations of a <see cref="FluentTreeGrid"/>.</summary>
+    public sealed class FluentTreeGridColumnCollection : Collection<FluentTreeGridColumn>
+    {
+        private readonly FluentTreeGrid _owner;
+
+        internal FluentTreeGridColumnCollection(FluentTreeGrid owner)
+        {
+            _owner = owner;
+        }
+
+        protected override void InsertItem(int index, FluentTreeGridColumn item)
+        {
+            base.InsertItem(index, item);
+            _owner.ColumnsChanged();
+        }
+
+        protected override void RemoveItem(int index)
+        {
+            base.RemoveItem(index);
+            _owner.ColumnsChanged();
+        }
+
+        protected override void SetItem(int index, FluentTreeGridColumn item)
+        {
+            base.SetItem(index, item);
+            _owner.ColumnsChanged();
+        }
+
+        protected override void ClearItems()
+        {
+            base.ClearItems();
+            _owner.ColumnsChanged();
+        }
+    }
+
+    /// <summary>Cell texts of a <see cref="FluentTreeGridNode"/>; editing one repaints the grid.</summary>
+    public sealed class FluentTreeGridCellCollection : Collection<string>
+    {
+        private readonly FluentTreeGridNode _owner;
+
+        internal FluentTreeGridCellCollection(FluentTreeGridNode owner)
+        {
+            _owner = owner;
+        }
+
+        /// <summary>Appends several cells and repaints once.</summary>
+        public void AddRange(IEnumerable<string> cells)
+        {
+            if (cells == null)
+            {
+                return;
+            }
+
+            foreach (string cell in cells)
+            {
+                Add(cell);
+            }
+        }
+
+        protected override void InsertItem(int index, string item)
+        {
+            base.InsertItem(index, item);
+            _owner.Repaint();
+        }
+
+        protected override void RemoveItem(int index)
+        {
+            base.RemoveItem(index);
+            _owner.Repaint();
+        }
+
+        protected override void SetItem(int index, string item)
+        {
+            base.SetItem(index, item);
+            _owner.Repaint();
+        }
+
+        protected override void ClearItems()
+        {
+            base.ClearItems();
+            _owner.Repaint();
+        }
+    }
+
     /// <summary>A row node for <see cref="FluentTreeGrid"/>.</summary>
     public class FluentTreeGridNode
     {
+        private readonly FluentTreeNodeCollection _nodes;
+        private readonly FluentTreeGridCellCollection _cells;
+        private bool _isExpanded;
+        private int _batch;
+        internal FluentTreeGrid Owner;
+
         public FluentTreeGridNode()
         {
+            _nodes = new FluentTreeNodeCollection(this);
+            _cells = new FluentTreeGridCellCollection(this);
         }
 
         public FluentTreeGridNode(string text, params FluentTreeGridNode[] children)
+            : this()
         {
             Text = text ?? string.Empty;
-            if (children != null)
+            if (children == null)
             {
-                Nodes.AddRange(children);
+                return;
+            }
+
+            foreach (FluentTreeGridNode child in children)
+            {
+                _nodes.Add(child);
             }
         }
 
@@ -57,28 +238,119 @@ namespace WinformUi.Controls
         public object Tag { get; set; }
 
         /// <summary>Cell values for columns after the first; column 0 falls back to Text.</summary>
-        public List<string> Cells { get; } = new List<string>();
+        public FluentTreeGridCellCollection Cells => _cells;
 
         [DefaultValue(false)]
-        public bool IsExpanded { get; set; }
+        public bool IsExpanded
+        {
+            get { return _isExpanded; }
+            set
+            {
+                if (_isExpanded != value)
+                {
+                    _isExpanded = value;
+                    RowsChanged();
+                }
+            }
+        }
 
-        public List<FluentTreeGridNode> Nodes { get; } = new List<FluentTreeGridNode>();
+        /// <summary>Child nodes; adding or removing one re-flattens the grid that owns this node.</summary>
+        public FluentTreeNodeCollection Nodes => _nodes;
 
         internal FluentTreeGridNode Parent;
+
+        /// <summary>Whether the given node sits somewhere below this one.</summary>
+        internal bool Holds(FluentTreeGridNode node)
+        {
+            foreach (FluentTreeGridNode child in _nodes)
+            {
+                if (ReferenceEquals(child, node) || child.Holds(node))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Hands a subtree to the grid owning this node, so its edits reach the rows.</summary>
+        internal void Adopt(FluentTreeGridNode child)
+        {
+            if (child == null)
+            {
+                return;
+            }
+
+            child.Owner = Owner;
+            foreach (FluentTreeGridNode grand in child.Nodes)
+            {
+                Adopt(grand);
+            }
+        }
+
+        /// <summary>Detaches a subtree, so edits to a node that left the grid stop repainting it.</summary>
+        internal void Orphan(FluentTreeGridNode child)
+        {
+            if (child == null)
+            {
+                return;
+            }
+
+            child.Owner = null;
+            foreach (FluentTreeGridNode grand in child.Nodes)
+            {
+                Orphan(grand);
+            }
+        }
+
+        internal void RowsChanged()
+        {
+            if (_batch == 0)
+            {
+                Owner?.Rebuild();
+            }
+        }
+
+        /// <summary>Suppresses the re-flatten while a batch of nodes is being added.</summary>
+        internal void BeginBatch()
+        {
+            _batch++;
+        }
+
+        internal void EndBatch()
+        {
+            if (_batch > 0)
+            {
+                _batch--;
+            }
+
+            if (_batch == 0)
+            {
+                Owner?.Rebuild();
+            }
+        }
+
+        /// <summary>A cell value changed without touching the tree shape, so a repaint is enough.</summary>
+        internal void Repaint()
+        {
+            Owner?.Invalidate();
+        }
     }
 
     /// <summary>
     /// Tree-shaped data grid: a header row over multi-column rows that expand and
     /// collapse like a tree view, with whole-row selection, chevrons, wheel scrolling
-    /// and tree keyboard navigation. The reference component was a stub, so this is
-    /// a complete design following the same header/column concept.
+    /// and tree keyboard navigation. Columns are declared once in the
+    /// header and every row keeps that layout at any tree depth.
     /// </summary>
     [ToolboxItem(true)]
     [DefaultEvent("SelectedNodeChanged")]
     public class FluentTreeGrid : FluentControlBase
     {
-        private readonly List<FluentTreeGridNode> _rootNodes = new List<FluentTreeGridNode>();
-        private readonly List<FluentTreeGridColumn> _columns = new List<FluentTreeGridColumn>();
+        // An empty node owns the root list: adoption and repainting then run through the same
+        // collection the nested nodes use, at any depth.
+        private readonly FluentTreeGridNode _root = new FluentTreeGridNode();
+        private readonly FluentTreeGridColumnCollection _columns;
         private readonly List<FluentTreeGridNode> _visibleRows = new List<FluentTreeGridNode>();
         private readonly Dictionary<FluentTreeGridNode, int> _depths = new Dictionary<FluentTreeGridNode, int>();
         private FluentTreeGridNode _selected;
@@ -91,16 +363,23 @@ namespace WinformUi.Controls
 
         public FluentTreeGrid()
         {
+            _columns = new FluentTreeGridColumnCollection(this);
+            _root.Owner = this;
             Size = new Size(480, 240);
         }
 
         [Category("Appearance")]
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Content)]
-        public List<FluentTreeGridColumn> Columns => _columns;
+        public FluentTreeGridColumnCollection Columns => _columns;
 
         [Category("Data")]
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Content)]
-        public List<FluentTreeGridNode> RootNodes => _rootNodes;
+        public FluentTreeNodeCollection RootNodes => _root.Nodes;
+
+        internal void ColumnsChanged()
+        {
+            Invalidate();
+        }
 
         [Browsable(false)]
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -138,10 +417,18 @@ namespace WinformUi.Controls
         {
             _visibleRows.Clear();
             _depths.Clear();
-            foreach (FluentTreeGridNode root in _rootNodes)
+            foreach (FluentTreeGridNode root in _root.Nodes)
             {
                 root.Parent = null;
                 AppendVisible(root, 0);
+            }
+
+            // Only a row that left the collection stops being a selection: a row hidden because its
+            // parent folded up is still a row the caller selected.
+            if (_selected != null && _selected.Owner != this)
+            {
+                _selected = null;
+                SelectedNodeChanged?.Invoke(this, EventArgs.Empty);
             }
 
             Invalidate();
@@ -179,7 +466,9 @@ namespace WinformUi.Controls
             }
             else if (top + rowHeight > Height)
             {
-                _scrollOffset = top + rowHeight - Height;
+                // Absolute terms again: the viewport-relative top already had the offset taken out of
+                // it, so re-adding it under-scrolls by exactly what is already scrolled.
+                _scrollOffset = Scale(BaseHeaderHeight) + index * rowHeight + rowHeight - Height;
             }
 
             ClampScroll();
@@ -226,7 +515,7 @@ namespace WinformUi.Controls
             Graphics g = e.Graphics;
             ControlHelper.PaintFullBackground(this, g);
             FluentGraphics.SetupGraphics(g);
-            if (_visibleRows.Count == 0 && _rootNodes.Count > 0)
+            if (_visibleRows.Count == 0 && _root.Nodes.Count > 0)
             {
                 Rebuild();
             }
@@ -399,7 +688,6 @@ namespace WinformUi.Controls
             if (node.Nodes.Count > 0 && chevronRect.Contains(e.Location))
             {
                 node.IsExpanded = !node.IsExpanded;
-                Rebuild();
                 OnNodeExpandedChanged();
                 return;
             }
@@ -431,6 +719,9 @@ namespace WinformUi.Controls
             int rowHeight = Scale(BaseRowHeight);
             _scrollOffset += e.Delta > 0 ? -rowHeight : rowHeight;
             ClampScroll();
+
+            // The rows moved under a pointer that did not, so the highlight follows the rows.
+            _hoveredRow = RowAt(e.Location);
             Invalidate();
         }
 
@@ -472,7 +763,6 @@ namespace WinformUi.Controls
                     if (_selected != null && _selected.Nodes.Count > 0 && !_selected.IsExpanded)
                     {
                         _selected.IsExpanded = true;
-                        Rebuild();
                         OnNodeExpandedChanged();
                     }
 
@@ -481,7 +771,6 @@ namespace WinformUi.Controls
                     if (_selected != null && _selected.IsExpanded)
                     {
                         _selected.IsExpanded = false;
-                        Rebuild();
                         OnNodeExpandedChanged();
                     }
 

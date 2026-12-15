@@ -60,6 +60,7 @@ DialogResult result = FluentMessageBox.Show(this, "网络请求失败,是否重�
   需要本地化文案时请改用 `FluentContentDialog`。
 - `Show` 是阻塞的模态调用,返回值即用户点击的按钮;内部对话框实例在返回前已 `Dispose`。
 - 标题与图标都为空时不绘制头部,对话框更紧凑;标题非空但图标为 None 时只画标题文字。
+- 消息框背景始终跟随当前主题调色板:即使在本实例构造之后再切换深浅主题,弹出的消息框也会重涂成新主题,不会残留旧主题底色。
 
 ## FluentContentDialog
 
@@ -120,7 +121,10 @@ dialog.Show(this);   // this 为当前 Form;非阻塞,代码继续往下执行
 
 - 点击烟色遮罩(对话框以外区域)等同于轻关闭:直接 `Close()`,只触发 `Closed`,不触发任何按钮事件。
 - 三个按钮点击后都会自动关闭,无需在事件里再调 `Close()`;需要"校验失败不关闭"的场景请改用自定义窗体。
-- `Show` 会通过反射把 Content 的 `DoubleBuffered` 设为 true,以避免 Mica 背景下内容控件出现透明破洞;Content 会被 reparent 到对话框面板,`Close` 时随面板一起被 Dispose,每次弹出请新建内容控件。
+- `Show` 会通过反射把 Content 的 `DoubleBuffered` 设为 true,以避免 Mica 背景下内容控件出现透明破洞;Content 会被 reparent 到对话框面板,`Close` 时只是从面板摘下、不会连同面板一起被 Dispose,同一个内容控件可以在下一次 `Show` 里继续用。宿主窗体已释放时调用 `Close` 也安全返回,不抛异常。
+- 遮罩与对话框面板的底色都是在 `Show` 时从当时调色板复制的,因此两者内部都订阅了主题变化:对话框打开期间切换主题,烟色遮罩与面板会即时重着色,不必等下一次 `Show`。
+- 宿主窗体关闭时,对话框会先自行 `Close()` 再放行窗体:内容控件先从遮罩上摘下,不会被遮罩连带销毁,`Parent` 回到 `null`,实例交还调用方继续复用。
+- 对话框宽度会随宿主收窄,但不会在很窄的宿主上算成负数或挤没:最小保持 240 像素。
 
 ## FluentFlyout
 
@@ -312,6 +316,7 @@ drawer.Open();               // 之后可用 drawer.Toggle() 开合
 - 主题切换时抽屉会自动重绘(内部订阅了 `ApplicationThemeManager`),无需手工 `Invalidate`。
 - 关闭完成时遮罩会被移除并 Dispose;控件 `Dispose` 时会停表、解除父容器订阅并清掉遮罩,可随窗体正常释放。
 - 关闭状态下抽屉被摆在宿主边缘外侧的收起位置,`Location` 因此不可用于判断可见性,请改用 `IsOpen` 或 `Visible`。
+- 动画进行中父容器改变尺寸不会把面板硬 snap 到端点:剩余行程会按新尺寸继续滑完,遮罩透明度也同步刷新。
 
 ## FluentToolTip
 

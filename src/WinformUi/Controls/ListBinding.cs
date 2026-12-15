@@ -13,8 +13,8 @@ namespace WinformUi.Controls
     /// </summary>
     internal sealed class ListBinding : IDisposable
     {
-        private static readonly IList Empty = new List<object>();
         private readonly Control _owner;
+        private IList _unresolved;
         private CurrencyManager _manager;
         private bool _syncing;
 
@@ -40,9 +40,38 @@ namespace WinformUi.Controls
 
         public IList UnboundItems { get; set; } = new List<object>();
 
+        /// <summary>
+        /// Installs an item list that reports its own edits as a list change and returns it, so
+        /// the owner keeps the unbound collection in sync without a property assignment.
+        /// </summary>
+        public IList CreateUnboundList()
+        {
+            UnboundItems = new FluentItemList(() => ListChanged?.Invoke(this, EventArgs.Empty));
+            return UnboundItems;
+        }
+
         public IList BoundList { get; private set; }
 
-        public IList CurrentItems => DataSource != null ? (BoundList ?? Empty) : UnboundItems;
+        /// <summary>
+        /// The list handed out while a data source is set but nothing resolves from it, which is the
+        /// state a mistyped DataMember leaves a control in. Each control needs its own: one shared
+        /// empty list lets an item written through a control surface in the next one that also failed
+        /// to bind.
+        /// </summary>
+        private IList UnresolvedItems
+        {
+            get
+            {
+                if (_unresolved == null)
+                {
+                    _unresolved = new FluentItemList(() => ListChanged?.Invoke(this, EventArgs.Empty));
+                }
+
+                return _unresolved;
+            }
+        }
+
+        public IList CurrentItems => DataSource != null ? (BoundList ?? UnresolvedItems) : UnboundItems;
 
         public int Position => _manager != null ? _manager.Position : -1;
 

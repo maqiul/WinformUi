@@ -198,11 +198,11 @@ FluentRibbon
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| Tabs | FluentRibbonTabCollection | 空集合 | 只读,标题条上的选项卡;往它 `Add` 即可建页。类上标注 `[DefaultProperty("Tabs")]`。 |
+| Tabs | FluentRibbonTabCollection | 空集合 | 只读,标题条上的选项卡;往它 `Add` 即可建页。类上标注 `[DefaultProperty("Tabs")]`。集合上的增删改(含 `Clear` 与索引器赋值)都会自动重绘,当前页被删掉时选中随即回落到剩余页或 -1。 |
 | SelectedIndex | int | -1 | 当前显示的选项卡序号;负数收敛为 -1,超过范围收敛为最后一项。功能区没有任何可见选项卡时为 -1。见备注中的索引语义。 |
 | SelectedTab | FluentRibbonTab | null(空功能区) | 只读,当前显示的选项卡。 |
 | CommandHeight | int | 92 | 赋值时钳制为不小于 40,是命令面板想要的行高;面板最终取它与控件剩余高度的较小值,见备注。 |
-| ShowScrollButtons | bool | true | 组超出面板宽度时是否提供左右翻滚箭头,同时决定鼠标滚轮能否横向滚动。 |
+| ShowScrollButtons | bool | true | 组超出面板宽度时是否提供左右翻滚箭头,同时决定鼠标滚轮能否横向滚动;置为 false 时命令面板的横向滚动位置回到起点。 |
 | StatusText | string | "" | 底边一条 20 像素高(随 DPI 缩放)状态栏的文字;为空则整条不绘制,面板高度相应变大。 |
 
 其余继承自 `FluentControlBase`(即 `Control`)。构造函数预设:`Size = new Size(720, 124)`(32 标题条 + 92 面板)、`MinimumSize = new Size(160, 40)`、可获焦(`TabStop` 为基类默认的 true)。类上标注 `[DefaultEvent("ItemClicked")]`。
@@ -217,7 +217,7 @@ FluentRibbon
 | Image | Image | null | 标题文字左侧的图标,绘制在 18×18(随 DPI 缩放)的方框内;为 null 时不预留图标位。 |
 | Visible | bool | true | 是否提供该选项卡;置 false 后从标题条消失,且不占用 `SelectedIndex` 的可见序号空间。 |
 | IsSelected | bool | false | 只读(内部写),标记当前页,由控件维护。 |
-| Groups | FluentRibbonGroupCollection | 空集合 | 只读,该页上的组。 |
+| Groups | FluentRibbonGroupCollection | 空集合 | 只读,该页上的组;整组的增删与 `Clear` 同样自动重绘功能区。 |
 
 `FluentRibbonGroup`:
 
@@ -225,7 +225,7 @@ FluentRibbon
 | --- | --- | --- | --- |
 | Title | string | "" | 组底部居中的标题(Caption 字号、次级文本色);为空则不占标题行以外的绘制。 |
 | Visible | bool | true | 是否参与布局;false 的组既不绘制也不计入滚动宽度。 |
-| Items | FluentRibbonItemCollection | 空集合 | 只读,该组的命令列表,顺序即绘制顺序。 |
+| Items | FluentRibbonItemCollection | 空集合 | 只读,该组的命令列表,顺序即绘制顺序;增删条目与 `Clear` 都会自动重绘,不必手动调用控件的 Invalidate。 |
 
 ### 属性(FluentRibbonItem)
 
@@ -292,7 +292,7 @@ FluentRibbon
 - 小项行高 = `max(26, (可用高度 - 2) / 3)`,同一列的**列宽**取该组所有小项中最宽者(`文字宽度 + 40`);每列最多 3 行,第 4 个小项起另起一列,列间留 2 像素。
 - 分隔线只占 8 像素,不影响大小项的分列。
 - 一个组内大项与小项按加入顺序混排:小项堆成列,后续大项排在这列的右侧。
-- 组的总宽 = 分隔线宽度 + 大项宽度之和 + 小项列数 × 列宽(+ 列间距);超出面板可视宽度后,右下方出现左右箭头,滚轮同样横向滚动,单次滚动量为 `max(120, 可视宽度 / 2)`。
+- 组的总宽 = 分隔线宽度 + 大项宽度之和 + 小项列数 × 列宽(+ 列间距);超出面板可视宽度后,右下方出现左右箭头,滚轮同样横向滚动,单次滚动量为 `max(120, 可视宽度 / 2)`。箭头与滚轮是仅有的两个横向滚动入口,都由 `ShowScrollButtons` 控制。
 
 ### 示例
 
@@ -348,4 +348,6 @@ ribbon.SelectedIndex = 0;   // 新建后没有任何页被选中(-1),需要显�
 - 图标会被直接拉伸到固定方框(30/16/18 像素),请提供正方形且不小于该尺寸的位图;功能区不做 DPI 位图换源,只提供高分辨率源图即可。
 - 主题色全部取自 `ApplicationThemeManager.Palette`,切换 `ApplicationThemeManager.Apply(ApplicationTheme.Light|Dark)` 后重绘即生效,无需重建命令列表。
 - 该控件自己处理鼠标与键盘,内部不创建任何子控件;若需要真正把按钮宿主进来(例如内嵌输入框),`FluentRibbon` 不适用,应改用 `FluentToolStrip` 系或自绘面板。
-- 尺寸计算全部来自上文的常量与文字测量(槽位宽度按 `TextRenderer.MeasureText` + `FluentTypography.Body` 量出,绘制标题时才换用 `Caption`),与库内布局面板使用的子控件尺寸缓存机制无关——功能区没有子控件可缓存,宽度完全由标题文字长度决定。
+- 尺寸计算全部来自上文的常量与文字测量(槽位宽度按 `TextRenderer.MeasureText` + `FluentTypography.Body`(强调项用 `BodyStrong`)量出,绘制标题时才换用 `Caption`),与库内布局面板使用的子控件尺寸缓存机制无关——功能区没有子控件可缓存,宽度完全由标题文字长度决定。
+- 当前显示的选项卡被隐藏、命令区自动切到其他页时,会照常触发 `SelectedTabChanged`,订阅者不会漏掉这次被动切换。
+- 把 `ShowScrollButtons` 由 true 改为 false 会连带取消箭头与滚轮这两个唯一的滚动入口,因此命令面板的横向滚动位置立即复位到起点,先前被滚出左侧的分组重新可见;切回 true 后从起点开始滚动。切换选项卡同样会把滚动位置归零。

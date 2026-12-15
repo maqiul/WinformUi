@@ -10,7 +10,7 @@ A browser-style tab container: every tab is a rounded label that may carry an ic
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| Pages | List&lt;FluentTabViewPage&gt; | empty list | The collection of tab pages (the content property; editable directly in the designer). Register pages through AddPage/AddTab — do not just put them into the list without registering them. |
+| Pages | FluentTabViewPageCollection | empty collection | The collection of tab pages (the content property, editable directly in the designer); mutating it — adding, inserting, assigning an index, removing or clearing — attaches or detaches the page control automatically, and the designer's collection editor takes exactly the same path. Only CloseTab honours the cancelable TabClosing event; removal through the collection does not raise it. |
 | SelectedIndex | int | -1 | Index of the currently selected tab; an out-of-range value or -1 means no selection; assigning it raises SelectedIndexChanged. |
 | SelectedPage | FluentTabViewPage | null | The selected page object; Browsable(false); assigning it is equivalent to setting SelectedIndex via IndexOf. |
 | CanReorderTabs | bool | true | Whether a label may be reordered by holding it and dragging (the drag becomes active once the distance exceeds the system DragSize). |
@@ -41,7 +41,7 @@ The following methods are also provided: `AddTab(page = null, title = null)` goe
 var tabs = new FluentTabView { Dock = DockStyle.Fill };
 
 // Option 1: AddTab creates and selects the page in one step
-var home = tabs.AddTab(title: "首页");
+var home = tabs.AddTab(title: "Home");
 home.Icon = SymbolRegular.Home24;
 var label = new FluentLabel { Text = "Home", AutoSize = true, Location = new Point(16, 16) };
 home.Controls.Add(label);
@@ -49,7 +49,7 @@ home.Controls.Add(label);
 // Option 2: build the page first, then register it
 var settingsPage = new FluentTabViewPage
 {
-    Text = "设置",
+    Text = "Settings",
     Icon = SymbolRegular.Settings24,
     IsClosable = false
 };
@@ -68,7 +68,7 @@ tabs.TabAdding += (s, e) =>
 {
     e.Page = e.Page ?? new FluentTabViewPage();
     if (e.Page != null)
-        e.Page.Text = "标签 " + (tabs.Pages.Count + 1);
+        e.Page.Text = "Tab " + (tabs.Pages.Count + 1);
 };
 
 Controls.Add(tabs);
@@ -78,10 +78,12 @@ Controls.Add(tabs);
 
 - Tab text is measured with FluentTypography.Body and has a minimum width of 48px (DIP); when a label no longer fits at the end of a row it wraps to the next one, the number of tab rows grows with the content, the content area sits directly below the tab strip, and a 1px separator border with rounded bottom corners is drawn.
 - The Left/Right keys switch between adjacent tabs (only when focus is on the FluentTabView itself and not on a child control); clicking a label selects it, and holding a label and dragging it horizontally reorders it (CanReorderTabs).
+- Pressing a tab or the "+" button on the right takes the mouse capture, so a reorder may carry the pointer outside the tab strip or even outside the window; an ordinary release and a capture torn away by the system (Alt+Tab, a modal popping up, releasing over another window) both end the gesture cleanly — the pressed state, the reorder intention and an in-flight reorder are all cleared, and a tab is never left following a pointer with no button held.
 - When CanAddTabs is enabled, space for the "+" button area is permanently reserved on the right; the AddTab triggered by clicking "+" raises TabAdding first, so you can Cancel it or replace the page in that event.
 - All sizes go through the control's Scale methods and are scaled by DPI, so no manual adjustment is needed on high-DPI displays.
 - On a theme switch the page backgrounds are set to transparent so the container's base color shows through; do not reset BackColor on pages in a way that relies on fixed colors.
 - If you lay FluentTabView out together with other controls using Dock, remember the WinForms Dock ordering rule: the control added first ends up closer to the edge.
+- `Pages` is a `FluentTabViewPageCollection` (it derives from `Collection<FluentTabViewPage>` and re-implements the non-generic `IList`): `Add`/`Insert`/indexer assignment/`Remove`/`Clear` all keep the child-control relationship in sync — an added page becomes a child of the `FluentTabView` and stays hidden (shown only once selected), a removed one leaves the parent and the selection is corrected — and the designer's collection editor goes through the very same path. Existing `tabs.Pages.Add(page)`, `Pages[i]` and `Pages.Count` code needs no change, but `Pages.Remove`/`Pages.Clear` do remove straight away and do not raise the cancelable `TabClosing`; go through `CloseTab` when closing has to be interceptable.
 
 ## FluentGridView
 
@@ -91,12 +93,12 @@ A virtualized tile view: equally sized rounded cards are arranged in columns and
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| Items | IList | empty List&lt;object&gt; | The data items in unbound mode; replacing the whole list clears the selection and resets scrolling. Reading or assigning Items while DataSource is set throws InvalidOperationException. Browsable(false), so it is not shown in the designer property grid. |
+| Items | IList | empty FluentItemList | The data items in unbound mode. The list the control hands out reports its own edits, so adding, removing or changing tiles at runtime repaints and reconciles the selection at once. Replacing the whole list clears the selection and resets scrolling. Reading or assigning Items while DataSource is set throws InvalidOperationException. Browsable(false), so it is not shown in the designer property grid. |
 | DataSource | object | null | The data source: IList, IListSource, IEnumerable, DataTable, BindingSource and so on; resolved the same way as in FluentListBox (through BindingContext/CurrencyManager). |
 | DataMember | string | "" | Table name when binding to a DataSet. |
 | DisplayMember | string | "" | Name of the item property used as the card title; ToString() is used when it is empty. |
 | ValueMember | string | "" | Name of the item property used for SelectedValue. |
-| SelectedValue | object | null | The ValueMember value of the selected item; assigning it locates and selects the item by value (by scanning the list; the selection stays unchanged when nothing matches). |
+| SelectedValue | object | null | The ValueMember value of the selected item; assigning it locates and selects the item by value (by scanning the list); assigning null or a value that matches no item clears the selection and raises SelectedIndexChanged. |
 | TextSelector | Func&lt;object, string&gt; | null | Custom title-extraction function; takes precedence over DisplayMember, and when it is null the bound text/ToString path is used. |
 | IconSelector | Func&lt;object, SymbolRegular&gt; | null | 16px icon drawn above each item; nothing is drawn when it is null or returns Empty. |
 | TileSize | Size | 88, 88 | Tile size (DIP); width and height are each clamped to no less than 24. When StretchTiles is true only the width is used as the basis for computing the column count. |
@@ -134,7 +136,7 @@ grid.ItemClicked += (s, e) =>
 
 // Binding custom objects (App is a plain class declared outside the form:
 // class App { public string Name { get; set; } public string Id { get; set; } })
-var apps = new List<App> { new App { Name = "邮件", Id = "mail" } };
+var apps = new List<App> { new App { Name = "Mail", Id = "mail" } };
 var bound = new FluentGridView
 {
     Size = new Size(360, 260),
@@ -156,6 +158,9 @@ Controls.Add(bound);
 - The selected card uses a ControlFillSecondary background plus a 2px accent-colored rounded border, and hovering produces a slight background change; to customize the card content override the protected `PaintTile(Graphics, int, RectangleF)`.
 - Items, TextSelector, IconSelector, SelectedValue and SelectedItem are marked Browsable(false) and are for code use only; designer data binding goes through DataSource/DisplayMember/ValueMember. Several list controls bound to the same data source share their current position through the CurrencyManager.
 - All layout sizes (TileSize, Spacing) are DPI-scaled before they take part in the column-count computation, so the number of columns adapts automatically on high DPI.
+- Changing `TileSize`, `Spacing` or `StretchTiles`, or moving the control to a different DPI, invalidates the cached layout metrics at once: the column count and the cell size are recomputed from the new values, and the first three also clamp the scroll offset back into the new range — the relayout shows up as soon as the value is assigned, without having to resize the control or swap the data to provoke it.
+- Every selection change is notified through the property path: when the bound list shrinks in place so the current index falls out of range it is clamped back into the new range, and assigning null or a value that matches nothing clears the selection — both raise SelectedIndexChanged once through SelectedIndex instead of silently keeping the old row.
+- The built-in `Items` is a `FluentItemList`: single-item edits, assigning through the indexer and batch methods such as `AddRange` report back to the control, a whole batch reporting once. A report repaints the tiles at once, discards the cached row and column metrics, clamps an out-of-range selection and clamps the scroll offset. After editing an external list you assigned to `Items`, call the public `RefreshItems()` — otherwise the control cannot see the change.
 
 ## FluentTreeGrid
 
@@ -165,8 +170,8 @@ A tree data grid: a header row plus multi-column tree rows. Rows expand and coll
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| Columns | List&lt;FluentTreeGridColumn&gt; | empty list | Collection of column definitions (the content property); when it is empty each row shows only the node Text and no header text columns are drawn. |
-| RootNodes | List&lt;FluentTreeGridNode&gt; | empty list | Collection of root nodes (the content property); after modifying it you must call Rebuild() to flatten the visible rows again. |
+| Columns | FluentTreeGridColumnCollection | empty list | Collection of column definitions (the content property); adding or removing columns repaints at once; when it is empty each row shows only the node Text and no header text columns are drawn. |
+| RootNodes | FluentTreeNodeCollection | empty list | Collection of root nodes (the content property); adding, removing or replacing nodes at run time re-flattens the visible rows and repaints at once, with no manual Rebuild() call. |
 | SelectedNode | FluentTreeGridNode | null | The selected node; assigning it performs a visibility check along the ancestor chain, scrolls the node into view and raises SelectedNodeChanged. Browsable(false). |
 
 The column class `FluentTreeGridColumn`:
@@ -184,9 +189,9 @@ The node class `FluentTreeGridNode`:
 | Text | string | "" | Text of column 0 (the tree column). |
 | Icon | SymbolRegular | SymbolRegular.Empty | 16px icon to the left of the text; Empty is not drawn. |
 | Tag | object | null | Arbitrary business data. |
-| Cells | List&lt;string&gt; | empty list | Cell values from column 1 onwards (Cells[i] corresponds to Columns[i+1]); missing entries are drawn as empty strings. |
-| IsExpanded | bool | false | Whether the child nodes are expanded; at run time clicking the arrow or pressing Left/Right toggles it. |
-| Nodes | List&lt;FluentTreeGridNode&gt; | empty list | Collection of child nodes. |
+| Cells | FluentTreeGridCellCollection | empty list | Cell values from column 1 onwards (Cells[i] corresponds to Columns[i+1]); missing entries are drawn as empty strings. Adding, removing or rewriting one repaints the grid at once. |
+| IsExpanded | bool | false | Whether the child nodes are expanded; at run time clicking the arrow or pressing Left/Right toggles it, and assigning it in code likewise re-flattens and repaints at once. |
+| Nodes | FluentTreeNodeCollection | empty list | Collection of child nodes; adding or removing one re-flattens and refreshes the owning grid immediately. |
 
 Convenient constructors: `new FluentTreeGridNode("text", child1, child2...)` fills Text and the child nodes at the same time; `new FluentTreeGridColumn("title", width)` fills Title and Width at the same time.
 
@@ -201,9 +206,9 @@ Convenient constructors: `new FluentTreeGridNode("text", child1, child2...)` fil
 
 ```csharp
 var treeGrid = new FluentTreeGrid { Dock = DockStyle.Fill };
-treeGrid.Columns.Add(new FluentTreeGridColumn("名称", 220));
-treeGrid.Columns.Add(new FluentTreeGridColumn("大小", 100) { TextAlign = HorizontalAlignment.Right });
-treeGrid.Columns.Add(new FluentTreeGridColumn("类型"));   // Width = 0, divides up the remaining space
+treeGrid.Columns.Add(new FluentTreeGridColumn("Name", 220));
+treeGrid.Columns.Add(new FluentTreeGridColumn("Size", 100) { TextAlign = HorizontalAlignment.Right });
+treeGrid.Columns.Add(new FluentTreeGridColumn("Type"));   // Width = 0, divides up the remaining space
 
 var project = new FluentTreeGridNode("WinformUi") { IsExpanded = true };
 project.Cells.Add("—");
@@ -212,7 +217,6 @@ src.Nodes.Add(new FluentTreeGridNode("FluentTabView.cs"));
 project.Nodes.Add(src);
 treeGrid.RootNodes.Add(project);
 treeGrid.RootNodes.Add(new FluentTreeGridNode("README.md"));
-treeGrid.Rebuild();
 
 treeGrid.SelectedNodeChanged += (s, e) =>
     Console.WriteLine(treeGrid.SelectedNode != null ? treeGrid.SelectedNode.Text : "(none)");
@@ -222,9 +226,11 @@ Controls.Add(treeGrid);
 
 ### Notes
 
-- After modifying RootNodes, or the Nodes/IsExpanded of any node, you must call `Rebuild()` to flatten the visible rows again (the first OnPaint performs an automatic Rebuild if the tree was never flattened, but later modifications are not detected automatically).
-- Layout constants (DIP, scaled internally by DPI): header height 36, row height 30, indentation per level 18; both selection and scrolling automatically make the row visible.
+- `Columns`, `RootNodes`, every node's `Nodes`, and `Cells` are dedicated collection types (`FluentTreeGridColumnCollection` / `FluentTreeNodeCollection` / `FluentTreeGridCellCollection`), all derived from `Collection<T>`: `Add`/`Insert`/`Remove`/`RemoveAt`/`Clear`, the indexer and `Count` all keep working as before, and `AddRange(IEnumerable<T>)` is offered too (a node batch re-flattens once); `List<T>`-only members such as `Sort` and `BinarySearch` are no longer offered.
+- Modifying `RootNodes`, the `Nodes` of a node at any depth, or a node's `IsExpanded` at run time makes the control re-flatten the visible rows and repaint at once; `Rebuild()` remains the public entry point, useful to re-flatten once after a batch of changes made from the outside.
+- Layout constants (DIP, scaled internally by DPI): header height 36, row height 30, indentation per level 18; both selection and scrolling automatically make the row visible — when the selection moves down repeatedly (arrow keys, End, or stepping `SelectedNode` down one by one) the viewport advances steadily based on the row's absolute position, so the selected row always stays in view.
 - Keyboard: Up/Down move between visible rows, Left collapses the current node, Right expands it, Home/End jump to the first/last visible row; scrolling is mouse-wheel only, one row at a time, and the header stays fixed and never scrolls out of view.
+- Collapsing a parent no longer discards the selection: the row is only hidden and the node stays in the collection, so `SelectedNode` is unchanged and the same row is selected again once the branch opens; only really removing the node (or replacing the whole node collection) clears the selection and raises the event. After a wheel scroll the hover highlight points at the row under the cursor, matching the list box and the tree view.
 - In column 0 the arrow (when the node has children) and then the optional icon are drawn in order before the text; clicking the arrow rectangle (18px wide, full row height) toggles expansion, while clicking anywhere else in the row selects it.
 - This control is a self-drawn display control; it offers no cell editing, sorting or data-source binding. Use FluentDataGridView when you need an editable grid.
 
@@ -351,7 +357,7 @@ stack.Controls.Add(new FluentCheckBox { Text = "Connect when in range", AutoSize
 - Child measurement: an AutoSize child is re-measured through GetPreferredSize on every pass and the panel only writes its Location (forcing a size on it would just be reverted by the control itself); a non-auto-sizing child keeps the size it was added with — a later Size assignment made outside a layout pass updates that record, but the bounds the panel writes are never read back as a new preference.
 - With Direction = Column (or ColumnReverse) the main axis is vertical: auto-sized children advance along Y one measured height plus Spacing at a time, while X carries the cross-axis offset — a vertical stack of auto-sizing controls therefore never collapses into overlapping rows.
 - Line thickness = the largest cross size among the items; with AlignItems = Stretch it additionally takes at least the cross axis divided among the lines (minus line gaps), so several lines fill the cross axis. Stretch stretches non-auto-sizing children only.
-- With Wrap = false nothing wraps: all items share one line, and on overflow a scroll bar shows when AutoScroll is on, otherwise items are clipped. The reverse directions mirror against the far edge: the first child in the collection ends up furthest from the start.
+- With Wrap = false nothing wraps: all items share one line, and on overflow a scroll bar shows when AutoScroll is on, otherwise items are clipped. The reverse directions mirror inside the content box rather than against the far client edge: the first child in the collection ends up furthest from the start; when the items exceed the available space the mirror span follows the content length, so no element is pushed to negative coordinates that scrolling can never reach. Forward directions keep their coordinates untouched, and a non-overflowing line mirrors to the same place as before.
 - All distribution uses integer division and the remainder stays at the end; each item footprint is at least 1px.
 - The background goes through the themed solid paint in OnPaintBackground and repaints when ApplicationThemeManager switches themes; layout sizes are device pixels — the panel itself applies no DPI scaling.
 
@@ -439,7 +445,7 @@ panel.GetPlacement(cancel).LeftOf(save).AlignBottomWith(save);
 
 - Correct call order: add the child to `Controls` first, then `GetPlacement(child)` and chain the constraints. Any change to a constraint (a direct property assignment or a shortcut call) triggers PerformLayout immediately — you never need to re-layout by hand; GetPlacement returns the same instance every time, so picking it up again keeps adding to the existing constraints.
 - The default constraints are Left=PanelStart, Top=PanelStart: a child with no constraints at all piles up at the panel's top-left corner (offset by its own Margin). This is the usual trap — declare the edge relationships of every child explicitly.
-- Solve rules per axis: both edges anchored to real anchors (neither None nor Center) → the child is stretched between them (at least 1px); one anchored edge → the child sticks to it and keeps its own size; either edge Center → the child keeps its own size and the other edge is ignored; both None → the child sits at the panel start plus its own Margin. The child's Margin steps the coordinate outward from the reference (added on the start edge, subtracted on the end edge).
+- Solve rules per axis: both edges anchored to real anchors (neither None nor Center) → the child is stretched between them (at least 1px); one anchored edge → the child sticks to it and keeps its own size; either edge Center → the child keeps its own size and the other edge is ignored; both None → the child sits at the panel start plus its own Margin. The child's Margin steps the coordinate outward from the referenced sibling, or from the panel when nothing is referenced (added on the start edge, subtracted on the end edge).
 - A sibling that has not been placed yet is waited for: the panel makes up to Controls.Count rounds of re-queuing; when constraints form a cycle, or reference a control that is not in this panel, the affected children are parked at (Padding.Left, Padding.Top) at their own size — a heap of children in the corner usually means a reference cycle.
 - Child preferred sizes work exactly like in FluentFlexPanel: auto-sizing children are measured live, fixed ones keep the size they arrived with; to change a child's "design size", assign its Size outside a layout pass.
 - Removing a child from Controls also drops its constraint record; the FluentRelativePlacement constructor is internal, so SetPlacement is only for swapping in another already-existing constraint object.
@@ -543,9 +549,10 @@ for (int i = 0; i < 9; i++)
 - Interlocking constant: the hexagon long/short side ratio is fixed at 0.866. In Horizontal orientation the column step is 0.75×cell width + Gap (neighbouring columns overlap by a quarter) and alternating columns are dropped by half a row step; Vertical is the mirror image.
 - The fill order differs from the visual intuition: in Horizontal orientation child i sits in column i/Rows and row i%Rows, i.e. the comb is filled one vertical column at a time so each "bar" of cells stays together. Children beyond the requested Rows×Columns do not disappear — the comb keeps growing outwards and, with AutoScroll on, AutoScrollMinSize covers the whole extent.
 - Every child gets its cell Bounds written directly (regardless of AutoSize); an auto-sizing child may measure itself back to another size, so uniform fixed-size controls — or matching FluentCards — work best.
-- With ClipChildren = true the panel assigns a hexagonal Region to each child: the clipped-off corners stop receiving mouse messages, so hover/click hot spots become hexagons. The panel rebuilds and releases the regions as cells resize and clears leftover regions when a child leaves or the panel is disposed — do not set the Region of these children yourself afterwards.
+- With ClipChildren = true the panel assigns a hexagonal Region to each child: the clipped-off corners stop receiving mouse messages, so hover/click hot spots become hexagons. The panel rebuilds and releases the regions as cells resize; when a child leaves the panel (including the last one) it immediately hands back the hexagon it was given — its Region is set to null and disposed by the panel — so re-parenting that control elsewhere no longer drags a hexagonal transparent area along; leftover regions are cleared when the panel is disposed. Do not set the Region of these children yourself afterwards.
 - With CellSize empty, the largest child sets the cell, so mixed-size children all balloon to one big uniform cell; to get regular hexagons, give one side only, or both sides at the 0.866 ratio.
 - Sizes are device pixels with no DPI scaling; the background repaints with ApplicationThemeManager.
+- Removing every child hands the scroll range back (`AutoScrollMinSize` drops to zero), so the bars no longer stay sized for a comb that is gone; with `Orientation` = Horizontal, setting `Columns` alone now wraps the comb after that many columns (the row count is derived from the child count divided by `Columns`, rounded up), so `Columns` is no longer ignored in that direction.
 
 ## FluentWaterfallPanel
 
@@ -595,6 +602,7 @@ for (int i = 0; i < heights.Length; i++)
 - Unlike FluentFlexPanel's Wrap, a waterfall makes no attempt to align rows/columns — it only guarantees there are no holes; use FluentUniformGrid for strict equal cells and FluentGridView for large virtualized lists.
 - Sizes are device pixels with no DPI scaling; the background repaints with ApplicationThemeManager.
 - Layout happens in OnLayout: adding or removing items, changing Columns/Gap/Orientation, or resizing the panel re-packs every item into the tracks from scratch, rather than just appending at the end.
+- When the last item is removed, the panel resets AutoScrollMinSize to zero and hands the scroll range back, so the bars no longer stay sized for items that are gone; re-adding items writes the extent back on the next layout.
 
 ## FluentElementGroup
 
@@ -604,8 +612,8 @@ An equal-cell layout panel derived from `Panel`: every child gets the same cell,
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| CellWidth | int | 0 | Cell width; 0 takes the widest child's preferred width (floor 24). Assigned values are clamped to no less than 0. |
-| CellHeight | int | 0 | Cell height; 0 takes the tallest child's preferred height (floor 24). |
+| CellWidth | int | 0 | Cell width; 0 takes the natural width of the widest child (floor 24, see the notes). Assigned values are clamped to no less than 0. |
+| CellHeight | int | 0 | Cell height; 0 takes the natural height of the tallest child (floor 24, see the notes). |
 | Gap | int | 6 | Space left between neighbouring cells; no less than 0. |
 | MaxRows | int | 0 | Highest number of rows used; 0 lets the panel wrap freely. |
 | MaxColumns | int | 0 | Highest number of columns used; 0 lets the panel wrap freely. |
@@ -643,7 +651,7 @@ foreach (string name in names)
 
 ### Notes
 
-- The automatic cell size comes from the maximum `GetPreferredSize(∞×∞)` over all children (falling back to each child's current Size when the preferred value is not positive), so a mix of differently sized controls aligns to the biggest one.
+- The automatic cell size is the maximum of the children's "natural size" (floor 24), following the same measurement rule as the other layout panels: an AutoSize child contributes its GetPreferredSize measurement, a fixed-size child contributes the Size it was added to the panel with (a later size change made outside a layout pass updates that record; bounds the layout writes back do not count as a new preference). A fixed-size child can no longer blow the cell up by being asked for its preference with an unbounded proposal (which previously produced negative coordinates and cells larger than the panel), and shrinking a child now shrinks the cells with it. A mix of differently sized controls still aligns to the biggest one.
 - Row/column computation: the available area is divided by (cell + Gap) to get the auto counts, then capped by MaxRows/MaxColumns and the child count; LeftToRight fixes the columns first and derives the rows, TopToBottom fixes the rows first and derives the columns.
 - Children that no longer fit are set to `Visible = false` — they neither scroll nor overlap; every layout pass rewrites the visibility, so bring items back by resizing or removing entries rather than setting Visible yourself.
 - Every child is unconditionally given its cell Bounds, including auto-sizing ones — unlike FluentFlexPanel and FluentWaterfallPanel, which only place auto-sized children by Location. An auto-sizing control may resize itself back, leaving a cell that is not perfectly packed.
@@ -667,7 +675,7 @@ An even-cell layout panel derived from `Panel`: it divides the client area into 
 var uniform = new FluentUniformGrid { Dock = DockStyle.Fill, Rows = 2, Columns = 3 };
 for (int i = 1; i <= 6; i++)
 {
-    var card = new FluentCard { Text = "卡片 " + i, Margin = new Padding(4) };
+    var card = new FluentCard { Text = "Card " + i, Margin = new Padding(4) };
     uniform.Controls.Add(card);
 }
 
@@ -686,6 +694,7 @@ Controls.Add(autoRows);
 - Child controls that do not fit (row index >= Rows) are hidden by setting Visible = false rather than scrolled, so make sure the cell count is large enough.
 - Layout happens in OnLayout; adding or removing child controls and changing the size both trigger an automatic relayout. The background uses the same themed solid drawing as FluentWrapPanel.
 - The index order is the visual order: the i-th child control sits in row i / Columns and column i % Columns.
+- The panel's own `Padding` is honoured: both the cell size and the cell origins are computed from the inset client area, so children no longer sit flush against the panel edge — set `Padding` for whitespace around the whole grid (the child controls' own Margin/Padding still take no part in the computation).
 
 ## FluentTransitioningContentControl
 
@@ -755,6 +764,7 @@ next.Click += (s, e) =>
 - The animation runs on an internal 15ms timer with a cubic ease-out curve; resizing the control mid-animation completes it instantly (raising TransitionCompleted) instead of re-tweening, and calling Show mid-animation likewise completes the previous segment before starting the new one.
 - The first Show before the handle exists (early in form loading) takes the direct-swap path and plays no animation.
 - The surface colour is ControlFillDefault blended over the parent (ControlHelper.BlendOverParent) and repaints with ApplicationThemeManager; Duration and sizes are milliseconds/device pixels with no DPI scaling.
+- During a slide the two pages stay exactly one transition span apart on every frame: the outgoing page leaves from the spot the incoming page is heading to and travels in the direction `Transition` names, so it is no longer pushed off the viewport first and then slid back in from the other side.
 
 ## FluentTitleBar
 
@@ -784,7 +794,7 @@ public sealed class ChromeForm : Form
 {
     public ChromeForm()
     {
-        Text = "自定义标题栏演示";
+        Text = "Custom title bar demo";
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(720, 480);
@@ -798,13 +808,13 @@ public sealed class ChromeForm : Form
         var titleBar = new FluentTitleBar
         {
             Dock = DockStyle.Top,
-            Title = "WinformUi 演示",
+            Title = "WinformUi demo",
             ShowHelpButton = true
         };
         titleBar.HelpButtonClick += (s, e) =>
-            MessageBox.Show("帮助");
+            MessageBox.Show("Help");
         titleBar.TrailingContent = new FluentLabel
-            { Text = "已保存", AutoSize = true };
+            { Text = "Saved", AutoSize = true };
         Controls.Add(titleBar);
     }
 }
@@ -812,12 +822,13 @@ public sealed class ChromeForm : Form
 
 ### Notes
 
-- Hit testing is implemented by overriding WM_NCHITTEST: the button area returns HTMINBUTTON/HTMAXBUTTON/HTCLOSE/HTHELP (which keeps DWM hover tracking, while the click itself is handled by the control), and when the window is not maximized and is in its normal state the top corners and the left/right edges return HTTOPLEFT/HTTOPRIGHT/HTTOP/HTLEFT/HTRIGHT so they can be stretched, while the remaining area returns HTCAPTION — so blank space can be dragged to move the window and double-clicked to maximize/restore; right-clicking the title area pops up the form's system menu (Move/Size/Minimize/Close). Stretching by the bottom edge is handled by the rest of the form's client area and is not the title bar's responsibility.
-- Maximization compensation: when the owning form has FormBorderStyle.None and WindowState = Maximized, the control temporarily changes Form.Padding to the width of SystemInformation.FrameBorderSize (the original value is restored when the control is disposed or the window is restored); content panels should therefore rely on Padding rather than negative margins for layout. When the content area uses FluentClientAreaBorder, that control takes care of the same fill, so when the two are combined follow the form's actual layout to avoid the look of doubled whitespace.
+- Hit testing is implemented by overriding WM_NCHITTEST: the button area returns HTMINBUTTON/HTMAXBUTTON/HTCLOSE/HTHELP (which keeps DWM hover tracking, while the click itself is handled by the control), and when the window is not maximized and is in its normal state the top corners and the left/right edges return HTTOPLEFT/HTTOPRIGHT/HTTOP/HTLEFT/HTRIGHT so they can be stretched, while the remaining area returns HTCAPTION — so blank space can be dragged to move the window and double-clicked to maximize/restore (the double-click honours Form.MaximizeBox: a form with it set to false does not enter the maximized state when the title area is double-clicked, which would otherwise leave the window trapped maximized with no restore button on the bar); right-clicking the title area pops up the form's system menu (Move/Size/Minimize/Close) — the control first brings the host form to the foreground and posts a null message to it once the menu stops tracking, so the menu tracks correctly even on an unfocused form and closes when clicking outside it. Stretching by the bottom edge is handled by the rest of the form's client area and is not the title bar's responsibility. The edges are tested before the buttons: the rightmost button is painted on top of the frame band, but those five pixels still belong to shell resizing, otherwise the buttons would swallow the entire left and right edge of a borderless window.
+- Maximization compensation: when the owning form has FormBorderStyle.None and WindowState = Maximized, the control temporarily changes Form.Padding to the width of SystemInformation.FrameBorderSize (the original value is restored when the control is disposed or the window is restored); content panels should therefore rely on Padding rather than negative margins for layout. When the content area uses FluentClientAreaBorder, that control takes care of the same fill, so when the two are combined follow the form's actual layout to avoid the look of doubled whitespace. When the title bar's own handle is destroyed (the bar is removed from the form, or its handle is rebuilt) while the form is maximized, the previously recorded Padding is restored as well — removing the bar from a maximized window no longer leaves a permanent content inset. Writing `Form.Padding` yourself while the window is maximized does not lose the inset either: the value you wrote is recorded as what restoring should hand back, and the inset is re-applied straight away, so a restored window ends up with whatever the caller last set.
 - When docked Top or Bottom the height is locked by SetBoundsCore to Scale(48), and the buttons are 46×32 (DIP); setting these manually has no effect.
 - The close button turns red (SystemFillCritical) with a white icon on hover, while the other buttons get a SubtleFill rounded background on hover; when the form has Enabled = false the buttons stop responding to hit testing.
 - Background painting distinguishes the host: when the host is a FluentWindow that has already applied its backdrop the backdrop shows through, otherwise an opaque window color is painted, so that PrintWindow captures do not come out black.
 - Dock ordering reminder: in WinForms the Dock control added first takes the more outer edge. To have the title bar span the whole top row, call Controls.Add for the content area (Fill) first and then for the title bar (Top); reversing the order makes the Fill content cover the title bar area. The equivalent operation in the designer is to move FluentTitleBar to the end of the "bring to front / top ordering".
+- The pressed state of a button is cleared unconditionally and repainted as soon as the release message arrives, so pressing a button and releasing elsewhere — over the title text, another button, or outside the bar — leaves no lingering hover/pressed background, and no extra click is needed to reset it.
 
 ## FluentClientAreaBorder
 
@@ -830,7 +841,7 @@ FluentClientAreaBorder adds no public properties at all; everything comes from `
 | Internal mechanism | Description |
 | --- | --- |
 | Padding (automatic) | When the host form has no border and is maximized, this is automatically set to the larger of the width and height of SystemInformation.FrameBorderSize; in every other state it is restored to 0. Do not override this Padding manually, or this control will rewrite it on maximizing. |
-| Border line (automatic) | A 1px rectangular outline is drawn only when the operating system's major version is below 10 (no modern window border support), using the color of the current ApplicationThemeManager theme (dark #3A3A3A, light #7A7A7A); on Windows 10+ nothing is drawn and the system DWM outline is left in charge. |
+| Border line (automatic) | Whether the system ships a modern window border is decided by the library's real system-version probe (ntdll RtlGetVersion): the 1px rectangular outline is drawn only when the probed major version is below 10, using the color of the current ApplicationThemeManager theme (dark #3A3A3A, light #7A7A7A); on Windows 10+ nothing is drawn and the system DWM outline is left in charge. |
 | Form tracking | On OnHandleCreated / OnParentChanged it hooks the host form's LocationChanged / Resize to recompute Padding, and unhooks them in Dispose. |
 
 ### Example
@@ -845,11 +856,11 @@ public sealed class BorderlessForm : Form
 
         // Add the Fill content container first, then the Top title bar, so the title bar spans the top row
         var body = new FluentClientAreaBorder { Dock = DockStyle.Fill };
-        var hello = new FluentLabel { Text = "内容区", AutoSize = true, Location = new Point(20, 20) };
+        var hello = new FluentLabel { Text = "Content area", AutoSize = true, Location = new Point(20, 20) };
         body.Controls.Add(hello);
         Controls.Add(body);
 
-        var titleBar = new FluentTitleBar { Dock = DockStyle.Top, Title = "无边框窗体" };
+        var titleBar = new FluentTitleBar { Dock = DockStyle.Top, Title = "Borderless form" };
         Controls.Add(titleBar);
     }
 }
@@ -859,7 +870,7 @@ public sealed class BorderlessForm : Form
 
 - Use it together with FluentTitleBar: the title bar handles the non-client-area interaction (dragging, hit testing) while this control handles the content area's safe-area inset when maximized, and both detect the FormBorderStyle.None + Maximized state.
 - The background uses Panel's default painting and repaints automatically on theme switches through ThemeSubscription; dock or position child controls inside its client area as usual — on maximizing they will notice the Padding change and move inwards as a whole, which is the intended behavior.
-- The outline on older systems (Windows 8.1 and earlier) takes effect only on sub-Windows-10 versions; the project multi-targets from net48 up to net10, and when running on modern Windows the border is provided by the system so the control does not draw a duplicate line.
+- The outline appears only on Windows 8.1 and earlier, and the version check uses the real system-version probe rather than Environment.OSVersion: running Windows 10/11 on a .NET Framework 4.6/4.7.2 host is no longer mistaken for an old system, so the control does not draw its own line on top of the thin border the system already provides; the project multi-targets from net48 up to net10, and when running on modern Windows the border is provided by the system.
 - It does not do rounded corners and does not do shadows; it is only a lightweight "content safe area plus compatibility outline" container. For the overall window look, combine it with FluentWindow.
 
 ## FluentWatermark

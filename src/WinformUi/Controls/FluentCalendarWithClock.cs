@@ -10,7 +10,7 @@ namespace WinformUi.Controls
 {
     /// <summary>
     /// Date and time picker in one surface: a month grid on the left, a dial and hour/minute fields on
-    /// the right, the way the reference calendar-with-clock presents a single appointment. The grid is
+    /// the right, so one appointment is picked without leaving the panel. The grid is
     /// drawn by the panel itself, so the whole control is one piece of layout rather than a bag of children.
     /// </summary>
     [ToolboxItem(true)]

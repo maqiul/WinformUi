@@ -10,12 +10,12 @@ Fluent 风格列表框:32 像素行高、微妙悬停高亮、选中行左侧强
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| Items | IList | 空的 List&lt;object&gt; | 数据项集合;可直接 Add,也可整体替换(替换会清空选择并复位滚动)。设置 DataSource 后指向绑定列表,此时赋值 Items 抛 InvalidOperationException。 |
+| Items | IList | 空的 FluentItemList | 数据项集合;可直接 Add,也可整体替换(替换会清空选择并复位滚动;原有选中时,清空走公开的 SelectedIndex 属性,随之触发一次 SelectedIndexChanged)。控件自带的列表会自报修改:运行时加行、删行、换行(索引器赋值)都会立即重绘并校对状态。设置 DataSource 后指向绑定列表,此时赋值 Items 抛 InvalidOperationException。 |
 | DataSource | object | null | 数据源:IList、IListSource、IEnumerable、DataTable、DataSet、BindingSource 等;设计器智能标记与属性窗格(Data 分类)均提供数据源下拉。 |
 | DataMember | string | "" | 绑定 DataSet 时指定表名;无效成员绑定空列表,不抛异常。 |
 | DisplayMember | string | "" | 用作显示文本的项属性名;为空时 ToString();TextSelector 优先于它。 |
 | ValueMember | string | "" | 用作 SelectedValue 的项属性名;为空时 SelectedValue 即项本身。 |
-| SelectedValue | object | null | 选中项的 ValueMember 值;赋值按值定位选中项。 |
+| SelectedValue | object | null | 选中项的 ValueMember 值;赋值按值定位选中项。赋 null 或在数据里匹配不到任何项时,清空选中并经 SelectedIndex 属性触发一次 SelectedIndexChanged。 |
 | TextSelector | Func&lt;object, string&gt; | null | 自定义每项显示文本的提取函数;为 null 时调用项的 ToString()。 |
 | MultiSelect | bool | false | 是否允许多选;开启后按住 Ctrl 点击可增删选择。关闭时只保留当前单选行。 |
 | SelectedIndex | int | -1 | 当前单选/焦点行索引;赋值会清空多选集合并滚动到该行,触发 SelectedIndexChanged。 |
@@ -76,7 +76,10 @@ Controls.Add(bound);
 
 - 默认尺寸 220×160;键盘 Up/Down 移动选择,Home/End 跳到首/末行;设置 SelectedIndex 会自动滚动确保可见。
 - 滚动仅靠鼠标滚轮,不绘制滚动条;自定义行绘制可重写受保护的 `PaintItem(Graphics, int, RectangleF)`。
-- 数据绑定经 BindingContext/CurrencyManager 解析:绑定后默认选中第 0 项;同一数据源的多个列表控件选中位置互相同步;IBindingList/BindingSource 的增删实时刷新并钳制选择;DataSource = null 恢复未绑定 Items。FluentListView 继承全部绑定能力。
+- 数据绑定经 BindingContext/CurrencyManager 解析:绑定后默认选中第 0 项;同一数据源的多个列表控件选中位置互相同步;IBindingList/BindingSource 的增删实时刷新并钳制选择——列表变短把当前选中挤出范围时,清理走 SelectedIndex 属性,宿主会收到一次 SelectedIndexChanged;DataSource = null 恢复未绑定 Items。FluentListView 继承全部绑定能力。
+- 绑定列表收缩到选中项之外、或换一份数据源导致选中项被丢弃时,`SelectedIndexChanged` 照常触发(索引通过属性回落),宿主不会拿着一个已经不存在的行;条目减少、控件放大或改变尺寸都会把滚动偏移夹回内容范围,视图不会停在空白处。
+- 自带的 `Items` 是 `FluentItemList`:`Add`/`Insert`/`Remove`/`RemoveAt`/`RemoveRange`/`Clear`、索引器赋值与 `AddRange` 这类批量方法都会上报控件,整批只上报一次,批量填充只重绘一次;列表缩短时越界的选择索引被剔除,越界的当前选中经公开的 SelectedIndex 属性清空并触发一次事件,滚动偏移同时夹回内容范围。选择按索引记账,中间删掉一项后高亮留在原位置而不是跟着条目走,与原生 ListBox 一致。把外部列表赋给 `Items` 时该列表的修改无法被感知,改完调用公开方法 `RefreshItems()` 重读列表并做同样的校对。
+- 滚轮滚动之后,悬停高亮指向光标下那一行:滚轮把行从静止的指针下面推过去,高亮跟着行走,不会留在原来的行号上。
 - 设计器智能标记与原生 ComboBox 同款:选中控件点右上角小箭头,"使用数据绑定项"勾选切换两种模式。未勾选为"未绑定模式",提供"编辑项..."打开字符串集合编辑器(Items 可在设计器编辑并随窗体序列化);勾选为"绑定模式",提供"选择数据源"下拉(列出本窗体上的 BindingSource/DataSet 等数据组件,.NET Framework 与 .NET 6/8/10 进程外设计器均支持)及 DataMember/DisplayMember/ValueMember 直填项;取消勾选清掉 DataSource 并恢复未绑定 Items。.NET Framework 项目绑定模式另含"添加项目数据源..."打开数据源窗口,.NET 项目请用 VS 菜单"视图→其他窗口→数据源"新建。FluentListView 继承同款智能标记。
 
 ## FluentCheckedListBox
@@ -142,7 +145,7 @@ public sealed class CheckedListDemoForm : Form
 | ThreeState | bool | `false` | 鼠标/空格是否按三态循环;代码始终可设置 Indeterminate |
 | CheckedItems | IList | 空快照,只读属性 | 所有非 Unchecked 项的当前快照;Indeterminate 也计入 |
 | CheckedIndices | IEnumerable&lt;int&gt; | 空快照,只读属性 | 所有非 Unchecked 项的当前索引快照 |
-| Items | IList | 空的 `List<object>` | 列表项;整体赋值会清空全部勾选状态 |
+| Items | IList | 空的 `FluentItemList` | 列表项;自带列表的运行时增删改会立即重绘并清掉越界的勾选索引;整体赋值会清空全部勾选状态 |
 | DataSource / DataMember / DisplayMember / ValueMember / SelectedValue | 继承 | 同 FluentListBox | 标准 WinForms 数据绑定 |
 | MultiSelect / SelectedIndex / SelectedItem / SelectedIndices | 继承 | 同 FluentListBox | 行选择能力,与勾选状态相互独立 |
 | ItemHeight | int | `32`,只读虚属性 | 行高;复选框和文字在该行内垂直居中 |
@@ -157,6 +160,7 @@ public sealed class CheckedListDemoForm : Form
 | `void SetItemChecked(int index, bool value)` | true 设为 Checked,false 设为 Unchecked |
 | `CheckState GetItemCheckState(int index)` | 读取精确三态;未记录的状态视为 Unchecked |
 | `void SetItemCheckState(int index, CheckState value)` | 请求设置三态;与当前值不同才触发 ItemCheck |
+| `void RefreshItems()` | 重读 Items 并执行同款校对:清掉越界的勾选索引、把滚动夹回内容、重绘;编辑过赋给 Items 的外部列表之后调用 |
 
 索引必须在 `[0, Items.Count - 1]` 内,否则抛出 `ArgumentOutOfRangeException`。`SetItemCheckState` 只接受 `CheckState.Unchecked`、`Checked`、`Indeterminate`;事件处理器把 `e.NewValue` 改成非法枚举值也会抛异常。
 
@@ -304,7 +308,7 @@ Fluent 列表视图:继承 `FluentListBox`,列表模式行为完全一致;开启
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| Columns | List&lt;string&gt; | 空列表 | 只读集合,列标题;直接 Add/AddRange 填充。各列宽度均分控件宽度。 |
+| Columns | FluentListViewColumnCollection | 空列表 | 列标题集合;Add/AddRange/索引器改动都会立即重绘表头。各列宽度均分控件宽度。 |
 | SubItemSelector | Func&lt;object, string[]&gt; | null | 从数据项提取各列单元格文本;为 null 时详情行退回单文本绘制。 |
 | DetailsView | bool | false | 是否启用详情(多列)模式;开启且有列标题时显示 30 像素表头,行高变为 30。 |
 | ItemHeight | int | 详情模式 30,否则 32 | 只读,重写自 FluentListBox。 |
@@ -356,11 +360,11 @@ Controls.Add(boundView);
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| Text | string | null | 节点显示文本。 |
-| Icon | SymbolRegular | SymbolRegular.Empty | 节点图标;为 Empty 时不绘制图标。 |
+| Text | string | null | 节点显示文本;已挂到树上的节点改文本会立即重绘该行。 |
+| Icon | SymbolRegular | SymbolRegular.Empty | 节点图标;为 Empty 时不绘制图标;改图标同样立即重绘该行。 |
 | Tag | object | null | 任意附加数据。 |
-| IsExpanded | bool | false | 是否展开子节点;修改后需调用树的 Rebuild() 生效。 |
-| Nodes | List&lt;FluentTreeNode&gt; | 空列表 | 只读集合,子节点;直接 Add/AddRange 填充。 |
+| IsExpanded | bool | false | 是否展开子节点;修改后所属树自动重新展平可见行并重绘。 |
+| Nodes | FluentTreeViewNodeCollection | 空列表 | 子节点集合;运行时增删或替换节点会立即重新展平并刷新所属树。 |
 
 构造函数:`FluentTreeNode()`、`FluentTreeNode(string text)`、`FluentTreeNode(string text, params FluentTreeNode[] children)`。
 
@@ -372,8 +376,8 @@ Fluent 树视图:层级缩进 + 箭头(chevron)展开/折叠,微妙悬停与选�
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| RootNodes | List&lt;FluentTreeNode&gt; | 空列表 | 只读集合,根节点;填充后调用 Rebuild() 生成可见行。 |
-| SelectedNode | FluentTreeNode | null | 当前选中节点;变化时触发 SelectedNodeChanged。 |
+| RootNodes | FluentTreeViewNodeCollection | 空列表 | 根节点集合;运行时增删或替换节点会立即重新展平可见行并重绘,无需手工调用 Rebuild()。 |
+| SelectedNode | FluentTreeNode | null | 当前选中节点;变化时触发 SelectedNodeChanged。把选中的节点(或其祖先)从集合里移除时,选中自动清空并触发一次 SelectedNodeChanged。 |
 
 ### 事件
 
@@ -382,7 +386,7 @@ Fluent 树视图:层级缩进 + 箭头(chevron)展开/折叠,微妙悬停与选�
 | SelectedNodeChanged | 选中节点变化时触发:点击节点、键盘导航或代码设置 SelectedNode。 |
 | NodeExpandedChanged | 节点展开状态变化时触发:点击箭头或按左/右方向键。 |
 
-公开方法:`void Rebuild()` —— 按 RootNodes 与各节点 IsExpanded 重新展平可见行并重绘。
+公开方法:`void Rebuild()` —— 按 RootNodes 与各节点 IsExpanded 重新展平可见行并重绘;集合与节点属性的改动已会自动触发,只在绕过这些集合自己另存了节点引用做批量改动时才需要调用。
 
 ### 示例
 
@@ -398,7 +402,6 @@ var pictures = new FluentTreeNode("Pictures",
 { Icon = SymbolRegular.Image24, IsExpanded = true };
 tree.RootNodes.Add(work);
 tree.RootNodes.Add(pictures);
-tree.Rebuild();
 
 var state = new FluentLabel { Text = "Select a node", AutoSize = true };
 tree.SelectedNodeChanged += (s, e) =>
@@ -412,8 +415,11 @@ Controls.Add(state);
 ### 备注
 
 - 行高固定 30 像素,每层缩进 18 像素;点击行首箭头区域(约 18 像素宽)切换展开,点击其余区域选中节点。
-- 通过代码修改 RootNodes、子 Nodes 或 IsExpanded 后必须调用 `Rebuild()`;仅当可见行为空且存在根节点时,绘制阶段会自动重建一次。
+- `RootNodes` 与每个节点的 `Nodes` 是专用集合类型 `FluentTreeViewNodeCollection`,派生自 `Collection<T>`:`Add`/`Insert`/`Remove`/`RemoveAt`/`Clear`、索引器与 `Count` 照旧可用,另提供 `AddRange(IEnumerable<T>)`(整批只重新展平一次);`Sort`、`BinarySearch` 等 `List<T>` 特有成员不再提供。
+- 绑定完成后仍可继续改树:增删根节点、增删任意层子节点、替换节点、切换 `IsExpanded`、改 `Text`/`Icon`,控件都会即时重绘;集合改动无需再调用 `Rebuild()`。已脱离树的节点(被移除或从未加入)改动不影响任何控件。
 - 键盘:Up/Down 在可见行间移动,Right 展开选中节点,Left 折叠;滚轮滚动,不绘制滚动条。
+- 用 Up/Down 移动选择会把新选中行滚动进视口,选中行不会再永久停在屏幕外;折叠节点使可见行变少、或控件放大之后,滚动偏移自动夹回当前内容高度。
+- 折叠父节点不会丢掉选中:节点只是被隐藏,并没有离开树,`SelectedNode` 原样保留,重新展开后选中仍在当初那个节点上;真正把节点移除(或换掉整个节点集)才会清空选中并重报 `SelectedNodeChanged`。滚轮滚动后悬停高亮同样跟着行走,与列表框一致。
 
 ## FluentDataGridView
 
@@ -479,8 +485,8 @@ Controls.Add(grid);
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| Items | IList | 内置空列表 | 源列数据。get 返回当前生效的活引用;赋值整体替换(null 回落为内置空列表)并重排布局 |
-| TargetItems | IList | 内置空列表 | 目标列数据;行为与 Items 相同 |
+| Items | IList | 内置空 `FluentItemList` | 源列数据。get 返回当前生效的活引用;自带列表的增删改会立即刷新左列与标题计数;赋值整体替换(null 回落为内置空列表)并重排布局 |
+| TargetItems | IList | 内置空 `FluentItemList` | 目标列数据;行为与 Items 相同,增删改同样立即刷新右列与标题计数 |
 | SourceTitle | string | Available | 左列标题,绘制时自动追加 "(数量)" 后缀 |
 | TargetTitle | string | Selected | 右列标题,同样带 "(数量)" 后缀 |
 | CanMultipleSelect | bool | true | 两个列表是否允许 Ctrl 多选 |
@@ -508,9 +514,10 @@ TransferDirection 只有两个成员:`Forward`、`Back`。
 | 方法 | 说明 |
 | --- | --- |
 | `void MoveSelected()` | 把源列选中项移到目标列顶部;无选中时什么都不做,也不触发 Transferred |
-| `void MoveAll()` | 把源列全部项追加到目标列末尾 |
-| `void MoveSelectedBack()` | 把目标列选中项移到源列顶部 |
-| `void MoveAllBack()` | 把目标列全部项追加到源列末尾 |
+| `void MoveAll()` | 把源列全部项追加到目标列末尾;源列为空时什么都不移动,也不触发 Transferred |
+| `void MoveSelectedBack()` | 把目标列选中项移到源列顶部;无选中时什么都不做,也不触发 Transferred |
+| `void MoveAllBack()` | 把目标列全部项追加到源列末尾;目标列为空时什么都不移动,也不触发 Transferred |
+| `void RefreshItems()` | 让两侧列表各自重读 Items 并校对选择、滚动与重绘,随后重排面板;编辑过赋给 Items/TargetItems 的外部列表后调用 |
 
 ### 示例
 
@@ -546,7 +553,7 @@ transfer.MoveSelected();
 - 移动选中项时按索引从后向前逐个插到目标列表首位,因此一批移动后仍保持原有的相对顺序;"全部移动"则按源列顺序追加到目标列末尾。
 - Transferred 在数据变更完成、源列选择清空之后触发,处理器内可直接读 Items/TargetItems 得到最终状态;每次移动清空的是出发列的选择(多选集合一并清掉)。
 - Items 与 TargetItems 是活引用:按钮的增删直接落在你传入的列表上,不是拷贝;两个属性均为 Browsable(false) 且不随设计器序列化,数据须在代码里填充。
-- 标题后的 "(数量)" 绘制在面板表面:运行时直接改 Items/TargetItems(未经移动按钮)后需调用本控件的 Invalidate() 才会刷新计数。
+- 标题后的 "(数量)" 绘制在面板表面:经本控件完成的移动(按钮或 Move 方法)会让面板连同两个列表一起重绘,"Available (n)/Selected (n)" 计数立即更新;运行时直接改自带的 Items/TargetItems 同样如此——两份列表的上报会一起刷新所在侧的 `FluentListBox`(选择、滚动、行)与面板计数,不必再手动 Invalidate()。赋的是外部列表时没有这种上报,改完调用本控件的 `RefreshItems()`。
 - 中间四个按钮是 Secondary 外观的 `FluentButton`(图标 ArrowRight24、ArrowStepOver20、ArrowLeft24、ArrowStepBack20),TabStop 为 false,键盘焦点由两个列表承担。
 
 ## FluentPagination
@@ -652,7 +659,7 @@ compact.GoNext();
 
 | 事件 | 说明 |
 | --- | --- |
-| PropertyChanged | 属性值写入成功后触发(控件默认事件,DefaultEvent 即指向它)。e.PropertyName 是行的 DisplayName 而非 CLR 成员名;SetValue 抛异常时被静默吞掉,事件不触发 |
+| PropertyChanged | 属性值写入成功后触发(控件默认事件,DefaultEvent 即指向它)。e.PropertyName 是行的 DisplayName 而非 CLR 成员名;SetValue 抛异常时被静默吞掉,事件不触发;提交值与属性当前值 Equals 相等时视为未改动,不调用 setter、不触发本事件,仅重绘 |
 
 #### FluentPropertyGridSortMode
 
@@ -687,7 +694,7 @@ compact.GoNext();
 | `void Reload()` | 从对象重新读取全部值并重建行,保留分组折叠与选中位置;先提交打开中的编辑器 |
 | `void ExpandAll()` | 展开所有被折叠的类别 |
 | `void CollapseAll()` | 折叠所有类别(仅 Categorized 模式有意义) |
-| `bool SelectProperty(string name)` | 按 DisplayName 或成员名(忽略大小写)选中属性行并滚动到可视区;找不到返回 false |
+| `bool SelectProperty(string name)` | 按 DisplayName 或成员名(忽略大小写)选中属性行并滚动到可视区;属性藏在已折叠的类别里时先展开该类别再定位;找不到返回 false |
 
 ### 编辑器与提交链
 
@@ -701,7 +708,7 @@ compact.GoNext();
 | 其他 TypeConverter 支持从 string 转换的类型 | FluentTextBox | Enter 提交,失焦提交,Esc 取消 |
 | 其余类型 | 无 | 点击值列无任何反应 |
 
-提交链:编辑器内容转回属性类型(数值走 Convert.ChangeType,文本走 ConvertFromInvariantString,枚举走 Enum.Parse),再由 PropertyDescriptor.SetValue 写到对象上。转换抛异常(如文本框输入了非法值)时编辑器保持打开并全选内容,旧值保持不变;转换成功才写值、才触发 PropertyChanged。滚动(滚轮、拖滑块、点轨道)、改变尺寸、调整 SplitterPercent 都会以"提交"方式关闭编辑器;按 Esc、更换 SelectedObject 则以"放弃"方式关闭。
+提交链:编辑器内容转回属性类型(数值走 Convert.ChangeType,文本走 ConvertFromInvariantString,枚举走 Enum.Parse),再由 PropertyDescriptor.SetValue 写到对象上。转换抛异常(如文本框输入了非法值)时编辑器保持打开并全选内容,旧值保持不变;转换成功且解析出的值与属性当前值确实不同才写值、才触发 PropertyChanged——写入前会先读一次当前值,两者 Equals 相等即视为未改动,不调用 setter、不触发事件,仅重绘。因此光标进入编辑框再移开(没有真正改动)不会反复触发"应用变更"逻辑。滚动(滚轮、拖滑块、点轨道)、改变尺寸、调整 SplitterPercent 都会以"提交"方式关闭编辑器;按 Esc、更换 SelectedObject 则以"放弃"方式关闭。
 
 ### 示例
 
@@ -770,6 +777,8 @@ grid.SelectProperty("ZoomPercent");
 - 说明条标题在 Categorized 模式为 "类别 | 属性名",Alphabetical 模式只有属性名;Description 为空时只显示标题行。
 - 选中行是浅色底加左侧 2 像素强调色竖条;悬停行微妙高亮;名称/值两列间有竖分隔线,列宽不够时两端省略号截断。
 - 滚动:滚轮每格 3 行;内容溢出时右侧出现细悬浮滑块,可拖动滑块或点击轨道空白翻页,没有原生滚动条。
-- 键盘:Up/Down 在行间移动(含类别头);Categorized 模式下 Left 折叠当前属性所在组、Right 展开选中的类别头;Enter/F2 对选中行开始编辑;空格翻转类别折叠或 bool 值;Esc 取消当前编辑。编辑器打开期间网格键盘导航被让位。
+- 按住悬浮滑块拖动时网格会接管鼠标捕获,指针滑出网格甚至滑出窗口仍在跟踪;在网格外松手,或捕获被系统拿走(Alt+Tab、弹出模态窗),拖拽都会即刻收尾,滑块不会粘在没有任何按键按下的指针上。
+- 键盘:Up/Down 只在属性行之间移动,类别头被跳过、不会被选中(表头不是一个属性,选中它等于选中一个不存在的东西);Categorized 模式下 Left 折叠当前属性所在组并记住这一组,Right 把它重新展开;Enter/F2 对选中行开始编辑;空格翻转类别折叠或 bool 值;Esc 取消当前编辑。编辑器打开期间网格键盘导航被让位。
 - `IsReadOnly = true` 与属性自身的 `[ReadOnly(true)]` 走同一道写入门禁:值列不弹编辑器、bool 行的名称列点击与空格键也不再原地翻转,行文本按禁用色绘制,可放心用作全局锁编辑。
 - 网格数据不会随对象变化自动刷新,改完对象要调 Reload();更换 SelectedObject 也不会触发 PropertyChanged。
+- 重建行表后选中跟随属性本身而不是它原来所在的行号:折叠或展开类别、在 Categorized 与 Alphabetical 之间切换都不会丢掉选中,也不会错位到别的行;会抛异常的 getter/setter 在 bool 原地翻转与编辑提交两条路径上都被接住,数值编辑器转换失败按无效编辑处理(编辑器保持打开、旧值不变)而不是抛出;复选框与下拉编辑器在失去焦点时同样提交。

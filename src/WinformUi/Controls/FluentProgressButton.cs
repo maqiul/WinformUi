@@ -20,7 +20,7 @@ namespace WinformUi.Controls
     /// <summary>
     /// Button that doubles as a progress indicator: the click stays available while idle and
     /// a determinate or indeterminate Fluent progress visual is drawn inside the shell once
-    /// the work starts (the reference ProgressButton).
+    /// the work starts.
     /// </summary>
     [ToolboxItem(true)]
     public class FluentProgressButton : FluentButton

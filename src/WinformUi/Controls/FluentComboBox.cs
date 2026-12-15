@@ -41,7 +41,7 @@ namespace WinformUi.Controls
             TabStop = true;
 
             _binding = new ListBinding(this);
-            _binding.UnboundItems = _items;
+            _items = _binding.CreateUnboundList();
             _binding.ListChanged += OnBindingListChanged;
             _binding.PositionChanged += (s, e) => SelectedIndex = _binding.Position;
         }
@@ -65,11 +65,12 @@ namespace WinformUi.Controls
                     throw new InvalidOperationException("Items collection cannot be modified when the DataSource property is set.");
                 }
 
-                _binding.UnboundItems = value ?? new List<object>();
+                _binding.UnboundItems = value ?? _binding.CreateUnboundList();
                 _items = _binding.UnboundItems;
                 if (_selectedIndex >= _items.Count)
                 {
-                    _selectedIndex = -1;
+                    // Through the property: a swapped list can drop a selection the host is still reading.
+                    SelectedIndex = -1;
                 }
 
                 Invalidate();
@@ -156,6 +157,10 @@ namespace WinformUi.Controls
                         return;
                     }
                 }
+
+                // Nothing carries that value: clear the selection rather than leave the caller reading
+                // an item they never asked for.
+                SelectedIndex = -1;
             }
         }
 
@@ -219,6 +224,16 @@ namespace WinformUi.Controls
             return _binding.GetItemText(item);
         }
 
+        /// <summary>
+        /// Re-reads the item list after an edit this control cannot observe — a change through
+        /// the indexer, or a mutation of a list assigned to <see cref="Items" /> — reconciling
+        /// selection and repaint with the current contents.
+        /// </summary>
+        public void RefreshItems()
+        {
+            OnBindingListChanged(this, EventArgs.Empty);
+        }
+
         private void OnBindingListChanged(object sender, EventArgs e)
         {
             _items = _binding.CurrentItems;
@@ -228,7 +243,8 @@ namespace WinformUi.Controls
             }
             else if (_selectedIndex >= _items.Count)
             {
-                _selectedIndex = -1;
+                // Through the property, so the host hears about the selection the list lost.
+                SelectedIndex = -1;
             }
 
             Invalidate();

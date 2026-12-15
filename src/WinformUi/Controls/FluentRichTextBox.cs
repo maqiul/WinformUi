@@ -10,7 +10,7 @@ namespace WinformUi.Controls
     /// <summary>
     /// Fluent rich-text editor on the native RichTextBox editing engine:
     /// rounded themed shell, hover/focus fills and an accent underline,
-    /// plus the reference IsTextSelectionEnabled gate for user selection.
+    /// plus an <c>IsTextSelectionEnabled</c> gate for user selection.
     /// </summary>
     [DefaultEvent("TextChanged")]
     public class FluentRichTextBox : ContainerControl
@@ -60,8 +60,7 @@ namespace WinformUi.Controls
 
         /// <summary>
         /// User selection mode: false collapses the current selection and blocks
-        /// drag, double-click, shift-extension and Ctrl+A selection, matching the
-        /// reference IsTextSelectionEnabled semantics. Editing is unaffected.
+        /// drag, double-click, shift-extension and Ctrl+A selection. Editing is unaffected.
         /// </summary>
         [Category("Behavior")]
         [DefaultValue(true)]

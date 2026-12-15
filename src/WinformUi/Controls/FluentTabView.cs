@@ -1,5 +1,7 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
@@ -94,6 +96,205 @@ namespace WinformUi.Controls
     }
 
     /// <summary>
+    /// The pages of a <see cref="FluentTabView"/>. Every mutation goes through the tab view,
+    /// so a page added here becomes a child of the control and a page removed stops being one.
+    /// </summary>
+    public class FluentTabViewPageCollection : Collection<FluentTabViewPage>, IList
+    {
+        private readonly FluentTabView _owner;
+        private int _rawDepth;
+
+        internal FluentTabViewPageCollection(FluentTabView owner)
+        {
+            _owner = owner;
+        }
+
+        protected override void InsertItem(int index, FluentTabViewPage item)
+        {
+            if (_rawDepth > 0)
+            {
+                base.InsertItem(index, item);
+                return;
+            }
+
+            _owner.AttachPage(index, item);
+        }
+
+        protected override void RemoveItem(int index)
+        {
+            if (_rawDepth > 0)
+            {
+                base.RemoveItem(index);
+                return;
+            }
+
+            _owner.DetachPage(index);
+        }
+
+        protected override void SetItem(int index, FluentTabViewPage item)
+        {
+            if (ReferenceEquals(this[index], item))
+            {
+                return;
+            }
+
+            _owner.DetachPage(index);
+            _owner.AttachPage(index, item);
+        }
+
+        protected override void ClearItems()
+        {
+            for (int i = Count - 1; i >= 0; i--)
+            {
+                _owner.DetachPage(i);
+            }
+        }
+
+        /// <summary>Reorders without detaching: the page stays a child the whole time.</summary>
+        internal void Move(int from, int to)
+        {
+            if (from == to)
+            {
+                return;
+            }
+
+            FluentTabViewPage page = base[from];
+            RemoveRaw(from);
+            InsertRaw(to, page);
+        }
+
+        // Collection<T> has no storage-only hook: base.Insert still dispatches through the virtual
+        // InsertItem, so the owner's own edits are bracketed by this counter to reach the list
+        // without re-entering AttachPage.
+        internal void InsertRaw(int index, FluentTabViewPage page)
+        {
+            _rawDepth++;
+            try
+            {
+                base.Insert(index, page);
+            }
+            finally
+            {
+                _rawDepth--;
+            }
+        }
+
+        internal void RemoveRaw(int index)
+        {
+            _rawDepth++;
+            try
+            {
+                base.RemoveAt(index);
+            }
+            finally
+            {
+                _rawDepth--;
+            }
+        }
+
+        internal FluentTabViewPage PageAt(int index)
+        {
+            return base[index];
+        }
+
+        private FluentTabViewPage Cast(object value)
+        {
+            var page = value as FluentTabViewPage;
+            if (page == null)
+            {
+                throw new ArgumentException("A tab entry has to be a FluentTabViewPage.", "value");
+            }
+
+            return page;
+        }
+
+        // Collection<T> implements the non-generic IList explicitly and non-virtually, and the
+        // designer's collection editor drives the list through exactly that interface. Without
+        // re-implementing it here, an editor-inserted page would land in the list but never be
+        // parented to the control, so it would show up as a tab with no content.
+        int IList.Add(object value)
+        {
+            return _owner.AttachPage(Count, Cast(value));
+        }
+
+        void IList.Clear()
+        {
+            Clear();
+        }
+
+        bool IList.Contains(object value)
+        {
+            return value is FluentTabViewPage && Contains((FluentTabViewPage)value);
+        }
+
+        void ICollection.CopyTo(Array array, int index)
+        {
+            ((Collection<FluentTabViewPage>)this).CopyTo((FluentTabViewPage[])array, index);
+        }
+
+        int IList.IndexOf(object value)
+        {
+            return value is FluentTabViewPage ? IndexOf((FluentTabViewPage)value) : -1;
+        }
+
+        void IList.Insert(int index, object value)
+        {
+            _owner.AttachPage(index, Cast(value));
+        }
+
+        bool IList.IsFixedSize
+        {
+            get { return false; }
+        }
+
+        bool IList.IsReadOnly
+        {
+            get { return false; }
+        }
+
+        object IList.this[int index]
+        {
+            get { return PageAt(index); }
+            set { this[index] = Cast(value); }
+        }
+
+        void IList.Remove(object value)
+        {
+            if (value is FluentTabViewPage)
+            {
+                Remove((FluentTabViewPage)value);
+            }
+        }
+
+        void IList.RemoveAt(int index)
+        {
+            RemoveAt(index);
+        }
+
+        int ICollection.Count
+        {
+            get { return Count; }
+        }
+
+        bool ICollection.IsSynchronized
+        {
+            get { return false; }
+        }
+
+        object ICollection.SyncRoot
+        {
+            get { return this; }
+        }
+
+        IEnumerator IEnumerable.GetEnumerator()
+        {
+            // Casting to IEnumerable would land back on this method: re-implementing the
+            // interface redirects the whole interface map to the most-derived implementation.
+            return ((Collection<FluentTabViewPage>)this).GetEnumerator();
+        }
+    }
+
+    /// <summary>
     /// Fluent browser-style tab view: closable tabs with hover-revealed buttons,
     /// an optional add button, drag-to-reorder, wrapping tab rows and themed content
     /// borders. Pages host real controls like a TabControl.
@@ -102,7 +303,7 @@ namespace WinformUi.Controls
     [DefaultEvent("SelectedIndexChanged")]
     public class FluentTabView : FluentControlBase
     {
-        private readonly List<FluentTabViewPage> _pages = new List<FluentTabViewPage>();
+        private readonly FluentTabViewPageCollection _pages;
         private readonly List<Rectangle> _tabRects = new List<Rectangle>();
         private readonly List<Rectangle> _closeRects = new List<Rectangle>();
         private int _selected = -1;
@@ -123,12 +324,17 @@ namespace WinformUi.Controls
         {
             Size = new Size(400, 240);
             SetStyle(ControlStyles.ContainerControl, true);
+            _pages = new FluentTabViewPageCollection(this);
         }
 
-        /// <summary>The tab pages. Assign pages before adding them to the control.</summary>
+        /// <summary>
+        /// The tab pages. Adding a page parents it to the control; removing one detaches it.
+        /// <see cref="CloseTab"/> is the removing path that still honors the cancelable
+        /// <see cref="TabClosing"/> event.
+        /// </summary>
         [Category("Appearance")]
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Content)]
-        public List<FluentTabViewPage> Pages => _pages;
+        public FluentTabViewPageCollection Pages => _pages;
 
         [Category("Behavior")]
         [DefaultValue(true)]
@@ -245,6 +451,28 @@ namespace WinformUi.Controls
             }
 
             _pages.Add(page);
+        }
+
+        /// <summary>The one path that puts a page into the list and onto the control.</summary>
+        internal int AttachPage(int index, FluentTabViewPage page)
+        {
+            if (page == null)
+            {
+                throw new ArgumentNullException("page");
+            }
+
+            if (index < 0 || index > _pages.Count)
+            {
+                throw new ArgumentOutOfRangeException("index");
+            }
+
+            int existing = _pages.IndexOf(page);
+            if (existing >= 0)
+            {
+                return existing;
+            }
+
+            _pages.InsertRaw(index, page);
             page.Visible = false;
             Controls.Add(page);
             LayoutTabs();
@@ -253,6 +481,36 @@ namespace WinformUi.Controls
                 SelectedIndex = 0;
             }
 
+            Invalidate();
+            return index;
+        }
+
+        /// <summary>The one path that takes a page out of the list and off the control.</summary>
+        internal void DetachPage(int index)
+        {
+            FluentTabViewPage page = _pages.PageAt(index);
+            FluentTabViewPage before = SelectedPage;
+            _pages.RemoveRaw(index);
+            Controls.Remove(page);
+            if (_selected == index)
+            {
+                // Assigning the field rather than the property: the neighbouring page can land on
+                // the very index the closing held, and the property reads that as no change at all,
+                // which would leave the body showing a page that was just taken out.
+                _selected = _pages.Count == 0 ? -1 : Math.Min(index, _pages.Count - 1);
+                ShowSelectedPage();
+                Invalidate();
+                if (!ReferenceEquals(before, SelectedPage))
+                {
+                    SelectedIndexChanged?.Invoke(this, EventArgs.Empty);
+                }
+            }
+            else if (_selected > index)
+            {
+                _selected--;
+            }
+
+            LayoutTabs();
             Invalidate();
         }
 
@@ -271,20 +529,7 @@ namespace WinformUi.Controls
                 return false;
             }
 
-            int index = _pages.IndexOf(page);
-            _pages.RemoveAt(index);
-            Controls.Remove(page);
-            if (_selected == index)
-            {
-                SelectedIndex = _pages.Count == 0 ? -1 : Math.Min(index, _pages.Count - 1);
-            }
-            else if (_selected > index)
-            {
-                _selected--;
-            }
-
-            LayoutTabs();
-            Invalidate();
+            _pages.Remove(page);
             return true;
         }
 
@@ -608,10 +853,8 @@ namespace WinformUi.Controls
 
         private void MoveTab(int from, int to)
         {
-            FluentTabViewPage moved = _pages[from];
             FluentTabViewPage selectedPage = SelectedPage;
-            _pages.RemoveAt(from);
-            _pages.Insert(to, moved);
+            _pages.Move(from, to);
             _selected = _pages.IndexOf(selectedPage);
             LayoutTabs();
             Invalidate();
@@ -627,6 +870,7 @@ namespace WinformUi.Controls
 
             if (CanAddTabs && _addRect.Contains(e.Location))
             {
+                Capture = true;
                 _addPressed = true;
                 Invalidate();
                 return;
@@ -644,6 +888,9 @@ namespace WinformUi.Controls
                 return;
             }
 
+            // Reordering drags the tab outside the strip, and a release made anywhere else still has
+            // to clear the pressed state.
+            Capture = true;
             _pressedTab = tab;
             _reorderArmed = CanReorderTabs;
             _dragStart = e.Location;
@@ -666,6 +913,25 @@ namespace WinformUi.Controls
             }
 
             _pressedTab = -1;
+            _reorderArmed = false;
+            _reordering = false;
+            Capture = false;
+            Invalidate();
+        }
+
+        /// <summary>
+        /// A capture taken away mid-drag never delivers the release, so the pressed tab and an
+        /// unfinished reorder are cleared here instead.
+        /// </summary>
+        protected override void OnCaptureLost()
+        {
+            if (_pressedTab < 0 && !_addPressed && !_reordering)
+            {
+                return;
+            }
+
+            _pressedTab = -1;
+            _addPressed = false;
             _reorderArmed = false;
             _reordering = false;
             Invalidate();

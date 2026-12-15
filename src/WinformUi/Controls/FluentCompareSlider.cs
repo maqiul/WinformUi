@@ -9,8 +9,7 @@ using WinformUi.Theming;
 namespace WinformUi.Controls
 {
     /// <summary>
-    /// Before/after image comparison with a draggable divider
-    /// (the reference CompareSlider).
+    /// Before/after image comparison with a draggable divider.
     /// </summary>
     [ToolboxItem(true)]
     [DefaultEvent("ValueChanged")]
@@ -106,6 +105,7 @@ namespace WinformUi.Controls
             base.OnMouseDown(e);
             if (e.Button == MouseButtons.Left && Enabled)
             {
+                Capture = true;
                 _dragging = true;
                 SetValueFromPoint(e.X);
             }
@@ -123,7 +123,24 @@ namespace WinformUi.Controls
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
+            EndDrag();
+        }
+
+        protected override void OnCaptureLost()
+        {
+            EndDrag();
+        }
+
+        private void EndDrag()
+        {
+            if (!_dragging)
+            {
+                return;
+            }
+
             _dragging = false;
+            Capture = false;
+            Invalidate();
         }
 
         protected override bool IsInputKey(Keys keyData)
@@ -182,14 +199,21 @@ namespace WinformUi.Controls
 
                 if (_beforeImage != null)
                 {
-                    g.SetClip(new RectangleF(0, 0, Math.Max(0, divider), Height));
+                    // Intersect, or the rectangular half replaces the rounded frame and the
+                    // picture squares off at the corners. Each half starts from the rounded clip,
+                    // otherwise the second half would intersect the first and draw nothing.
+                    GraphicsState half = g.Save();
+                    g.IntersectClip(new RectangleF(0, 0, Math.Max(0, divider), Height));
                     DrawImage(g, _beforeImage, area);
+                    g.Restore(half);
                 }
 
                 if (_afterImage != null)
                 {
-                    g.SetClip(new RectangleF(divider, 0, Math.Max(0, Width - divider), Height));
+                    GraphicsState half = g.Save();
+                    g.IntersectClip(new RectangleF(divider, 0, Math.Max(0, Width - divider), Height));
                     DrawImage(g, _afterImage, area);
+                    g.Restore(half);
                 }
             }
 
@@ -263,8 +287,7 @@ namespace WinformUi.Controls
 
     /// <summary>
     /// Scrub slider over an image: while dragging, a floating thumbnail shows the frame
-    /// under the thumb, either from a provider or from a horizontal frame strip
-    /// (the reference PreviewSlider).
+    /// under the thumb, either from a provider or from a horizontal frame strip.
     /// </summary>
     [ToolboxItem(true)]
     [DefaultEvent("ValueChanged")]
@@ -285,6 +308,7 @@ namespace WinformUi.Controls
         private int _previewHeight = 90;
         private FluentPopupForm _popup;
         private PictureBox _previewBox;
+        private bool _previewOwned;
 
         public event EventHandler ValueChanged;
         public event EventHandler DragStarted;
@@ -418,6 +442,7 @@ namespace WinformUi.Controls
                 return;
             }
 
+            Capture = true;
             _dragging = true;
             Value = XToValue(e.X);
             DragStarted?.Invoke(this, EventArgs.Empty);
@@ -436,12 +461,25 @@ namespace WinformUi.Controls
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
-            if (_dragging)
+            EndDrag();
+        }
+
+        protected override void OnCaptureLost()
+        {
+            EndDrag();
+        }
+
+        private void EndDrag()
+        {
+            if (!_dragging)
             {
-                _dragging = false;
-                HidePreview();
-                DragCompleted?.Invoke(this, EventArgs.Empty);
+                return;
             }
+
+            _dragging = false;
+            Capture = false;
+            HidePreview();
+            DragCompleted?.Invoke(this, EventArgs.Empty);
         }
 
         protected override bool IsInputKey(Keys keyData)
@@ -503,15 +541,32 @@ namespace WinformUi.Controls
         private void ShowPreview()
         {
             Image frame = FrameAt(_value);
-            if (frame == null || FindForm() == null)
+            if (frame == null)
             {
+                return;
+            }
+
+            if (FindForm() == null)
+            {
+                // A frame cut from the strip belongs to this control, and nothing else will ever
+                // reach it again once there is no window to show it in.
+                if (_frameProvider == null && _frameCount > 1 && !ReferenceEquals(frame, _image))
+                {
+                    frame.Dispose();
+                }
+
                 return;
             }
 
             EnsurePopup();
             Image previous = _previewBox.Image;
+            bool previousOwned = _previewOwned;
             _previewBox.Image = frame;
-            if (!ReferenceEquals(previous, frame) && !ReferenceEquals(previous, _image))
+
+            // Only the strips cut from Image here are ours to release. A frame handed back by the
+            // application's provider stays alive on the caller's side, even after the preview closes.
+            _previewOwned = _frameProvider == null && _frameCount > 1;
+            if (previousOwned && !ReferenceEquals(previous, frame) && !ReferenceEquals(previous, _image))
             {
                 previous?.Dispose();
             }
@@ -544,8 +599,10 @@ namespace WinformUi.Controls
             if (_previewBox != null && !_previewBox.IsDisposed)
             {
                 Image shown = _previewBox.Image;
+                bool owned = _previewOwned;
+                _previewOwned = false;
                 _previewBox.Image = null;
-                if (!ReferenceEquals(shown, _image))
+                if (owned && !ReferenceEquals(shown, _image))
                 {
                     shown?.Dispose();
                 }

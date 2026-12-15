@@ -10,7 +10,7 @@ namespace WinformUi.Controls
 {
     /// <summary>
     /// Repeating rotated text painted behind a panel's children, used to brand or
-    /// mark a surface as draft (the reference Watermark).
+    /// mark a surface as draft.
     /// </summary>
     [ToolboxItem(true)]
     [DefaultProperty("Text")]

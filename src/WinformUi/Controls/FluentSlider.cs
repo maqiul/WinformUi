@@ -23,6 +23,10 @@ namespace WinformUi.Controls
         private double _tickFrequency;
         private bool _dragging;
 
+        // A frequency fine enough to ask for a tick per sub-pixel is a mistake rather than a
+        // request, and painting it would outlast the frame.
+        private const int MaxTicks = 512;
+
         public event EventHandler ValueChanged;
 
         public FluentSlider()
@@ -36,7 +40,20 @@ namespace WinformUi.Controls
         public double Minimum
         {
             get { return _minimum; }
-            set { _minimum = value; Value = _value; Invalidate(); }
+            set
+            {
+                _minimum = value;
+
+                // An inverted pair makes every clamp resolve to one end, which reads as a dead
+                // slider, so the far bound follows instead.
+                if (_maximum < _minimum)
+                {
+                    _maximum = _minimum;
+                }
+
+                Value = _value;
+                Invalidate();
+            }
         }
 
         [DefaultValue(100d)]
@@ -44,7 +61,18 @@ namespace WinformUi.Controls
         public double Maximum
         {
             get { return _maximum; }
-            set { _maximum = value; Value = _value; Invalidate(); }
+            set
+            {
+                _maximum = value;
+
+                if (_minimum > _maximum)
+                {
+                    _minimum = _maximum;
+                }
+
+                Value = _value;
+                Invalidate();
+            }
         }
 
         [DefaultValue(0d)]
@@ -100,6 +128,9 @@ namespace WinformUi.Controls
             base.OnMouseDown(e);
             if (e.Button == MouseButtons.Left && Enabled)
             {
+                // Without the capture a release outside the control never arrives, and the thumb then
+                // keeps following the pointer with no button held.
+                Capture = true;
                 _dragging = true;
                 Value = XToValue(e.X);
             }
@@ -117,7 +148,24 @@ namespace WinformUi.Controls
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
+            EndDrag();
+        }
+
+        protected override void OnCaptureLost()
+        {
+            EndDrag();
+        }
+
+        private void EndDrag()
+        {
+            if (!_dragging)
+            {
+                return;
+            }
+
             _dragging = false;
+            Capture = false;
+            Invalidate();
         }
 
         protected override void OnMouseWheel(MouseEventArgs e)
@@ -189,7 +237,8 @@ namespace WinformUi.Controls
                 Color tickColor = ControlHelper.BlendOverParent(this, Palette.ControlStrongFillDefault);
                 using (var brush = new SolidBrush(tickColor))
                 {
-                    for (double v = _minimum; v <= _maximum + 0.0001; v += _tickFrequency)
+                    int drawn = 0;
+                    for (double v = _minimum; v <= _maximum + 0.0001 && drawn < MaxTicks; v += _tickFrequency, drawn++)
                     {
                         float x = ValueToX(v);
                         g.FillRectangle(brush, x - 0.5f, centerY + ThumbSize / 2f + 2f, 1f, 4f);

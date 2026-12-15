@@ -13,6 +13,7 @@ namespace WinformUi.Controls
     internal sealed class ChildSizes : IDisposable
     {
         private readonly Dictionary<Control, Size> _natural = new Dictionary<Control, Size>();
+        private readonly HashSet<Control> _watched = new HashSet<Control>();
         private int _depth;
 
         /// <summary>The size to measure a child at: its own preference, or the size it arrived with.</summary>
@@ -33,15 +34,23 @@ namespace WinformUi.Controls
             return new Size(Math.Max(1, natural.Width), Math.Max(1, natural.Height));
         }
 
-        /// <summary>Start watching a child, recording the size it is added with.</summary>
+        /// <summary>
+        /// Start watching a child, recording the size it is added with. A child that left and came
+        /// back keeps the size it arrived with the first time: the panel it stayed away from had
+        /// already stretched it, and reading that back would make its own cell its preference.
+        /// </summary>
         public void Track(Control child)
         {
-            if (_natural.ContainsKey(child))
+            if (!_watched.Add(child))
             {
                 return;
             }
 
-            _natural[child] = child.Size;
+            if (!_natural.ContainsKey(child))
+            {
+                _natural[child] = child.Size;
+            }
+
             child.SizeChanged += OnChildSizeChanged;
         }
 
@@ -58,11 +67,13 @@ namespace WinformUi.Controls
             }
         }
 
-        /// <summary>Stop watching a child that left the panel.</summary>
+        /// <summary>Stop watching a child that left the panel, keeping the size it was designed at.</summary>
         public void Untrack(Control child)
         {
-            child.SizeChanged -= OnChildSizeChanged;
-            _natural.Remove(child);
+            if (_watched.Remove(child))
+            {
+                child.SizeChanged -= OnChildSizeChanged;
+            }
         }
 
         /// <summary>
@@ -102,6 +113,7 @@ namespace WinformUi.Controls
             foreach (Control child in stale)
             {
                 Untrack(child);
+                _natural.Remove(child);
             }
         }
 
@@ -125,6 +137,8 @@ namespace WinformUi.Controls
             {
                 Untrack(child);
             }
+
+            _natural.Clear();
         }
     }
 }

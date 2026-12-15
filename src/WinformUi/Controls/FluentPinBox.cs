@@ -9,7 +9,7 @@ namespace WinformUi.Controls
 {
     /// <summary>
     /// PIN / password box: masked while unfocused and readable while the caret is inside,
-    /// with an eye button that pins the text visible (the reference PinBox).
+    /// with an eye button that pins the text visible.
     /// </summary>
     [ToolboxItem(true)]
     [DefaultProperty("Password")]

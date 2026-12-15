@@ -46,20 +46,20 @@ public class MainWindow : FluentWindow
 
     public MainWindow()
     {
-        Text = "Fluent 窗口示例";
+        Text = "Fluent window sample";
         ClientSize = new Size(900, 600);
         MinimumSize = new Size(640, 420);
         BackdropType = WindowBackdropType.Mica;
 
         // Transparent Fluent menu bar, so the Mica material shows straight through
         var menu = new FluentMenuStrip { Dock = DockStyle.Top };
-        var file = new ToolStripMenuItem("文件(&F)");
-        file.DropDownItems.Add(new ToolStripMenuItem("退出", null, (s, e) => Close()));
+        var file = new ToolStripMenuItem("&File");
+        file.DropDownItems.Add(new ToolStripMenuItem("Exit", null, (s, e) => Close()));
         menu.Items.Add(file);
 
         var switchButton = new FluentButton
         {
-            Text = "切换 Mica / Acrylic",
+            Text = "Toggle Mica / Acrylic",
             Appearance = ControlAppearance.Primary,
             AutoSize = true,
             Location = new Point(24, 56)
@@ -90,8 +90,8 @@ public class MainWindow : FluentWindow
     {
         string backdrop = IsBackdropApplied
             ? BackdropType.ToString()
-            : "纯色回退(系统背景不可用)";
-        _statusLabel.Text = string.Format("主题:{0}   背景:{1}",
+            : "Solid fallback (system backdrop unavailable)";
+        _statusLabel.Text = string.Format("Theme:{0}   Backdrop:{1}",
             ApplicationThemeManager.EffectiveTheme, backdrop);
     }
 

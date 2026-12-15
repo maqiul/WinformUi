@@ -19,7 +19,19 @@ namespace WinformUi.Theming
 
         private static string _resolvedFamily;
         private static string _resolvedIconFamily;
+        // Fonts are handed out from one process-wide table, and controls can legitimately live on
+        // more than one UI thread, so the lookups and the inserts below run under this gate.
         private static readonly Dictionary<string, Font> Cache = new Dictionary<string, Font>();
+
+        // Icon sizes arrive from control geometry and DPI, so a plain table would keep every size a
+        // resized or re-dpiated window ever asked for. Entries are dropped least-recently-used and
+        // never disposed: a control still drawing with one holds its own reference, and the
+        // collector takes the handle back once nothing does.
+        private const int CacheCap = 128;
+        private static readonly Dictionary<string, long> Touched = new Dictionary<string, long>();
+        private static long _clock;
+
+        private static readonly object Gate = new object();
 
         public static string ResolvedFamily
         {
@@ -77,28 +89,79 @@ namespace WinformUi.Theming
 
         private static Font GetPrivate(string keyPrefix, float sizePt, System.Drawing.FontFamily family)
         {
-            string cacheKey = keyPrefix + sizePt.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            Font font;
-            if (!Cache.TryGetValue(cacheKey, out font))
+            float em = ReadableSize(sizePt);
+            string cacheKey = keyPrefix + em.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            lock (Gate)
             {
-                font = new Font(family, sizePt, FontStyle.Regular, GraphicsUnit.Point);
-                Cache[cacheKey] = font;
-            }
+                Font font;
+                if (Cache.TryGetValue(cacheKey, out font))
+                {
+                    Touched[cacheKey] = ++_clock;
+                    return font;
+                }
 
-            return font;
+                font = new Font(family, em, FontStyle.Regular, GraphicsUnit.Point);
+                Remember(cacheKey, font);
+                return font;
+            }
         }
 
         public static Font Get(string key, float sizePt, FontStyle style, string family = null)
         {
-            string cacheKey = key + "|" + (family ?? ResolvedFamily);
-            Font font;
-            if (!Cache.TryGetValue(cacheKey, out font))
+            float em = ReadableSize(sizePt);
+            string cacheKey = key + "|" + em.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + "|" + style + "|" + (family ?? ResolvedFamily);
+            lock (Gate)
             {
-                font = new Font(family ?? ResolvedFamily, sizePt, style, GraphicsUnit.Point);
-                Cache[cacheKey] = font;
+                Font font;
+                if (Cache.TryGetValue(cacheKey, out font))
+                {
+                    Touched[cacheKey] = ++_clock;
+                    return font;
+                }
+
+                font = new Font(family ?? ResolvedFamily, em, style, GraphicsUnit.Point);
+                Remember(cacheKey, font);
+                return font;
+            }
+        }
+
+        /// <summary>A point size GDI+ will actually draw at: it rejects zero, negatives and absurd ems.</summary>
+        private static float ReadableSize(float sizePt)
+        {
+            if (sizePt < 1f || float.IsNaN(sizePt) || float.IsInfinity(sizePt))
+            {
+                return 1f;
             }
 
-            return font;
+            return sizePt > 1024f ? 1024f : sizePt;
+        }
+
+        private static void Remember(string key, Font font)
+        {
+            Cache[key] = font;
+            Touched[key] = ++_clock;
+            if (Cache.Count <= CacheCap)
+            {
+                return;
+            }
+
+            string oldest = null;
+            long oldestStamp = long.MaxValue;
+            foreach (KeyValuePair<string, long> pair in Touched)
+            {
+                if (pair.Value < oldestStamp)
+                {
+                    oldestStamp = pair.Value;
+                    oldest = pair.Key;
+                }
+            }
+
+            if (oldest != null)
+            {
+                Touched.Remove(oldest);
+                Cache.Remove(oldest);
+            }
         }
 
         private static bool IsFontInstalled(string family)

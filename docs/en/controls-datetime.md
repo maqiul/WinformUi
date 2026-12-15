@@ -11,13 +11,13 @@ Self-drawn monthly calendar: a month title with previous/next month navigation b
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
 | DisplayMonth | DateTime | First day of the current month | The month currently displayed; assigning a value automatically normalizes it to the 1st of that month, and a change raises DisplayMonthChanged. |
-| SelectedDate | DateTime? | null | The selected date; assigning a non-null value switches DisplayMonth to the month that contains the date. |
+| SelectedDate | DateTime? | null | The selected date; an assignment carrying a time component is normalized to midnight of that day — the grid holds midnight cells, so a timed value would match none of them; assigning a non-null value switches DisplayMonth to the month that contains the date. |
 
 ### Events
 
 | Event | Description |
 | --- | --- |
-| DateSelected | Raised when the user clicks a date cell (clicking a date that overflows into the previous/next month also selects it and jumps to that month). |
+| DateSelected | Raised when the user clicks a date cell and the selection actually changes (clicking a date that overflows into the previous/next month also selects it and jumps to that month); clicking the already-selected cell again does not raise it. |
 | DisplayMonthChanged | Raised when the displayed month changes (caused by clicking the navigation buttons or by setting DisplayMonth/SelectedDate). |
 
 ### Example
@@ -51,7 +51,7 @@ Calendar-style date picker: a text shell plus a calendar icon; clicking opens a 
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| SelectedDate | DateTime? | null | The selected date; when empty the placeholder text is shown. Note: assigning in code also raises DateSelected. |
+| SelectedDate | DateTime? | null | The selected date; assignments are normalized to midnight of that day. When empty the placeholder text is shown. Note: assigning a different date in code also raises DateSelected; assigning a value that is unchanged after normalization returns early and raises nothing. |
 | PlaceholderText | string | "Pick a date" | Placeholder text shown while no date is selected. |
 
 ### Events
@@ -63,7 +63,7 @@ Calendar-style date picker: a text shell plus a calendar icon; clicking opens a 
 ### Example
 
 ```csharp
-var picker = new FluentCalendarDatePicker { Width = 200, PlaceholderText = "选择日期" };
+var picker = new FluentCalendarDatePicker { Width = 200, PlaceholderText = "Select a date" };
 var state = new FluentLabel { Text = "No date selected", AutoSize = true };
 picker.DateSelected += (s, e) => state.Text = picker.SelectedDate.HasValue
     ? picker.SelectedDate.Value.ToString("D") : "No date selected";
@@ -346,13 +346,13 @@ Color picker: a hue/saturation spectrum area, a brightness slider, a hex input b
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| Color | Color | Red #FF0000 (initial HSV is 0,1,1) | The current color; stored internally as HSV and converted to RGB on read (Alpha is always 255). Assigning raises ColorChanged. |
+| Color | Color | Red #FF0000 (initial HSV is 0,1,1) | The current color; stored internally as HSV and converted to RGB on read (Alpha is always 255). Assigning a different color raises ColorChanged; assigning the color it already has raises nothing. |
 
 ### Events
 
 | Event | Description |
 | --- | --- |
-| ColorChanged | Raised when the color changes: continuously while dragging in the spectrum area or on the brightness slider, and also when the hex input is committed or Color is set in code. |
+| ColorChanged | Raised when the color actually changes: while dragging in the spectrum area or on the brightness slider it fires only when the resulting color differs from the current one, and also when the hex input commits or code sets a different Color. |
 
 ### Example
 
@@ -374,6 +374,7 @@ Controls.Add(state);
 
 ### Notes
 
-- Default size 260×264, `TabStop = false`; in the spectrum area the horizontal axis is hue (0–360°) and the vertical axis is saturation (1 at the top, 0 at the bottom), with the slider below controlling brightness.
+- Default size 260×264, `TabStop = false`; in the spectrum area the horizontal axis is hue (0–360°) and the vertical axis is saturation (1 at the top, 0 at the bottom, i.e. fully saturated over white), with the slider below controlling brightness. Picking and painting share one coordinate system: clicking a pixel returns the colour that pixel shows.
 - The hex input box accepts `#RRGGBB` or `RRGGBB` (6 digits) and commits on losing focus or when Enter is pressed; invalid input reverts to the current color's text.
 - During dragging, ColorChanged fires at a high rate, so apply your own throttling if the handler does significant work.
+- Even when the control is squeezed to a tiny size, the spectrum and value rectangles keep at least 1 pixel of width and height: the divisions that map the pointer to hue, saturation, and brightness always have a real denominator, so painting cannot fail on a zero-width rectangle.

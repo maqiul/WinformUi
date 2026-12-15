@@ -37,7 +37,7 @@ No additional events; inherits the standard WinForms events. `TextChanged`, `Key
 ```csharp
 var search = new FluentTextBox
 {
-    PlaceholderText = "搜索...",
+    PlaceholderText = "Search...",
     Icon = SymbolRegular.Search24,
     Width = 240
 };
@@ -48,7 +48,7 @@ var notes = new FluentTextBox
 {
     Multiline = true,
     ScrollBars = ScrollBars.Vertical,
-    PlaceholderText = "输入备注(可多行)",
+    PlaceholderText = "Enter a note (multi-line allowed)",
     Size = new Size(320, 120)
 };
 Controls.Add(notes);
@@ -97,19 +97,19 @@ public sealed class MaskedDemoForm : Form
         ClientSize = new Size(360, 150);
 
         _date.MaskInputRejected += (s, e) =>
-            _errors.SetError(_date, "此处只能输入数字,位置:" + e.Position);
+            _errors.SetError(_date, "Digits only here, position: " + e.Position);
 
         _date.TypeValidationCompleted += (s, e) =>
         {
             if (e.IsValidInput)
                 _errors.ClearError(_date);
             else
-                _errors.SetError(_date, e.Message ?? "日期无效");
+                _errors.SetError(_date, e.Message ?? "Invalid date");
         };
 
         var validate = new FluentButton
         {
-            Text = "校验",
+            Text = "Validate",
             Location = new Point(20, 70),
             AutoSize = true,
             Appearance = ControlAppearance.Primary
@@ -120,11 +120,11 @@ public sealed class MaskedDemoForm : Form
             if (value is DateTime date)
                 Text = date.ToString("D", _date.Culture);
             else if (_date.ValidatingType == null)
-                _errors.SetError(_date, "尚未设置 ValidatingType");
+                _errors.SetError(_date, "ValidatingType is not set");
             else if (!_date.MaskCompleted)
-                _errors.SetError(_date, "请完整填写日期");
+                _errors.SetError(_date, "Please fill in the full date");
             else
-                _errors.SetError(_date, "日期格式无效");
+                _errors.SetError(_date, "Invalid date format");
         };
 
         Controls.AddRange(new Control[] { _date, validate });
@@ -251,14 +251,14 @@ When you call `ValidateText()` explicitly, a `null` return can mean any of three
 var phone = new FluentMaskedTextBox
 {
     Mask = "(000) 000-0000",
-    PlaceholderText = "电话号码",
+    PlaceholderText = "Phone number",
     Icon = SymbolRegular.Call24,
     TextMaskFormat = MaskFormat.ExcludePromptAndLiterals,
     Width = 260
 };
 
-string digits = phone.Text; // For example 13800138000, without parentheses, spaces or hyphens
-if (digits.Length == 11) SavePhone(digits);
+string digits = phone.Text; // For example 2125550138, without parentheses, spaces or hyphens
+if (digits.Length == 10) SavePhone(digits);
 ```
 
 The four options of `TextMaskFormat`:
@@ -277,7 +277,7 @@ _date.Validating += (s, e) =>
 {
     if (!_date.MaskCompleted)
     {
-        _errors.SetError(_date, "请完整填写日期");
+        _errors.SetError(_date, "Please fill in the full date");
         e.Cancel = true;
     }
 };
@@ -294,7 +294,7 @@ var pin = new FluentMaskedTextBox
     PromptChar = '*',
     PasswordChar = '●',
     UseSystemPasswordChar = false,
-    PlaceholderText = "六位验证码",
+    PlaceholderText = "Enter the 6-digit code",
     Width = 220
 };
 ```
@@ -338,7 +338,7 @@ No additional events; inherits the standard WinForms events.
 ```csharp
 var password = new FluentPasswordBox
 {
-    PlaceholderText = "请输入密码",
+    PlaceholderText = "Enter your password",
     Icon = SymbolRegular.LockClosed24,
     Width = 240
 };
@@ -379,7 +379,7 @@ No additional events; inherits the standard WinForms events. `TextChanged`, `Key
 ```csharp
 var pin = new FluentPinBox
 {
-    PlaceholderText = "输入六位 PIN",
+    PlaceholderText = "Enter the 6-digit PIN",
     MaxLength = 6,
     Width = 240
 };
@@ -438,6 +438,8 @@ Controls.Add(count);
 - Text typed manually is committed when Enter is pressed or when the control loses focus: it is parsed with the current regional culture (CurrentCulture), and if parsing fails the previous value is restored; input outside the min/max bounds is clamped.
 - A fixed 56px on the right side of the control is reserved for the two spin buttons, so this space has to be accounted for when you set the width.
 - `Value` stays in sync with the displayed text, and the display format also uses CurrentCulture; to read and write the number, prefer `Value` over `Text`.
+- The mouse wheel steps the value over the text area too (one `SmallChange` per notch), so the pointer no longer has to sit on the spin buttons; assigning `Value` repaints the field with the canonical text even when the number itself did not move; `Minimum` and `Maximum` can no longer end up inverted — raising the lower bound drags the upper one along, and lowering the upper one drags the lower along; pressing Enter inside the field still suppresses the beep and the character, but the key is no longer marked handled, so a host (such as the property grid's inline editor) still receives Enter.
+- Stepping (arrow keys, the wheel, either spin button) reads the field first: text that was typed but not committed is the number on screen, so a step applies to it instead of silently discarding the edit. `Value`, `Minimum` and `Maximum` all refuse NaN — NaN loses every comparison, so once accepted it sits outside the bounds, the field shows "NaN", and no adjustment can bring it back. While a spin button is held the control keeps the mouse capture, so releasing outside the button or even outside the control still ends the press and the button never stays painted down.
 
 ## FluentAutoSuggestBox
 
@@ -458,7 +460,7 @@ Fluent auto-suggest box (derives from FluentTextInputBase): while the user types
 ```csharp
 var suggest = new FluentAutoSuggestBox
 {
-    PlaceholderText = "输入水果名称...",
+    PlaceholderText = "Enter a fruit name...",
     Width = 240
 };
 suggest.Items = new List<string>
@@ -468,7 +470,7 @@ suggest.Items = new List<string>
 };
 suggest.SuggestionChosen += (s, e) =>
 {
-    Console.WriteLine("已选择:" + suggest.Text);
+    Console.WriteLine("Selected: " + suggest.Text);
 };
 Controls.Add(suggest);
 ```
@@ -491,7 +493,7 @@ The constructor sets `Icon = SymbolRegular.Search24` and `PlaceholderText = "Sea
 | --- | --- | --- | --- |
 | SearchMode | FluentSearchMode | FluentSearchMode.EnterKey | How the search is triggered |
 | SuggestDelay | int | 300 | Milliseconds of typing silence after which Suggest mode invokes the search; values below 50 are clamped to 50 |
-| ShowClearButton | bool | true | Whether the trailing clear button is enabled; when on, 28px are reserved for it (whether or not the button is currently visible) |
+| ShowClearButton | bool | true | Whether the trailing clear button is enabled; when on, 28px are reserved for it (whether or not the button is currently visible), and toggling it also re-lays out the hosted edit box |
 
 Members of the `FluentSearchMode` enum:
 
@@ -518,7 +520,7 @@ Members of the `FluentSearchMode` enum:
 ```csharp
 var search = new FluentSearchBar
 {
-    PlaceholderText = "搜索商品",
+    PlaceholderText = "Search products",
     SearchMode = FluentSearchMode.Suggest,
     SuggestDelay = 250,
     Width = 280
@@ -535,6 +537,7 @@ Controls.Add(search);
 - The Suggest-mode debounce is one-shot: the timer stops as soon as it fires and restarts on every typed character; when the text is deleted down to empty the timer is not started and nothing is raised, so clearing the UI is your business code's job (subscribe to `TextChanged`).
 - In EnterKey mode pressing Enter always raises `SearchInvoked`, even with empty text; in Suggest mode Enter is not intercepted and still works as the form's AcceptButton submit.
 - The clear button appears only when `ShowClearButton = true`, the control is not read-only, and the text is not empty; clicking it calls `ClearText()` and returns the focus to the input area.
+- Toggling `ShowClearButton` re-runs the layout of the hosted edit box: switching it to `false` lets the text take the 28px that just freed up immediately, switching it to `true` narrows the editing area by those 28px so the text is never hidden under the clear button. `FluentPinBox.ShowRevealButton` behaves the same way.
 - With text present and the clear button enabled, pressing Esc is equivalent to clicking the clear button; note this keyboard path does not check ReadOnly — Esc can still empty the text on a read-only box.
 - The default event is `SearchInvoked`, so double-clicking the control in the designer enters that handler; with 32px reserved for the left icon and 28px for the clear button, leave enough width for the editing area in tight layouts.
 
@@ -559,13 +562,13 @@ Fluent checkbox: a 20px rounded square, filled with the accent color plus a chec
 ### Example
 
 ```csharp
-var agree = new FluentCheckBox { Text = "我已阅读并同意条款" };
+var agree = new FluentCheckBox { Text = "I have read and accept the terms" };
 agree.CheckedChanged += (s, e) => submitButton.Enabled = agree.Checked;
 Controls.Add(agree);
 
 var partial = new FluentCheckBox
 {
-    Text = "全选(三态)",
+    Text = "Select all (three-state)",
     ThreeState = true,
     CheckState = CheckState.Indeterminate
 };
@@ -577,6 +580,7 @@ Controls.Add(partial);
 - With `ThreeState = true` the click cycle is: unchecked → checked → indeterminate → unchecked; `Checked` is also true in the Indeterminate state (that is, it means "not Unchecked").
 - Keyboard supported: press the space key while focused to toggle the state; a change of `CheckState` raises both CheckedChanged and CheckStateChanged (as long as the state really changed).
 - The default size is 120x24, but with `AutoSize = true` the control shrinks to a suitable size once Text/Font are set.
+- A click has to start and end inside the box: pressing outside and releasing over it does not check it, and pressing inside then dragging out before releasing does not uncheck it — the same rule the native CheckBox applies, which keeps a stray pass of the mouse from changing state.
 
 ## FluentRadioButton
 
@@ -598,9 +602,9 @@ Fluent radio button: a 20px circle, filled with the accent color plus a white do
 ```csharp
 var group = new Panel { AutoSize = true };
 
-var light = new FluentRadioButton { Text = "浅色", Checked = true, Location = new Point(0, 0) };
-var dark = new FluentRadioButton { Text = "深色", Location = new Point(0, 28) };
-var system = new FluentRadioButton { Text = "跟随系统", Location = new Point(0, 56) };
+var light = new FluentRadioButton { Text = "Light", Checked = true, Location = new Point(0, 0) };
+var dark = new FluentRadioButton { Text = "Dark", Location = new Point(0, 28) };
+var system = new FluentRadioButton { Text = "Follow system", Location = new Point(0, 56) };
 
 light.CheckedChanged += (s, e) => { if (light.Checked) SetTheme("light"); };
 dark.CheckedChanged += (s, e) => { if (dark.Checked) SetTheme("dark"); };
@@ -637,8 +641,8 @@ Fluent toggle switch: a 40x20 pill-shaped track plus a sliding knob, with a roug
 ```csharp
 var wifi = new FluentToggleSwitch
 {
-    OnContent = "已开启",
-    OffContent = "已关闭",
+    OnContent = "On",
+    OffContent = "Off",
     Checked = true,
     Width = 140
 };
@@ -649,8 +653,10 @@ Controls.Add(wifi);
 ### Notes
 
 - The animation is driven by an internal 15ms timer; `CheckedChanged` is raised immediately when the state flips and does not wait for the animation to finish.
-- The space key toggles the switch; the track is a fixed 40px wide on the left, and the text starts drawing 10px to the right of the track, so lengthening the text requires widening the control accordingly (default 110x24).
+- The track is a fixed 40px wide on the left, and the text starts drawing 10px to the right of the track, so lengthening the text requires widening the control accordingly (default 110x24).
+- Space latches on the key-down and toggles on the key-up, so holding the key down is one flip rather than a repeating one — the same answer the native check box and FluentCheckBox give. A Space carrying modifier keys (Ctrl+Space, for instance) is still treated as the control's own input key, and a switch with `Enabled = false` records the press but flips nothing.
 - When the control is disposed the animation timer is stopped and disposed, so no manual cleanup is needed.
+- The switch also requires both the press and the release inside its bounds: a press started elsewhere and released over the switch does not flip it, and a press started on the switch and released outside is ignored as well, matching FluentCheckBox.
 
 ## FluentSlider
 
@@ -660,10 +666,10 @@ Fluent slider: a 4px rounded track plus an accent-colored filled portion and a 2
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| Minimum | double | 0d | Minimum value; the current value is re-clamped immediately after a change |
-| Maximum | double | 100d | Maximum value; the current value is re-clamped immediately after a change |
+| Minimum | double | 0d | Minimum value; raising it past Maximum carries Maximum along, and the current value is re-clamped against the new span immediately |
+| Maximum | double | 100d | Maximum value; pushing it below Minimum carries Minimum along, and the current value is re-clamped against the new span immediately |
 | Value | double | 0d | Current value, automatically clamped to Minimum~Maximum |
-| TickFrequency | double | 0d | Tick interval (in value units); 0 means no ticks are drawn |
+| TickFrequency | double | 0d | Tick interval (in value units); 0 means no ticks are drawn, and an interval that is too dense paints at most 512 ticks per pass |
 
 ### Events
 
@@ -687,7 +693,10 @@ Controls.Add(volume);
 ### Notes
 
 - Keyboard: ←/↓ and →/↑ step by 1% of the range, Home/End jump to the minimum/maximum value; each mouse wheel notch adjusts by 3% of the range. Values do not snap to the ticks, which are only a visual reference.
-- The tick marks are drawn below the track (2px further down from the lower edge of the thumb, 4px high); the default height of 32px accommodates them exactly, so a control that is too short will clip them.
+- The tick marks are drawn below the track (2px further down from the lower edge of the thumb, 4px high); the default height of 32px accommodates them exactly, so a control that is too short will clip them, and the whole tick row is skipped while the control is disabled.
+- The two ends of the span back each other up: raising `Minimum` above `Maximum` pulls `Maximum` up with it, and lowering `Maximum` below `Minimum` pulls `Minimum` down. An inverted pair makes every clamp resolve onto the same end, which reads as a dead slider, so the far bound gives way instead.
+- A `TickFrequency` fine enough to ask for a sub-pixel tick stops at 512 drawn ticks per pass: painting them all would only outlast the frame, and a difference nobody can see is not worth the cost.
+- The press takes the mouse capture, so a pointer that wanders off the control — or off the window — still delivers its release to the slider. If the capture is torn away by the system instead (alt-tab, a modal dialog, a button let go over another window), the gesture ends right there, and the thumb stops following a pointer that holds no button.
 - `ValueChanged` fires at a high rate while dragging. If the handling is expensive (writing files, network requests), throttle inside the handler or commit on MouseUp instead.
 
 ## FluentRangeSlider
@@ -702,7 +711,7 @@ Fluent range slider: two composite thumbs on a single track, with the accent-col
 | Maximum | double | 100d | Right end of the range; a Minimum above it is pushed down to Maximum, same rule |
 | LowerValue | double | 25d | Value of the left (lower) thumb, automatically clamped to Minimum~UpperValue |
 | UpperValue | double | 75d | Value of the right (upper) thumb, automatically clamped to LowerValue~Maximum |
-| TickFrequency | double | 0d | Tick interval (in value units); 0 means no ticks are drawn |
+| TickFrequency | double | 0d | Tick interval (in value units); 0 means no ticks are drawn, and an interval that is too dense paints at most 512 ticks per pass |
 | ActiveThumb | int | 1 | The thumb that currently receives keyboard/wheel input (1 = lower, 2 = upper); any assigned value other than 2 is normalized to 1; hidden from the designer property grid |
 | Range | double | UpperValue - LowerValue(read-only) | Width of the selected span |
 
@@ -732,10 +741,13 @@ Controls.Add(price);
 
 - The thumbs cannot cross: the upper bound of LowerValue is UpperValue and vice versa; assigning crossing values in code yields a clamped result, not a swap of the two.
 - Mouse: dragging a thumb tracks the pointer; clicking an empty part of the track moves the nearer thumb onto the click position and makes it the active thumb.
-- Keyboard: ←/↓ and →/↑ step the active thumb by (Maximum-Minimum)/100, Home/End send it to the range ends, each mouse wheel notch adjusts by 3 steps, and Tab switches which thumb is active.
-- Because Tab is used to switch thumbs, keyboard focus cannot leave the control via Tab; plain keyboard forms should offer an alternative navigation path.
+- A thumb press takes the mouse capture right away, so a thumb dragged past either end of the track keeps following the pointer and its release still lands back on the slider. Should the system reclaim the capture (alt-tab, a modal dialog, a button let go over another window), the drag is wrapped up at once instead of leaving the thumb chasing a pointer with no button held.
+- Keyboard: ←/↓ and →/↑ step the active thumb by (Maximum-Minimum)/100, Home/End send it to the range ends, each mouse wheel notch adjusts by 3 steps, and Space switches which thumb is active.
+- The thumb switch is Space, not Tab: Tab belongs to the focus manager, and a control that holds it traps keyboard users with no way out. Code that switched thumbs with Tab should use Space now.
 - The tick marks are drawn 2px below the lower edge of the thumbs, 4px high; the default height of 32px accommodates them exactly, and a shorter control clips them. The thumbs are 20px circles, and values do not snap to the ticks.
+- A `TickFrequency` fine enough to ask for sub-pixel spacing stops at 512 drawn ticks per pass, so shrinking it further only uses up that ceiling instead of outlasting the frame; it is the same ceiling `FluentSlider` applies.
 - The active thumb's inner dot grows (and shrinks again while being dragged), so the visual tells you which thumb the keyboard is acting on.
+- When the range ends change, the two thumbs are re-clamped in the right order: raising `Minimum` moves the lower thumb first and only then clamps the upper one against the new span, and lowering `Maximum` works the other way round, so LowerValue and UpperValue never swap places.
 
 ## FluentTimeBar
 
@@ -750,7 +762,7 @@ Fluent time ruler: a tick-marked horizontal track with a draggable, resizable hi
 | SelectionStart | double | 6d | Value of the span's earlier edge; snapped to Step and clamped to [Minimum, Maximum], and pushing it past SelectionEnd drags the later edge along |
 | SelectionEnd | double | 12d | Value of the span's later edge, with symmetric rules (below the earlier edge it pulls SelectionStart) |
 | TickInterval | double | 3d | Value gap between ruler ticks; 0 hides the ticks, negative values are clamped to 0 |
-| ShowLabels | bool | true | Whether the time label is painted under each tick |
+| ShowLabels | bool | true | Whether a time label is painted under the ticks; labels are thinned out automatically by measured text width when the available room runs short |
 | Step | double | 0.25d | Snap granularity a selection edge can land on; values below 0.0001 are clamped to 0.0001 |
 | ReadOnly | bool | false | When true, neither mouse nor keyboard can change the selection; only code assignment can |
 | SelectionRange | double | SelectionEnd - SelectionStart(read-only) | Width of the selected span |
@@ -794,11 +806,13 @@ Controls.Add(booking);
 ### Notes
 
 - Mouse: drag the round handles at the ends to resize the span, press inside the span to move it as a whole, and clicking outside the span moves the nearer edge onto the click position; the cursor turns into a left-right arrow over a handle or the span.
+- The press takes the mouse capture: a handle dragged past the ends of the ruler keeps tracking the pointer and its release still arrives here, and when the capture is taken away by the system (alt-tab, a modal dialog, a button let go over another window) the drag ends on the spot rather than leaving the trim chasing a pointer that holds no button.
 - Keyboard: ←/→ (and ↓/↑) move the active edge by Step, Shift multiplies a step by 4, Home/End jump the active edge to the ruler ends, and Tab switches the active edge; Tab is consumed by the control, so focus cannot leave via Tab either.
 - Labels are formatted as `hh:mm` under the invariant culture, with values read as total hours (not TimeSpan.Hours), so the right end of a 24-hour ruler reads "24:00".
-- When there is not enough horizontal room, the labels thin out automatically: the first label is always drawn, and any later label whose measured text would come within 4px of the previous one keeps only its tick and drops the text. Control width and TickInterval directly affect label density.
+- When there is not enough room the labels thin themselves out: the tick mark of every TickInterval step is always painted, while the texts are handed out greedily from left to right — the label whose value equals Minimum is always drawn, and any later label whose measured text leaves less than 4px (DPI-scaled) of gap to the right edge of the last drawn one is skipped, keeping only its tick. Each label is laid out in a 48px-wide (DPI-scaled) box centered on its tick, and that box is nudged back inside the control near either end. The test compares measured text widths rather than box widths, so a wider control or a larger TickInterval means more labels.
 - Tick spacing and label sizes scale with DPI, and the default 420×56 size accommodates the track, handles and one row of labels exactly; the track also yields space to the control's Padding.
 - Values assigned to SelectionStart/SelectionEnd are always snapped to Step first, so reading back may return something other than what you wrote; a change smaller than the snap precision does not raise `SelectionChanged`.
+- Once the span is pinned against an end of the ruler, dragging further in that direction no longer repeats `SelectionChanged` (no value moved, no event); increasing `Step` re-snaps the existing selection edges onto the new step and reports one change when they actually move.
 
 ## FluentComboBox
 
@@ -808,12 +822,12 @@ Fluent combo box (non-editable): a rounded shell plus an arrow on the right; cli
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| Items | IList | Empty List&lt;object&gt; | Collection of candidates; elements may be any object. After DataSource is set it points to the bound list, and assigning Items then throws InvalidOperationException |
-| DataSource | object | null | Data source: IList, IListSource, IEnumerable, DataTable, DataSet, BindingSource and the like; both the designer smart tag and the properties window (Data category) offer a data-source dropdown |
+| Items | IList | Empty FluentItemList | Collection of candidates; elements may be any object. The default list reports its own edits: adding, removing or replacing entries directly in Items repaints the control and reconciles its derived state (a selection pushed out of range is cleared through the public SelectedIndex property, so the host receives a SelectedIndexChanged). After DataSource is set it points to the bound list, and assigning Items then throws InvalidOperationException; when the replacement list is shorter and the selection falls out of it, the selection is cleared through the SelectedIndex property, so the host receives a SelectedIndexChanged. Edits to an external list assigned to Items are invisible to the control; call RefreshItems() after editing such a list |
+| DataSource | object | null | Data source: IList, IListSource, IEnumerable, DataTable, DataSet, BindingSource and the like; after the source is replaced wholesale the selection does not keep the old index, it follows the new source's currency position (item 0 right after binding, nothing selected for an empty list); both the designer smart tag and the properties window (Data category) offer a data-source dropdown |
 | DataMember | string | "" | Table name to use when binding a DataSet; an invalid member does not throw, it binds an empty list |
 | DisplayMember | string | "" | Name of the item property used as the display text; when empty, ToString() is used; TextSelector takes precedence over it |
 | ValueMember | string | "" | Name of the item property used for SelectedValue; when empty, SelectedValue is the item itself |
-| SelectedValue | object | null | ValueMember value of the selected item; assigning a value locates the selected item by value |
+| SelectedValue | object | null | ValueMember value of the selected item; assigning a value locates the selected item by value, and null or a value no item carries clears the selection to -1 with the change announced through the SelectedIndex property |
 | TextSelector | Func&lt;object, string&gt; | null | Function that converts an item to its display text (equivalent to DisplayMember); when null, the item's ToString() is called |
 | SelectedIndex | int | -1 | Index of the selected item; -1 means nothing is selected, and assignments are clamped automatically to [-1, Items.Count-1] |
 | SelectedItem | object | null | The selected item object; when assigned, the position is located via IndexOf, and an item that is not present resets it to -1 |
@@ -832,7 +846,7 @@ The methods `OpenDropDown()` / `CloseDropDown()` are also provided.
 
 ```csharp
 var combo = new FluentComboBox { Width = 200 };
-combo.Items = new List<object> { "浅色", "深色", "跟随系统" };
+combo.Items = new List<object> { "Light", "Dark", "Follow system" };
 combo.SelectedIndex = 0;
 combo.SelectedIndexChanged += (s, e) =>
 {
@@ -867,6 +881,8 @@ Controls.Add(tableCombo);
 - Keyboard: F4/space/Enter expand or collapse, and while collapsed ↑/↓ switch the selected item directly; Esc closes the list. The list height is capped at 320px, and anything beyond that scrolls.
 - The popup list is a separate borderless rounded form (FluentPopupForm) that closes automatically when it loses activation; `OpenDropDown()` does nothing when `Items` is empty.
 - Data binding has the same semantics as the native ListControl: it is resolved through BindingContext/CurrencyManager, and after binding the item at index 0 is selected by default; several controls on the same data source share the currency position (their selections sync with each other); additions and removals on an IBindingList/BindingSource refresh the list in real time; unbinding (DataSource = null) restores the Items you had in the unbound state.
+- The selection follows the list: when a shorter `Items` list is handed over, or removals in a bound list push the selection out of range, the cleanup is done through the `SelectedIndex` property — so a selection that really moved always reaches the host as a `SelectedIndexChanged`, instead of leaving outside code reading an item it never chose. Assigning `SelectedValue` `null` or a value no item carries likewise clears the selection to -1 and notifies; a value that does match selects the row carrying it. Replacing the `DataSource` wholesale hands the position over to the new source's currency manager: binding lands on item 0, an empty new list leaves nothing selected, and the resulting index change is again announced through `SelectedIndex` — no change means no extra event.
+- The `Items` collection is a `FluentItemList`: single-item edits and the batch methods (`AddRange`/`InsertRange`/`RemoveRange`/`Sort`) all report back to the control, and a whole batch reports once, so a bulk fill produces a single repaint and reconciliation. This only covers the list the control hands out; edits to an external list assigned to `Items` are not observed — call the public `RefreshItems()` afterwards to re-read the list and reconcile selection and repaint.
 - The designer smart tag matches the native ComboBox: select the control and click the small arrow in its top-right corner, and the "Use data binding items" checkbox switches between the two modes. Unchecked means "unbound mode", offering "Edit Items..." which opens the string collection editor (Items can be edited in the designer and are serialized with the form); checked means "bound mode", offering a "Choose Data Source" dropdown (listing the data components on this form, such as BindingSource/DataSet; supported both by .NET Framework and by the out-of-process designer of .NET 6/8/10) plus direct DataMember/DisplayMember/ValueMember entries. Unchecking it clears the DataSource and restores the unbound Items. The DataSource dropdown in the properties window is equivalent to the smart tag. .NET Framework projects additionally offer "Add Project Data Source..." in bound mode, which opens the data source wizard; for .NET projects, create new data sources through the VS menu "View → Other Windows → Data Sources".
 
 ## FluentCheckComboBox
@@ -877,7 +893,7 @@ Fluent multi-selection combo box: a rounded shell with a chevron that opens a ch
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| Items | IList | Empty List&lt;object&gt; | Collection of items; assigning it while DataSource is set throws InvalidOperationException; reassigning keeps the checks for objects that survive into the new list |
+| Items | IList | Empty FluentItemList | Collection of items. The default list reports its own edits, so adding, removing or replacing entries in Items repaints the control, drops checked entries whose object left the list, and re-syncs the drop-down rows and check marks. Assigning it while DataSource is set throws InvalidOperationException; reassigning keeps the checks for objects that survive into the new list. Edits to an external list assigned to Items are invisible; call RefreshItems() after editing it |
 | DataSource | object | null | Data source, with the same semantics as in FluentComboBox (IList/DataTable/DataSet/BindingSource…), including the same designer smart tag |
 | DataMember | string | "" | Table name to use when binding a DataSet |
 | DisplayMember | string | "" | Name of the item property used as the display text; when empty, ToString() |
@@ -910,17 +926,18 @@ Fluent multi-selection combo box: a rounded shell with a chevron that opens a ch
 | `void SetItemChecked(int index, bool value)` | Sets one item's check in code; an out-of-range index throws ArgumentOutOfRangeException; assigning the current value does nothing |
 | `void SelectAll()` / `void ClearSelection()` | Check every item / clear all checks |
 | `void OpenDropDown()` / `void CloseDropDown()` | Open/close the drop-down; Open does nothing when Items is empty, the control is disabled, or it is already dropped |
+| `void RefreshItems()` | Re-reads the Items list and runs the same reconciliation: drops checks for objects no longer in the list, re-syncs the drop-down rows and check marks, repaints. Call it after editing a list you assigned to Items |
 
 ### Example
 
 ```csharp
 var tags = new FluentCheckComboBox
 {
-    PlaceholderText = "选择标签",
+    PlaceholderText = "Select tags",
     MaxSelectedItemsDisplay = 2,
     Width = 260
 };
-tags.Items = new List<object> { "紧急", "进行中", "受阻", "已完成" };
+tags.Items = new List<object> { "Urgent", "In Progress", "Blocked", "Done" };
 tags.SetItemChecked(0, true);
 tags.CheckedItemsChanged += (s, e) => ApplyFilter(tags.CheckedItems);
 Controls.Add(tags);
@@ -929,11 +946,13 @@ Controls.Add(tags);
 ### Notes
 
 - Checks are recorded against the items themselves, not their positions: inserting or removing an entry in a bound list keeps every remaining check on the object it belongs to, and handing the control a new `Items` list or data source keeps the checks for objects present in both lists while quietly dropping the ones that no longer exist.
+- The default `Items` collection is a `FluentItemList`; single-item edits and batch methods (`AddRange`/`InsertRange`/`RemoveRange`/`Sort`) report back to the control, a batch reporting once. Removed items are also dropped from the checked state and the control repaints. Edits to an external list assigned to `Items` are invisible to the control; call `RefreshItems()` afterwards to re-read the list and run the same reconciliation.
 - `CheckedItems` / `CheckedValues` build a new list on every read; mutating the returned list does not change the control, use `SetItemChecked` to write state back.
 - The drop-down is a separate FluentPopupForm that closes automatically on deactivation and raises `DropDownClosed`; with `KeepDropDownOpen = false` it closes right after each tick.
 - Keyboard: F4/space/Enter expand or collapse the drop-down, Esc closes it; once open, the focus sits on the check list.
 - Overlong shell text is trimmed with an ellipsis; to control the verbosity prefer `MaxSelectedItemsDisplay` over shrinking the control. The layout reserves 12px on the left and a 32px chevron area on the right; the default size is 240×32.
 - The designer offers the same smart tag as FluentComboBox (edit Items in unbound mode / pick a data source in bound mode).
+- The shell follows theme switches: its colors refresh with the palette. The theme subscription is created once, when the first handle is created, and released together with the control, so rebuilding the handle repeatedly does not stack up subscriptions and a form that keeps creating and disposing this control over a long run is left with no dangling theme callback.
 
 ## FluentDropDownList
 
@@ -943,12 +962,12 @@ Fluent flyout list control: 32px rows, a light fill on hover, and an accent-colo
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| Items | IList | Empty List&lt;object&gt; | Collection of list items; reassigning it resets the scroll position. Assigning Items after DataSource is set throws InvalidOperationException |
+| Items | IList | Empty FluentItemList | Collection of list items. The default list reports its own edits: adding, removing or replacing entries in Items repaints the control, and an out-of-range selection is cleared through the SelectedIndex property (raising the event). Reassigning it resets the scroll position. Assigning Items after DataSource is set throws InvalidOperationException. Edits to an external list assigned to Items are invisible to the control; call RefreshItems() after editing such a list |
 | DataSource | object | null | Data source, with the same semantics as in FluentComboBox (IList/DataTable/DataSet/BindingSource…), including the same designer smart tag |
 | DataMember | string | "" | Table member of a DataSet |
 | DisplayMember | string | "" | Name of the display-text property; TextSelector takes precedence |
 | ValueMember | string | "" | Property name behind SelectedValue |
-| SelectedValue | object | null | ValueMember value of the selected item; can be assigned to locate the item by value |
+| SelectedValue | object | null | ValueMember value of the selected item; can be assigned to locate the item by value, and a value no item carries clears the selection to -1 and raises SelectedIndexChanged |
 | TextSelector | Func&lt;object, string&gt; | null | Function that converts an item to its display text; when null, ToString() is called |
 | SelectedIndex | int | -1 | Index of the selected item; when it changes, the list scrolls automatically to make it visible |
 | SelectedItem | object | null(read-only) | The currently selected item object |
@@ -965,7 +984,7 @@ Fluent flyout list control: 32px rows, a light fill on hover, and an accent-colo
 var popup = new FluentPopupForm();
 var list = new FluentDropDownList
 {
-    Items = new List<object> { "新建", "打开", "保存" },
+    Items = new List<object> { "New", "Open", "Save" },
     Dock = DockStyle.Fill
 };
 list.ItemClicked += (s, e) =>
@@ -983,3 +1002,6 @@ popup.ShowBelow(anchorButton, list.ItemHeight * 3 + 8);
 - Keyboard: ↑/↓ move the selected item, Home/End jump to the first/last item, Enter raises `ItemClicked`; the mouse wheel scrolls the list (there is no scroll bar, only a scroll offset).
 - The self-drawn background uses the theme's AcrylicBackgroundFillDefault color. It is normally hosted inside a FluentPopupForm to get the complete Fluent flyout surface (rounded corners, shadow, Esc/loss-of-activation closing).
 - Unlike FluentComboBox, it has no shell and no arrow, and `SelectedIndexChanged` only signals a highlight change; use `ItemClicked` as the point where a choice is actually confirmed.
+- `SelectedValue` follows the same rule as in FluentComboBox: a value no item carries clears the selection to -1 and raises `SelectedIndexChanged`, and there is no way to end up displaying an item nobody selected.
+- When a change in the bound source pushes the highlighted item out of the list (the list shrank past the selection, or the data source was swapped), `SelectedIndex` falls back to a valid value — usually -1 — through the property and `SelectedIndexChanged` is raised, so the host learns about it instead of being left with a silently rewritten selection that no longer matches the list.
+- The default `Items` collection is a `FluentItemList`; single-item edits and batch methods (`AddRange`/`InsertRange`/`RemoveRange`/`Sort`) report back to the control, a batch reporting once, so edits repaint and reconcile an out-of-range highlight right away. The public `RefreshItems()` method covers the case of an external list assigned to `Items`: call it after editing such a list to re-read the collection and run the same selection cleanup and repaint.

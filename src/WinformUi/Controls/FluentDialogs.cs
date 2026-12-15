@@ -39,6 +39,8 @@ namespace WinformUi.Controls
             private readonly string _title;
             private readonly MessageBoxIcon _icon;
             private readonly List<FluentButton> _buttons = new List<FluentButton>();
+            private readonly ThemeSubscription _themeSubscription;
+            private Region _roundedRegion;
 
             public MessageDialogForm(string text, string title, MessageBoxButtons buttons, MessageBoxIcon icon)
             {
@@ -54,8 +56,18 @@ namespace WinformUi.Controls
                 KeyPreview = true;
                 TopMost = true;
 
+                // Text and strokes are read from the live palette while painting, so a theme switch
+                // with the dialog open would otherwise leave the surface on the old color.
+                _themeSubscription = new ThemeSubscription(this, OnThemeChanged);
+
                 BuildButtons(buttons);
                 LayoutDialog();
+            }
+
+            private void OnThemeChanged()
+            {
+                BackColor = ApplicationThemeManager.Palette.SolidBackgroundFillBase;
+                Invalidate();
             }
 
             protected override CreateParams CreateParams
@@ -145,9 +157,15 @@ namespace WinformUi.Controls
                     buttonX -= 8;
                 }
 
-                using (var path = FluentGraphics.RoundedRect(new RectangleF(0, 0, Width, Height), FluentGraphics.PopupCornerRadius))
+                RegionOwner.Apply(this, ref _roundedRegion, new RectangleF(0, 0, Width, Height), FluentGraphics.PopupCornerRadius);
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                base.Dispose(disposing);
+                if (disposing)
                 {
-                    Region = new Region(path);
+                    RegionOwner.Release(ref _roundedRegion);
                 }
             }
 
@@ -219,7 +237,10 @@ namespace WinformUi.Controls
     {
         private Panel _overlay;
         private Panel _dialog;
+        private Region _dialogRegion;
         private Form _owner;
+        private Control _focusedBefore;
+        private ThemeSubscription _themeSubscription;
 
         public string Title { get; set; }
         public Control Content { get; set; }
@@ -249,10 +270,22 @@ namespace WinformUi.Controls
             };
             _overlay.Click += (s, e) => Close();
 
+            // Both surfaces copy the palette as they are built, so a theme switched while the dialog
+            // is open has to be applied here rather than waiting for the next Show.
+            _themeSubscription = new ThemeSubscription(_overlay, () =>
+            {
+                FluentPalette live = ApplicationThemeManager.Palette;
+                _overlay.BackColor = AccentColor.Blend(live.SmokeFillDefault, live.ApplicationBackground);
+                _dialog.BackColor = live.SolidBackgroundFillBase;
+                _overlay.Invalidate(true);
+            });
+
             _dialog = new DialogSurface
             {
                 BackColor = p.SolidBackgroundFillBase,
-                Size = new Size(Math.Min(520, owner.ClientSize.Width - 48), 200)
+                // A narrow owner would otherwise yield a zero or negative width here and the
+                // layout arithmetic below runs off it.
+                Size = new Size(Math.Max(240, Math.Min(520, owner.ClientSize.Width - 48)), 200)
             };
 
             var titleLabel = new FluentLabel
@@ -326,10 +359,19 @@ namespace WinformUi.Controls
             owner.Controls.Add(_overlay);
             _overlay.BringToFront();
 
-            using (var path = FluentGraphics.RoundedRect(new RectangleF(0, 0, _dialog.Width, _dialog.Height), FluentGraphics.PopupCornerRadius))
+            // The smoke layer only means the page behind is unreachable if the keyboard stops here
+            // too, so the caret moves onto the dialog and back where it came from afterwards.
+            _focusedBefore = owner.ActiveControl;
+            if (buttons.Count > 0)
             {
-                _dialog.Region = new Region(path);
+                buttons[0].Select();
             }
+
+            // The overlay is a child of the owner, so an owner that closes would take the caller's
+            // content down with it; the dialog dismisses itself first instead.
+            _owner.FormClosing += OnOwnerClosing;
+
+            RegionOwner.Apply(_dialog, ref _dialogRegion, new RectangleF(0, 0, _dialog.Width, _dialog.Height), FluentGraphics.PopupCornerRadius);
         }
 
         public void Close()
@@ -339,12 +381,46 @@ namespace WinformUi.Controls
                 return;
             }
 
-            _owner.Controls.Remove(_overlay);
+            // Disposing the overlay disposes its children, and the content page is the caller's
+            // control: it is detached first so the instance survives the dialog and can be shown again.
+            if (_owner != null)
+            {
+                _owner.FormClosing -= OnOwnerClosing;
+            }
+
+            _themeSubscription?.Dispose();
+            _themeSubscription = null;
+
+            Control content = Content;
+            if (content != null && content.Parent != null)
+            {
+                content.Parent.Controls.Remove(content);
+            }
+
+            if (_owner != null && !_owner.IsDisposed)
+            {
+                _owner.Controls.Remove(_overlay);
+            }
+
             _overlay.Dispose();
             _overlay = null;
             _dialog = null;
+            RegionOwner.Release(ref _dialogRegion);
+
+            Control restore = _focusedBefore;
+            _focusedBefore = null;
+            if (restore != null && !restore.IsDisposed && restore.IsHandleCreated)
+            {
+                restore.Select();
+            }
+
             _owner = null;
             Closed?.Invoke(this, EventArgs.Empty);
+        }
+
+        private void OnOwnerClosing(object sender, FormClosingEventArgs e)
+        {
+            Close();
         }
     }
 
@@ -364,6 +440,7 @@ namespace WinformUi.Controls
             }
 
             _popup = new FluentPopupForm();
+            FluentPopupForm popup = _popup;
             Content.Location = new Point(8, 8);
             Size contentSize = Content.Size;
             if (Content.AutoSize)
@@ -374,8 +451,16 @@ namespace WinformUi.Controls
 
             _popup.ClientSize = new Size(contentSize.Width + 16, contentSize.Height + 16);
             _popup.Controls.Add(Content);
-            _popup.FormClosed += (s, e) =>
+            popup.FormClosed += (s, e) =>
             {
+                // The popup owns its window, not the caller's control. Left parented, closing the
+                // flyout disposes the content with the form and the next show has nothing left to
+                // put in it.
+                if (Content != null && ReferenceEquals(Content.Parent, popup))
+                {
+                    popup.Controls.Remove(Content);
+                }
+
                 _popup = null;
                 Closed?.Invoke(this, EventArgs.Empty);
             };
@@ -439,6 +524,19 @@ namespace WinformUi.Controls
 
         public static FluentLoadingScreen Show(Form owner, string text)
         {
+            foreach (Control child in owner.Controls)
+            {
+                var shown = child as FluentLoadingScreen;
+                if (shown != null)
+                {
+                    // A second request belongs to the same wait: stacking another full-client
+                    // overlay would leave one behind that nothing can reach to dismiss.
+                    shown.LoadingText = text;
+                    shown.BringToFront();
+                    return shown;
+                }
+            }
+
             var screen = new FluentLoadingScreen { LoadingText = text };
             owner.Controls.Add(screen);
             screen.BringToFront();

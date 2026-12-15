@@ -23,12 +23,12 @@ No additional events; inherits the standard WinForms events (Click, MouseEnter, 
 ```csharp
 var saveButton = new FluentButton
 {
-    Text = "保存",
+    Text = "Save",
     Appearance = ControlAppearance.Primary,
     Icon = SymbolRegular.Save24,
     CornerRadius = 4f
 };
-saveButton.Click += (s, e) => MessageBox.Show("已保存");
+saveButton.Click += (s, e) => MessageBox.Show("Saved");
 Controls.Add(saveButton);
 ```
 
@@ -59,7 +59,7 @@ A button whose state can be toggled (derives from FluentButton): when checked it
 ```csharp
 var pinButton = new FluentToggleButton
 {
-    Text = "固定到顶部",
+    Text = "Pin to top",
     Icon = SymbolRegular.Pin24
 };
 pinButton.CheckedChanged += (s, e) =>
@@ -93,7 +93,7 @@ No additional events; inherits the standard WinForms events (use `Click` to impl
 ```csharp
 var link = new FluentHyperlinkButton
 {
-    Text = "查看在线文档",
+    Text = "View online docs",
     NavigateUri = "https://example.com/docs"
 };
 Controls.Add(link);
@@ -123,12 +123,12 @@ No additional events; inherits the standard WinForms events. Note: clicking the 
 
 ```csharp
 var menu = new ContextMenuStrip();
-menu.Items.Add("另存为...");
-menu.Items.Add("导出 PDF");
+menu.Items.Add("Save as...");
+menu.Items.Add("Export PDF");
 
 var split = new FluentSplitButton
 {
-    Text = "保存",
+    Text = "Save",
     Appearance = ControlAppearance.Primary,
     Flyout = menu,
     Size = new Size(160, 32)
@@ -160,14 +160,14 @@ No additional events; inherits the standard WinForms events (`Click` is raised n
 
 ```csharp
 var menu = new ContextMenuStrip();
-menu.Items.Add("选项一");
-menu.Items.Add("选项二");
+menu.Items.Add("Option one");
+menu.Items.Add("Option two");
 menu.Items.Add(new ToolStripSeparator());
-menu.Items.Add("选项三");
+menu.Items.Add("Option three");
 
 var drop = new FluentDropDownButton
 {
-    Text = "更多操作",
+    Text = "More actions",
     Flyout = menu,
     Size = new Size(150, 32)
 };
@@ -187,19 +187,19 @@ Segmented button group: several mutually exclusive or individually toggleable co
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| Items | IList | empty List&lt;object&gt; | Group contents; items can be added in place or the list replaced wholesale (replacing clears the selection). Assigning while DataSource is set throws InvalidOperationException. |
+| Items | IList | empty FluentItemList | Group contents; items can be added in place or the list replaced wholesale (replacing clears the selection and raises `SelectedIndexChanged` once for the segment that was focused). The default list reports its own edits: adding, removing or replacing entries directly in Items repaints the control and reconciles state — active indices past the new count are pruned, an out-of-range focused segment is cleared through the public SelectedIndex property (raising the event once), and the segment rectangles are recomputed at once; the batch methods report once for the whole batch, so a bulk fill repaints once. Assigning while DataSource is set throws InvalidOperationException. Edits to an external list assigned to Items are invisible to the control; call `RefreshItems()` after editing such a list. |
 | DataSource | object | null | Source to bind: IList, IListSource, IEnumerable, DataTable, DataSet, BindingSource, and so on. |
 | DataMember | string | "" | Table name when binding a DataSet. |
 | DisplayMember | string | "" | Item property used as the segment text; ToString() is used when empty; TextSelector takes precedence over it. |
 | ValueMember | string | "" | Item property used for SelectedValue; when empty, SelectedValue is the item itself. |
-| SelectedValue | object | null (when nothing is selected) | ValueMember value of the focused segment; assigning selects the matching segment, assigning null clears the selection. |
+| SelectedValue | object | null (when nothing is selected) | ValueMember value of the focused segment; assigning selects the matching segment, while assigning null or a value no segment carries clears the selection (one notification when a segment was focused). |
 | TextSelector | Func&lt;object, string&gt; | null | Custom function that produces the text of each segment. |
 | Appearance | ControlAppearance | ControlAppearance.Primary | Fill of the active segment; Primary paints a solid accent pill, any other value (Secondary included) paints a neutral light pill. |
 | SelectionMode | FluentButtonGroupSelectionMode | FluentButtonGroupSelectionMode.Single | Single or multiple selection; changing the mode clears the current selection. |
 | CornerRadius | float | FluentGraphics.ControlCornerRadius(4f) | Shell corner radius, assignments are clamped to non-negative; inner segments use one pixel less. |
-| SelectedIndex | int | -1 | Index of the focused segment; assigning resets the active set to "just that segment"; out-of-range values are clamped. |
+| SelectedIndex | int | -1 | Index of the focused segment; assigning resets the active set to "just that segment", out-of-range values are clamped, and a selection invalidated by an item-list change is cleared through this same property. |
 | SelectedItem | object | null | Item behind the focused segment; assigning is equivalent to setting SelectedIndex through IndexOf. |
-| ActiveIndices | IEnumerable&lt;int&gt; | empty collection | Read-only indices of the segments that are currently active. |
+| ActiveIndices | IEnumerable&lt;int&gt; | empty collection | Read-only indices of the segments that are currently active; each read returns a snapshot, so a caller that keeps it never watches the set change underneath. |
 | ActiveItems | IList | empty collection | Read-only items behind the active segments, sorted by index. |
 
 `FluentButtonGroupSelectionMode`:
@@ -223,6 +223,7 @@ Segmented button group: several mutually exclusive or individually toggleable co
 | bool GetItemActive(int index) | Whether the segment is active; returns false for a negative index. |
 | void SetItemActive(int index, bool value) | Sets the active state of a segment in code; throws ArgumentOutOfRangeException for an out-of-range index; in Single mode this is equivalent to setting SelectedIndex. |
 | Size GetPreferredSize(Size) | Sums the content-driven widths of all segments; minimum 62 wide, height is Max(30, font height + 16). |
+| void RefreshItems() | Re-reads the Items list and runs the same selection reconciliation, relayout of the segment rectangles and repaint; call it after editing a list you assigned to Items. |
 
 ### Example
 
@@ -232,7 +233,7 @@ var granularity = new FluentButtonGroup
     Size = new Size(240, 34),
     Appearance = ControlAppearance.Primary
 };
-foreach (string s in new[] { "日", "周", "月", "年" })
+foreach (string s in new[] { "Day", "Week", "Month", "Year" })
 {
     granularity.Items.Add(s);
 }
@@ -241,7 +242,7 @@ granularity.SelectedIndexChanged += (s, e) => ApplyGranularity(granularity.Selec
 granularity.ItemClicked += (s, e) =>
 {
     // The event carries no index; read the active set instead
-    Console.WriteLine("当前粒度:" + granularity.SelectedItem);
+    Console.WriteLine("Current granularity: " + granularity.SelectedItem);
 };
 
 // Multiple selection with data binding
@@ -267,10 +268,12 @@ Controls.Add(filters);
 
 - Default size 240x34, hand cursor, transparent background. The shell has 3px inner padding, 1px between segments, each segment is at least 56px wide with 14px of horizontal margin around its text; segment widths start from their content and are then stretched to fill the control, and when there is not enough room they become equal width with ellipsis trimming. The control does not use auto sizing, so give it enough `Width` for the item count.
 - Selection has two vocabularies: `SelectedIndex` is the focused segment, while `ActiveIndices`/`ActiveItems` are the visually active set. They always agree in Single mode. In Multiple mode a click updates the active set and `SelectedIndex` follows the segment that was last switched on; turning off the focused segment moves it to the lowest remaining active index, or -1 when nothing stays active. Every change to the focused segment raises `SelectedIndexChanged`, so subscribers can always use `SelectedIndex` to point at an active segment.
-- The following silently clear the selection without raising `SelectedIndexChanged`: replacing `Items`, changing `DataSource` such that the underlying list object changes, and switching `SelectionMode`. Adding or removing items while bound only prunes out-of-range indices and keeps the selection.
+- A selection invalidated by a collection change goes through the `SelectedIndex` property: the active set is cleared and `SelectedIndexChanged` fires once (no change, and therefore no event, when nothing was focused). This happens when `Items` is replaced, when `DataSource` changes to a different underlying list object, when `SelectionMode` is switched, and when a bound list shrinks past the focused segment. Adding or removing items while bound keeps a segment that is still in range and only prunes out-of-range indices from the active set. Assigning a `SelectedValue` that no segment carries takes the same route instead of leaving the old button selected.
 - Keyboard: Left/Right move the focused segment (Right wraps to segment 0 after the last one, Left stops at 0), Enter/Space toggles the active state of the focused segment and raises `ItemClicked`. The focus visual is drawn when the control is focused and focus cues are shown. `TabStop` is true by default.
 - When disabled, hover feedback is suppressed and the active segment's text uses TextOnAccentDisabled with the Primary appearance, TextFillDisabled otherwise.
 - Data binding and the designer smart tag behave exactly as for FluentListBox; see the collections and data controls reference.
+- When the bound source or `Items` changes, the segment rectangles are relaid out immediately, so a click that arrives before the next repaint still hits the correct segment.
+- The default `Items` collection is a `FluentItemList`: single-item edits and the batch methods (`AddRange`/`InsertRange`/`RemoveRange`/`Sort`) report back to the control, and a whole batch reports once, so a bulk fill repaints once. When the list shrinks, active indices past the new count are pruned and an out-of-range focused segment is cleared through the public `SelectedIndex` property, raising `SelectedIndexChanged` once. Edits to an external list assigned to `Items` are invisible to the control — call `RefreshItems()` after editing such a list.
 
 ## FluentProgressButton
 
@@ -312,7 +315,7 @@ No new events; the standard WinForms events are inherited. While progressing, `O
 ```csharp
 var upload = new FluentProgressButton
 {
-    Text = "上传",
+    Text = "Upload",
     Appearance = ControlAppearance.Primary,
     Icon = SymbolRegular.CloudArrowUp24
 };
@@ -329,14 +332,14 @@ upload.Click += (s, e) =>
         {
             t.Stop();
             upload.StopProgress();       // not automatic: you must call it
-            upload.Text = "已完成";
+            upload.Text = "Completed";
         }
     };
     t.Start();
 };
 
 // Indeterminate: use the sliding animation when the duration is unknown
-var sync = new FluentProgressButton { Text = "同步", Icon = SymbolRegular.ArrowSync24, ProgressStyle = FluentProgressStyle.Cyclic };
+var sync = new FluentProgressButton { Text = "Sync", Icon = SymbolRegular.ArrowSync24, ProgressStyle = FluentProgressStyle.Cyclic };
 sync.Click += (s, e) => sync.StartProgress();
 Controls.Add(upload);
 Controls.Add(sync);
@@ -458,7 +461,7 @@ var gotoTop = new FluentGotoTop
     Size = new Size(40, 40),
     Appearance = ControlAppearance.Secondary
 };
-gotoTop.Click += (s, e) => Console.WriteLine("已上移 " + gotoTop.Step + " 像素");
+gotoTop.Click += (s, e) => Console.WriteLine("Scrolled up " + gotoTop.Step + " pixels");
 
 var gotoBottom = new FluentGotoTop
 {
@@ -500,12 +503,12 @@ No additional events; inherits the standard WinForms events.
 ```csharp
 var caption = new FluentLabel
 {
-    Text = "此设置将在下次启动时生效",
+    Text = "This setting takes effect on the next start",
     AutoSize = true
 };
 var title = new FluentLabel
 {
-    Text = "常规设置",
+    Text = "General settings",
     UseSecondaryColor = false,
     AutoSize = true
 };
@@ -576,7 +579,7 @@ var anchor = new FluentAnchor
 };
 anchor.Controls.Add(new FluentButton
 {
-    Text = "下一步",
+    Text = "Next",
     Appearance = ControlAppearance.Primary
 });
 Controls.Add(anchor);
@@ -614,7 +617,7 @@ var rating = new FluentRatingControl
 };
 rating.ValueChanged += (s, e) =>
 {
-    Console.WriteLine("当前评分:" + rating.Value);
+    Console.WriteLine("Current rating: " + rating.Value);
 };
 Controls.Add(rating);
 
@@ -626,6 +629,7 @@ Controls.Add(showOnly);
 
 - While the mouse hovers over the control, the number of stars that would be selected is previewed in the accent color, and the actual value is restored after the pointer leaves; a left click on the Nth star sets `Value` to N.
 - The star size is derived automatically from the control size (`Min(Height-4, (Width-4)/Maximum)`), and the default size is 140x28; after changing `Maximum` it is a good idea to widen the control accordingly.
+- Lowering `Maximum` clamps an out-of-range `Value` back to the new limit and raises `ValueChanged`, and a hover preview pointing at stars that no longer exist is cleared instead of leaving a partial highlight behind.
 
 ## FluentThumbRate
 
@@ -747,7 +751,7 @@ typed.Removing += (s, e) =>
 {
     if (!ConfirmDelete()) e.Cancel = true;    // veto the removal
 };
-typed.Removed += (s, e) => Console.WriteLine("已移除(仅非容器宿主时触发)");
+typed.Removed += (s, e) => Console.WriteLine("Removed (only raised outside a container host)");
 
 Controls.Add(plain);
 Controls.Add(primary);
@@ -770,8 +774,8 @@ Tag host (derives from Panel): lays FluentTag chips out in a wrapping flow and c
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| Gap | int | 6 | Horizontal and vertical distance between chips in pixels; assignments are clamped to non-negative and relayout immediately. |
-| MaxRows | int | 0 | Row cap; 0 means unlimited and shows every tag; assignments are clamped to non-negative and relayout. |
+| Gap | int | 6 | Horizontal and vertical distance between chips in pixels; assignments are clamped to non-negative, relayout the chips and repaint the container surface. |
+| MaxRows | int | 0 | Row cap; 0 means unlimited and shows every tag; assignments are clamped to non-negative, relayout and repaint the container surface. |
 | CanRemoveTags | bool | true | Container-wide remove policy, applied to every chip that has not assigned CanRemove itself. |
 | Tags | ReadOnlyCollection&lt;FluentTag&gt; | empty collection | Read-only view of the hosted chips; any attempt to mutate it throws `NotSupportedException`. |
 | HiddenCount | int | 0 | Read-only number of tags collapsed behind the `+N` chip. |
@@ -811,8 +815,8 @@ tags.AddTag("net46 → net10");
 tags.AddTag("mica");
 tags.AddTag("backdrop");                       // no room left on row 2, collapsed into +N
 
-tags.TagAdded += (s, e) => Console.WriteLine("新增:" + e.Tag.Text);
-tags.TagRemoved += (s, e) => Console.WriteLine("剩余:" + tags.Tags.Count);
+tags.TagAdded += (s, e) => Console.WriteLine("Added: " + e.Tag.Text);
+tags.TagRemoved += (s, e) => Console.WriteLine("Remaining: " + tags.Tags.Count);
 tags.OverflowClicked += (s, e) =>
 {
     tags.MaxRows = 0;                          // "show all" is yours to implement
@@ -833,6 +837,6 @@ Controls.Add(editable);
 - `Tags` is a `ReadOnlyCollection<FluentTag>` view; mutate the chips through `AddTag`/`RemoveTag` or through `Controls`.
 - Wrapping is measured against `Width - Padding` and depends only on the container width and `MaxRows`, not on `Height`. If the height is too small the trailing rows are clipped, so size the container yourself.
 - Once `MaxRows` is reached, a `+N` chip (N = HiddenCount, at least 34px wide, as tall as the current row with a 22px floor) is painted in the remaining space of the last row and the rest of the chips are set to `Visible = false`. If there is no room for that chip, it takes over the rectangle of the last placed chip - cutting its width to the available right edge - and hides that chip instead (with a single chip present it falls back to starting at Padding.Left).
-- The overflow chip is only painted on the container surface, it is not a child control: it is clickable solely while `HiddenCount > 0`, and clicking it does not expand the list, so respond to `OverflowClicked` by relaxing `MaxRows` or growing the container.
+- The overflow chip is only painted on the container surface, it is not a child control: it is clickable solely while `HiddenCount > 0`, and clicking it does not expand the list, so respond to `OverflowClicked` by relaxing `MaxRows` or growing the container. Because the container paints it, changing `Gap` relayouts and repaints the whole container just like changing `MaxRows`, and the chip moves to its new position at once.
 - Remove-button visibility follows "the chip wins": the container `CanRemoveTags` only affects chips that never assigned `CanRemove` themselves, and explicitly configured chips keep their own value.
 - The container is a double-buffered UserPaint panel with a transparent background that subscribes to theme changes and repaints on its own. Chip heights come from `FluentTag.GetPreferredSize` and all chips in a row are stretched to that row's maximum height.

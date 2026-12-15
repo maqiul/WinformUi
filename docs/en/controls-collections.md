@@ -10,12 +10,12 @@ Fluent-styled list box: 32-pixel row height, subtle hover highlight, an accent-c
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| Items | IList | empty List&lt;object&gt; | Collection of data items; you can Add directly or replace the whole collection (replacing clears the selection and resets scrolling). Once DataSource is set this points at the bound list, and assigning to Items then throws InvalidOperationException. |
+| Items | IList | empty FluentItemList | Collection of data items; you can Add directly or replace the whole collection (replacing clears the selection and resets scrolling; when something was selected the clear goes through the public SelectedIndex property, raising SelectedIndexChanged once). The list the control hands out reports its own edits, so adding, removing or replacing rows at runtime repaints and reconciles state immediately. Once DataSource is set this points at the bound list, and assigning to Items then throws InvalidOperationException. |
 | DataSource | object | null | Data source: IList, IListSource, IEnumerable, DataTable, DataSet, BindingSource, etc.; both the designer smart tag and the property window (Data category) offer a data-source drop-down. |
 | DataMember | string | "" | Table name to bind when the data source is a DataSet; an invalid member binds an empty list instead of throwing. |
 | DisplayMember | string | "" | Name of the item property used as display text; when empty, ToString() is used; TextSelector takes precedence over it. |
 | ValueMember | string | "" | Name of the item property used for SelectedValue; when empty, SelectedValue is the item itself. |
-| SelectedValue | object | null | The ValueMember value of the selected item; assigning locates and selects the item by value. |
+| SelectedValue | object | null | The ValueMember value of the selected item; assigning locates and selects the item by value. Assigning null or a value no item carries clears the selection and raises SelectedIndexChanged once through the SelectedIndex property. |
 | TextSelector | Func&lt;object, string&gt; | null | Custom function extracting the display text of each item; when null, the item's ToString() is called. |
 | MultiSelect | bool | false | Whether multi selection is allowed; when enabled, Ctrl + click adds to or removes from the selection. When disabled only the current single-selection row is kept. |
 | SelectedIndex | int | -1 | Index of the current single-selection/focus row; assigning clears the multi-selection set, scrolls to that row and raises SelectedIndexChanged. |
@@ -76,7 +76,10 @@ Controls.Add(bound);
 
 - Default size 220x160; the Up/Down keys move the selection, Home/End jump to the first/last row; setting SelectedIndex scrolls automatically to make the row visible.
 - Scrolling works only through the mouse wheel; no scroll bar is drawn. For custom row drawing, override the protected `PaintItem(Graphics, int, RectangleF)`.
-- Data binding is resolved through BindingContext/CurrencyManager: after binding, item 0 is selected by default; several list controls sharing the same data source keep their current-position in sync; additions and removals on an IBindingList/BindingSource refresh the list in real time and clamp the selection; `DataSource = null` restores the unbound Items. FluentListView inherits all binding capabilities.
+- Data binding is resolved through BindingContext/CurrencyManager: after binding, item 0 is selected by default; several list controls sharing the same data source keep their current-position in sync; additions and removals on an IBindingList/BindingSource refresh the list in real time and clamp the selection — when a shrinking list pushes the current selection out of range the clear goes through the SelectedIndex property, so the host hears a SelectedIndexChanged; `DataSource = null` restores the unbound Items. FluentListView inherits all binding capabilities.
+- When the bound list shrinks past the selected row, or swapping the data source discards the selected item, `SelectedIndexChanged` is still raised (the index is corrected through the property), so the host is never left holding a row that no longer exists; fewer items, a larger control, or any resize clamp the scroll offset back inside the content, so the view cannot end up stranded in blank space.
+- The built-in `Items` is a `FluentItemList`: `Add`/`Insert`/`Remove`/`RemoveAt`/`RemoveRange`/`Clear`, assigning through the indexer and batch methods such as `AddRange` all report back to the control, a whole batch reporting once, so filling the list in bulk repaints once. When the list shrinks, selected indices past the new count are dropped, a current selection that falls out of range is cleared through the public SelectedIndex property (raising the event once) and the scroll offset is clamped back inside the content. Selection is accounted for by index, so deleting a row in the middle leaves the highlight on the position rather than following the item — the same rule the native ListBox applies. Edits to an external list assigned to `Items` cannot be observed; call the public `RefreshItems()` afterwards to re-read the list and run the same reconciliation.
+- After a wheel scroll the hover highlight points at the row under the cursor: the rows slide past a pointer that never moved, and the highlight follows them instead of staying on the old row number.
 - The designer smart tag matches the native ComboBox: select the control and click the small arrow at its top-right corner; the "Use Data Bound Items" checkbox switches between the two modes. Unchecked gives "unbound mode", offering "Edit Items..." which opens the string collection editor (Items can be edited in the designer and are serialized with the form); checked gives "bound mode", offering a "Choose Data Source" drop-down (listing the BindingSource/DataSet and other data components on this form; supported both by .NET Framework and by the out-of-process designer of .NET 6/8/10) plus direct DataMember/DisplayMember/ValueMember entries; unchecking again clears DataSource and restores the unbound Items. In .NET Framework projects, bound mode additionally offers "Add Project Data Source..." which opens the data source window; in .NET projects, create one via the VS menu "View → Other Windows → Data Sources". FluentListView inherits the same smart tag.
 
 ## FluentCheckedListBox
@@ -106,7 +109,7 @@ public sealed class CheckedListDemoForm : Form
             Size = new Size(240, 200),
             ThreeState = true
         };
-        foreach (string text in new[] { "设计器", "工具箱", "数据绑定", "深色模式" })
+        foreach (string text in new[] { "Designer", "Toolbox", "Data binding", "Dark mode" })
             list.Items.Add(text);
         list.SetItemChecked(0, true);
         list.SetItemCheckState(1, CheckState.Indeterminate);
@@ -115,17 +118,17 @@ public sealed class CheckedListDemoForm : Form
         {
             Location = new Point(280, 20),
             AutoSize = true,
-            Text = "已选: 0"
+            Text = "Selected: 0"
         };
         list.ItemCheck += (s, e) =>
         {
             Console.WriteLine(e.Index + ": " + e.CurrentValue + " -> " + e.NewValue);
             list.BeginInvoke(new Action(() =>
             {
-                summary.Text = "已选索引: " + string.Join(", ", list.CheckedIndices);
+                summary.Text = "Selected indices: " + string.Join(", ", list.CheckedIndices);
             }));
         };
-        summary.Text = "已选索引: " + string.Join(", ", list.CheckedIndices);
+        summary.Text = "Selected indices: " + string.Join(", ", list.CheckedIndices);
 
         Controls.AddRange(new Control[] { list, summary });
     }
@@ -142,7 +145,7 @@ public sealed class CheckedListDemoForm : Form
 | ThreeState | bool | `false` | Whether mouse/space cycle through the three states; code can always set Indeterminate |
 | CheckedItems | IList | empty snapshot, read-only property | Snapshot of all items whose state is not Unchecked; Indeterminate counts as checked |
 | CheckedIndices | IEnumerable&lt;int&gt; | empty snapshot, read-only property | Snapshot of the indices of all items whose state is not Unchecked |
-| Items | IList | empty `List<object>` | List items; assigning a whole new collection clears all check states |
+| Items | IList | empty `FluentItemList` | List items; editing the built-in list at runtime repaints at once and drops check states whose index left the list; assigning a whole new collection clears all check states |
 | DataSource / DataMember / DisplayMember / ValueMember / SelectedValue | inherited | same as FluentListBox | Standard WinForms data binding |
 | MultiSelect / SelectedIndex / SelectedItem / SelectedIndices | inherited | same as FluentListBox | Row-selection capabilities, independent of the check states |
 | ItemHeight | int | `32`, read-only virtual property | Row height; the checkbox and the text are vertically centered within the row |
@@ -157,6 +160,7 @@ public sealed class CheckedListDemoForm : Form
 | `void SetItemChecked(int index, bool value)` | true sets Checked, false sets Unchecked |
 | `CheckState GetItemCheckState(int index)` | Reads the exact three-state value; a state that was never recorded is treated as Unchecked |
 | `void SetItemCheckState(int index, CheckState value)` | Requests a three-state value; ItemCheck is raised only when it differs from the current value |
+| `void RefreshItems()` | Re-reads Items and runs the same reconciliation: drops check states past the new count, clamps scrolling back into the content and repaints. Call it after editing an external list you assigned to Items |
 
 The index must lie within `[0, Items.Count - 1]`, otherwise `ArgumentOutOfRangeException` is thrown. `SetItemCheckState` accepts only `CheckState.Unchecked`, `Checked` and `Indeterminate`; an event handler that sets `e.NewValue` to an invalid enum value also throws.
 
@@ -232,8 +236,8 @@ public sealed class Option
 
 var options = new BindingList<Option>
 {
-    new Option { Id = 1, Name = "接收通知" },
-    new Option { Id = 2, Name = "启用同步" }
+    new Option { Id = 1, Name = "Receive notifications" },
+    new Option { Id = 2, Name = "Enable sync" }
 };
 
 var bound = new FluentCheckedListBox
@@ -304,7 +308,7 @@ Only the properties newly declared by this class are listed; the rest are inheri
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| Columns | List&lt;string&gt; | empty list | Read-only collection of column headers; populate it directly with Add/AddRange. Each column gets an equal share of the control width. |
+| Columns | FluentListViewColumnCollection | empty list | Collection of column headers; Add/AddRange and indexer edits repaint the header row at once. Each column gets an equal share of the control width. |
 | SubItemSelector | Func&lt;object, string[]&gt; | null | Extracts the per-column cell texts from a data item; when null, detail rows fall back to single-text drawing. |
 | DetailsView | bool | false | Whether detail (multi-column) mode is enabled; when enabled and column headers exist, a 30-pixel header is shown and the row height becomes 30. |
 | ItemHeight | int | 30 in detail mode, otherwise 32 | Read-only, overrides FluentListBox. |
@@ -356,11 +360,11 @@ The data node of `FluentTreeView` (a plain class, not a control).
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| Text | string | null | Node display text. |
-| Icon | SymbolRegular | SymbolRegular.Empty | Node icon; when Empty no icon is drawn. |
+| Text | string | null | Node display text; editing a node that is already attached to a tree repaints that row at once. |
+| Icon | SymbolRegular | SymbolRegular.Empty | Node icon; when Empty no icon is drawn; editing the icon repaints the row the same way. |
 | Tag | object | null | Arbitrary attached data. |
-| IsExpanded | bool | false | Whether the child nodes are expanded; after changing it you must call the tree's Rebuild() for it to take effect. |
-| Nodes | List&lt;FluentTreeNode&gt; | empty list | Read-only collection of child nodes; populate it directly with Add/AddRange. |
+| IsExpanded | bool | false | Whether the child nodes are expanded; changing it re-flattens the visible rows of the owning tree and repaints on its own. |
+| Nodes | FluentTreeViewNodeCollection | empty list | Collection of child nodes; adding, removing or replacing a node at run time re-flattens and refreshes the owning tree immediately. |
 
 Constructors: `FluentTreeNode()`, `FluentTreeNode(string text)`, `FluentTreeNode(string text, params FluentTreeNode[] children)`.
 
@@ -372,8 +376,8 @@ Fluent tree view: hierarchical indentation plus chevron expand/collapse, with su
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| RootNodes | List&lt;FluentTreeNode&gt; | empty list | Read-only collection of root nodes; call Rebuild() after populating it to generate the visible rows. |
-| SelectedNode | FluentTreeNode | null | The currently selected node; raising SelectedNodeChanged when it changes. |
+| RootNodes | FluentTreeViewNodeCollection | empty list | Collection of root nodes; adding, removing or replacing nodes at run time re-flattens the visible rows and repaints at once, with no manual Rebuild() call. |
+| SelectedNode | FluentTreeNode | null | The currently selected node; raising SelectedNodeChanged when it changes. Removing the selected node (or one of its ancestors) from the collection clears the selection and raises SelectedNodeChanged once. |
 
 ### Events
 
@@ -382,7 +386,7 @@ Fluent tree view: hierarchical indentation plus chevron expand/collapse, with su
 | SelectedNodeChanged | Raised when the selected node changes: clicking a node, keyboard navigation, or code setting SelectedNode. |
 | NodeExpandedChanged | Raised when a node's expansion state changes: clicking the chevron or pressing the left/right arrow key. |
 
-Public methods: `void Rebuild()` — re-flattens the visible rows according to RootNodes and each node's IsExpanded, and repaints.
+Public methods: `void Rebuild()` — re-flattens the visible rows according to RootNodes and each node's IsExpanded, and repaints; changes through the collections and node properties already trigger it, so you only need it after batch edits that bypass those collections on node references you kept yourself.
 
 ### Example
 
@@ -398,7 +402,6 @@ var pictures = new FluentTreeNode("Pictures",
 { Icon = SymbolRegular.Image24, IsExpanded = true };
 tree.RootNodes.Add(work);
 tree.RootNodes.Add(pictures);
-tree.Rebuild();
 
 var state = new FluentLabel { Text = "Select a node", AutoSize = true };
 tree.SelectedNodeChanged += (s, e) =>
@@ -412,8 +415,11 @@ Controls.Add(state);
 ### Notes
 
 - The row height is fixed at 30 pixels and each indentation level is 18 pixels; clicking the chevron area at the start of a row (about 18 pixels wide) toggles expansion, clicking anywhere else selects the node.
-- After modifying RootNodes, child Nodes or IsExpanded from code you must call `Rebuild()`; only when there are no visible rows but root nodes exist does the paint stage rebuild automatically once.
+- `RootNodes` and every node's `Nodes` are the dedicated collection type `FluentTreeViewNodeCollection`, derived from `Collection<T>`: `Add`/`Insert`/`Remove`/`RemoveAt`/`Clear`, the indexer and `Count` all keep working as before, and `AddRange(IEnumerable<T>)` is offered as well (one re-flatten for the whole batch); `List<T>`-only members such as `Sort` and `BinarySearch` are no longer offered.
+- The tree stays editable after binding: adding, removing or replacing root nodes, adding or removing children at any depth, toggling `IsExpanded`, and changing `Text`/`Icon` all repaint immediately, and collection edits no longer need a `Rebuild()` call. A node that has left the tree (removed, or never added) affects no control when you edit it.
 - Keyboard: Up/Down move between visible rows, Right expands the selected node, Left collapses it; the mouse wheel scrolls and no scroll bar is drawn.
+- Moving the selection with Up/Down scrolls the newly selected row into view, so a selected row can no longer stay permanently off-screen; collapsing nodes or enlarging the control clamp the scroll offset back into the current content height.
+- Collapsing a parent no longer discards the selection: the node is only hidden, it has not left the tree, so `SelectedNode` stays put and the same node is selected again once the branch opens; only really removing a node (or swapping the node collection) clears the selection and raises `SelectedNodeChanged`. After a wheel scroll the hover highlight follows the rows here too, like the list box.
 
 ## FluentDataGridView
 
@@ -479,8 +485,8 @@ How it differs from `FluentCheckedListBox`: the latter records the outcome as ch
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| Items | IList | built-in empty list | Source-column data. The getter returns the live collection in use; assigning replaces it wholesale (null falls back to the built-in empty list) and relayouts |
-| TargetItems | IList | built-in empty list | Target-column data; behaves exactly like Items |
+| Items | IList | built-in empty `FluentItemList` | Source-column data. The getter returns the live collection in use; edits to the built-in list refresh the left column and the title count at once; assigning replaces it wholesale (null falls back to the built-in empty list) and relayouts |
+| TargetItems | IList | built-in empty `FluentItemList` | Target-column data; behaves exactly like Items, so edits also refresh the right column and its title count |
 | SourceTitle | string | Available | Left column title; a "(count)" suffix is appended automatically when painted |
 | TargetTitle | string | Selected | Right column title, also with the "(count)" suffix |
 | CanMultipleSelect | bool | true | Whether both lists allow Ctrl multi selection |
@@ -508,9 +514,10 @@ TransferDirection has exactly two members: `Forward` and `Back`.
 | Method | Description |
 | --- | --- |
 | `void MoveSelected()` | Moves the source selection to the top of the target list; with nothing selected it does nothing and does not raise Transferred |
-| `void MoveAll()` | Appends every remaining source item to the end of the target list |
-| `void MoveSelectedBack()` | Moves the target selection to the top of the source list |
-| `void MoveAllBack()` | Appends every target item to the end of the source list |
+| `void MoveAll()` | Appends every remaining source item to the end of the target list; when the source list is empty it moves nothing and does not raise Transferred |
+| `void MoveSelectedBack()` | Moves the target selection to the top of the source list; with nothing selected it does nothing and does not raise Transferred |
+| `void MoveAllBack()` | Appends every target item to the end of the source list; when the target list is empty it moves nothing and does not raise Transferred |
+| `void RefreshItems()` | Makes both columns re-read their lists and reconcile selection, scrolling and repaint, then relayouts the panel; call it after editing an external list assigned to Items/TargetItems |
 
 ### Example
 
@@ -546,7 +553,7 @@ transfer.MoveSelected();
 - Moving a selection removes the indices from back to front and inserts each item at position 0 of the destination, so a batch keeps its original relative order there; "move all" appends the source order to the end of the destination instead.
 - Transferred fires after the data has changed and the departure column's selection has been cleared (multi selections included), so handlers can read Items/TargetItems for the final state directly.
 - Items and TargetItems are live references: button moves add/remove inside the collection you supplied, not a copy; both properties are Browsable(false) and not serialized by the designer, so data must be populated in code.
-- The "(count)" suffix in a title is painted on the panel surface: after modifying Items/TargetItems behind the control's back (not through a move button), call Invalidate() on this control to refresh the count.
+- The "(count)" suffix in a title is painted on the panel surface: a move completed through the control (a button or a Move method) repaints the panel together with the two lists, so the "Available (n)/Selected (n)" counts update immediately. Editing the built-in Items/TargetItems at runtime behaves the same way — the report from either list refreshes the `FluentListBox` on that side (selection, scrolling, rows) together with the panel counts, so no manual Invalidate() is needed. A list you assign yourself reports nothing; call this control's `RefreshItems()` after editing it.
 - The four middle buttons are Secondary-appearance `FluentButton` instances (icons ArrowRight24, ArrowStepOver20, ArrowLeft24, ArrowStepBack20) with TabStop = false; keyboard focus belongs to the two lists.
 
 ## FluentPagination
@@ -652,7 +659,7 @@ Compared with the native `PropertyGrid`, this control is driven end-to-end by th
 
 | Event | Description |
 | --- | --- |
-| PropertyChanged | Raised after a property value was written successfully (it is the control's default event, DefaultEvent). e.PropertyName is the row's DisplayName, not the CLR member name; if SetValue throws, the exception is swallowed silently and no event is raised |
+| PropertyChanged | Raised after a property value was written successfully (it is the control's default event, DefaultEvent). e.PropertyName is the row's DisplayName, not the CLR member name; if SetValue throws, the exception is swallowed silently and no event is raised; a commit whose value Equals the property's current value counts as no change — the setter is not called and the event does not fire, the grid only repaints |
 
 #### FluentPropertyGridSortMode
 
@@ -687,7 +694,7 @@ Compared with the native `PropertyGrid`, this control is driven end-to-end by th
 | `void Reload()` | Re-reads every value from the object and rebuilds the rows, keeping group collapse state and the selection; commits an open editor first |
 | `void ExpandAll()` | Expands every collapsed category |
 | `void CollapseAll()` | Collapses every category (meaningful only in Categorized mode) |
-| `bool SelectProperty(string name)` | Selects a property row by DisplayName or member name (case-insensitive) and scrolls it into view; returns false when nothing matches |
+| `bool SelectProperty(string name)` | Selects a property row by DisplayName or member name (case-insensitive) and scrolls it into view; if the property is folded away inside a collapsed category, that category is opened first; returns false when nothing matches |
 
 ### Editors and the commit chain
 
@@ -701,7 +708,7 @@ Only one editor exists at a time, hosted over the value cell of the selected row
 | other types whose TypeConverter can convert from string | FluentTextBox | Enter commits, losing focus commits, Esc cancels |
 | anything else | none | Clicking the value cell does nothing |
 
-The commit chain: the editor's content is converted back to the property type (numbers via Convert.ChangeType, text via ConvertFromInvariantString, enums via Enum.Parse) and written with PropertyDescriptor.SetValue. A conversion failure (illegal text, say) keeps the editor open with everything selected and leaves the old value untouched; only a successful conversion writes the value and raises PropertyChanged. Scrolling (wheel, thumb drag, track click), resizing and changing SplitterPercent all close the editor by committing; Esc and replacing SelectedObject close it by discarding.
+The commit chain: the editor's content is converted back to the property type (numbers via Convert.ChangeType, text via ConvertFromInvariantString, enums via Enum.Parse) and written with PropertyDescriptor.SetValue. A conversion failure (illegal text, say) keeps the editor open with everything selected and leaves the old value untouched; the value is written and PropertyChanged raised only when the conversion succeeds and the parsed value actually differs from the property's current one — the current value is read first, and when Equals reports the two identical the commit is treated as no change: no setter call, no event, just a repaint. Moving focus into an editor and back out without really changing anything therefore never runs the "apply on change" logic in a loop. Scrolling (wheel, thumb drag, track click), resizing and changing SplitterPercent all close the editor by committing; Esc and replacing SelectedObject close it by discarding.
 
 ### Example
 
@@ -770,7 +777,9 @@ grid.SelectProperty("ZoomPercent");
 - The description strip title reads "category | property name" in Categorized mode and just the property name in Alphabetical mode; when Description is empty only the title line shows.
 - The selected row has a subtle fill plus a 2-pixel accent bar on its left edge; hovering a row highlights it faintly; the two columns are separated by a vertical line and both end-ellipsis-truncate when the width runs out.
 - Scrolling: the wheel moves 3 rows per tick; when content overflows a slim floating thumb appears in the right track, draggable directly, and clicking the empty track pages toward the click; there is no native scroll bar.
-- Keyboard: Up/Down move between rows (headers included); in Categorized mode Left collapses the group of the current property row and Right expands a selected header; Enter/F2 start editing the selected row; Space toggles a group or a bool value; Esc cancels the current edit. While an editor is open, the grid's own key handling yields to it.
+- Grabbing that thumb takes the mouse capture for the grid, so the drag keeps tracking even when the pointer slides out of the grid or out of the window; releasing outside the grid, or the capture being torn away by the system (alt-tab, a modal dialog), ends the drag immediately instead of leaving the thumb glued to a pointer with no button held.
+- Keyboard: Up/Down walk property rows only and step over category headers (a header is not a property, so selecting one would mean selecting nothing); in Categorized mode Left collapses the group the current property sits in and remembers which group that was, so Right opens it again; Enter/F2 start editing the selected row; Space toggles a group or a bool value; Esc cancels the current edit. While an editor is open, the grid's own key handling yields to it.
 - `IsReadOnly = true` and a property's own `[ReadOnly(true)]` share one write gate: the value cell opens no editor, and the bool shortcuts — clicking the name cell or pressing Space — no longer flip the value, while the row is painted with disabled colors, so the global lock is reliable.
 - The grid never refreshes on its own when the object changes — call Reload() after external edits; replacing SelectedObject does not raise PropertyChanged either.
+- After the row table is rebuilt the selection follows the property itself rather than the row number it used to sit on, so collapsing or expanding a category, or switching between Categorized and Alphabetical, neither loses the selection nor leaves it on some other row; getters and setters that throw are caught on both the in-place bool toggle and the editor commit path, and a numeric editor whose conversion fails is treated as an invalid edit (the editor stays open, the old value stands) instead of throwing; the check-box and drop-down editors commit when they lose focus as well.
 

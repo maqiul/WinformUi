@@ -224,6 +224,11 @@ namespace WinformUi.Controls
             get { return HsvToRgb(_hue, _saturation, _value); }
             set
             {
+                if (Color == value)
+                {
+                    return;
+                }
+
                 RgbToHsv(value, out _hue, out _saturation, out _value);
                 InvalidateSpectrum();
                 UpdateHexText();
@@ -237,8 +242,10 @@ namespace WinformUi.Controls
             ColorChanged?.Invoke(this, e);
         }
 
-        private RectangleF SpectrumRect => new RectangleF(8, 8, Width - 16, Height - 104);
-        private RectangleF ValueRect => new RectangleF(8, Height - 88, Width - 16, 16);
+        // Kept above zero even on a squeezed control: the divisions that turn a pointer into a hue
+        // and the cache that paints the spectrum both assume a real rectangle.
+        private RectangleF SpectrumRect => new RectangleF(8, 8, Math.Max(1, Width - 16), Math.Max(1, Height - 104));
+        private RectangleF ValueRect => new RectangleF(8, Height - 88, Math.Max(1, Width - 16), 16);
         private RectangleF SwatchRect => new RectangleF(8, Height - 56, 32, 32);
 
         private void LayoutHexBox()
@@ -311,8 +318,10 @@ namespace WinformUi.Controls
             {
                 float hue = x / (float)Math.Max(1, w - 1) * 360f;
                 Color pure = HsvToRgb(hue, 1f, 1f);
+                // Full saturation at the top and white at the bottom, which is the order both the
+                // click mapping and the marker below read the band in.
                 using (var brush = new System.Drawing.Drawing2D.LinearGradientBrush(
-                    new Rectangle(x, 0, 1, h), Color.White, pure, System.Drawing.Drawing2D.LinearGradientMode.Vertical))
+                    new Rectangle(x, 0, 1, h), pure, Color.White, System.Drawing.Drawing2D.LinearGradientMode.Vertical))
                 {
                     using (var g = Graphics.FromImage(bitmap))
                     {
@@ -331,6 +340,10 @@ namespace WinformUi.Controls
             {
                 return;
             }
+
+            // Painting the spectrum by dragging has to survive an edge crossing and a release made
+            // over the swatch below.
+            Capture = true;
 
             if (SpectrumRect.Contains(e.Location))
             {
@@ -354,25 +367,49 @@ namespace WinformUi.Controls
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
+            ReleaseDrag();
+        }
+
+        protected override void OnCaptureLost()
+        {
+            ReleaseDrag();
+        }
+
+        private void ReleaseDrag()
+        {
             _dragMode = 0;
+            Capture = false;
         }
 
         private void UpdateFromSpectrum(Point point)
         {
+            Color before = Color;
             RectangleF rect = SpectrumRect;
-            _hue = Math.Max(0, Math.Min(1, (point.X - rect.X) / rect.Width)) * 360f;
-            _saturation = 1f - Math.Max(0, Math.Min(1, (point.Y - rect.Y) / rect.Height));
+            _hue = Math.Max(0, Math.Min(1, (point.X - rect.X) / Math.Max(1f, rect.Width))) * 360f;
+            _saturation = 1f - Math.Max(0, Math.Min(1, (point.Y - rect.Y) / Math.Max(1f, rect.Height)));
             UpdateHexText();
-            OnColorChanged(EventArgs.Empty);
+
+            // A pointer move that rounds to the same colour is not a change, and the drag now keeps
+            // the capture, so moves that never leave the current colour are common.
+            if (before != Color)
+            {
+                OnColorChanged(EventArgs.Empty);
+            }
+
             Invalidate();
         }
 
         private void UpdateFromValue(Point point)
         {
+            Color before = Color;
             RectangleF rect = ValueRect;
-            _value = Math.Max(0, Math.Min(1, (point.X - rect.X) / rect.Width));
+            _value = Math.Max(0, Math.Min(1, (point.X - rect.X) / Math.Max(1f, rect.Width)));
             UpdateHexText();
-            OnColorChanged(EventArgs.Empty);
+            if (before != Color)
+            {
+                OnColorChanged(EventArgs.Empty);
+            }
+
             Invalidate();
         }
 

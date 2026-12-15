@@ -20,7 +20,7 @@ namespace WinformUi.Controls
 
     /// <summary>
     /// Segmented button group: several mutually exclusive (or toggleable) commands
-    /// painted as one Fluent shell, the way the reference segmented control looks.
+    /// painted as one Fluent shell with a single shared outline.
     /// Supports the same data binding as the list controls.
     /// </summary>
     [ToolboxItem(true)]
@@ -56,7 +56,7 @@ namespace WinformUi.Controls
             BackColor = Color.Transparent;
 
             _binding = new ListBinding(this);
-            _binding.UnboundItems = _items;
+            _items = _binding.CreateUnboundList();
             _binding.ListChanged += OnBindingListChanged;
         }
 
@@ -74,7 +74,7 @@ namespace WinformUi.Controls
                     throw new InvalidOperationException("Items collection cannot be modified when the DataSource property is set.");
                 }
 
-                _binding.UnboundItems = value ?? new List<object>();
+                _binding.UnboundItems = value ?? _binding.CreateUnboundList();
                 _items = _binding.UnboundItems;
                 ResetSelection();
                 Invalidate();
@@ -158,6 +158,10 @@ namespace WinformUi.Controls
                         return;
                     }
                 }
+
+                // Nothing carries that value: clear the selection rather than leave the caller reading
+                // a button they never asked for.
+                SelectedIndex = -1;
             }
         }
 
@@ -233,9 +237,10 @@ namespace WinformUi.Controls
             set { SelectedIndex = value == null ? -1 : _items.IndexOf(value); }
         }
 
-        /// <summary>Active segments; a single-item set in <see cref="FluentButtonGroupSelectionMode.Single"/> mode.</summary>
+        /// <summary>Active segments; a single-item set in <see cref="FluentButtonGroupSelectionMode.Single"/> mode.
+        /// A snapshot, so a caller that keeps it cannot watch the set move underneath it.</summary>
         [Browsable(false)]
-        public IEnumerable<int> ActiveIndices => _active;
+        public IEnumerable<int> ActiveIndices => new List<int>(_active);
 
         protected virtual void OnSelectedIndexChanged(EventArgs e)
         {
@@ -313,8 +318,10 @@ namespace WinformUi.Controls
         private void ResetSelection()
         {
             _active.Clear();
-            _selectedIndex = -1;
             _hoverIndex = -1;
+
+            // Through the property: a swapped or shrinking list drops a selection the host is still reading.
+            SelectedIndex = -1;
         }
 
         private int MinActive()
@@ -335,6 +342,16 @@ namespace WinformUi.Controls
             return indices;
         }
 
+        /// <summary>
+        /// Re-reads the item list after an edit this control cannot observe — a change through
+        /// the indexer, or a mutation of a list assigned to <see cref="Items" /> — reconciling
+        /// selection and repaint with the current contents.
+        /// </summary>
+        public void RefreshItems()
+        {
+            OnBindingListChanged(this, EventArgs.Empty);
+        }
+
         private void OnBindingListChanged(object sender, EventArgs e)
         {
             bool swapped = !ReferenceEquals(_binding.CurrentItems, _items);
@@ -348,10 +365,14 @@ namespace WinformUi.Controls
                 _active.RemoveWhere(i => i >= _items.Count);
                 if (_selectedIndex >= _items.Count)
                 {
-                    _selectedIndex = -1;
+                    // Through the property: a shrinking item list drops a selection the host is still reading.
+                    SelectedIndex = -1;
                 }
             }
 
+            // Segment geometry follows the item list: a click that lands before the next paint
+            // otherwise resolves against rectangles for items that are gone.
+            Relayout();
             Invalidate();
         }
 

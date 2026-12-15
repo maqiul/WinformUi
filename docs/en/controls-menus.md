@@ -19,18 +19,18 @@ No new public events or methods of its own; menu items still use the standard `T
 ```csharp
 var menu = new FluentMenuStrip { Dock = DockStyle.Top };
 
-var file = new ToolStripMenuItem("文件(&F)");
-file.DropDownItems.Add(new ToolStripMenuItem("新建", null, (s, e) => Console.WriteLine("新建")));
-file.DropDownItems.Add(new ToolStripMenuItem("打开..."));
+var file = new ToolStripMenuItem("File(&F)");
+file.DropDownItems.Add(new ToolStripMenuItem("New", null, (s, e) => Console.WriteLine("New")));
+file.DropDownItems.Add(new ToolStripMenuItem("Open..."));
 file.DropDownItems.Add(new ToolStripSeparator());
-file.DropDownItems.Add(new ToolStripMenuItem("退出", null, (s, e) => Close()));
+file.DropDownItems.Add(new ToolStripMenuItem("Exit", null, (s, e) => Close()));
 
-var edit = new ToolStripMenuItem("编辑(&E)");
-edit.DropDownItems.Add(new ToolStripMenuItem("剪切") { ShortcutKeys = Keys.Control | Keys.X });
-edit.DropDownItems.Add(new ToolStripMenuItem("复制") { ShortcutKeys = Keys.Control | Keys.C });
+var edit = new ToolStripMenuItem("Edit(&E)");
+edit.DropDownItems.Add(new ToolStripMenuItem("Cut") { ShortcutKeys = Keys.Control | Keys.X });
+edit.DropDownItems.Add(new ToolStripMenuItem("Copy") { ShortcutKeys = Keys.Control | Keys.C });
 
-var view = new ToolStripMenuItem("视图(&V)");
-view.DropDownItems.Add(new ToolStripMenuItem("状态栏") { Checked = true, CheckOnClick = true });
+var view = new ToolStripMenuItem("View(&V)");
+view.DropDownItems.Add(new ToolStripMenuItem("Status Bar") { Checked = true, CheckOnClick = true });
 
 menu.Items.AddRange(new ToolStripItem[] { file, edit, view });
 Controls.Add(menu);
@@ -59,18 +59,18 @@ No new public events or methods of its own; usage is the same as the native `Con
 
 ```csharp
 var ctxMenu = new FluentContextMenuStrip();
-ctxMenu.Items.Add(new ToolStripMenuItem("刷新", null, (s, e) => Console.WriteLine("刷新")));
-ctxMenu.Items.Add(new ToolStripMenuItem("重命名"));
+ctxMenu.Items.Add(new ToolStripMenuItem("Refresh", null, (s, e) => Console.WriteLine("Refresh")));
+ctxMenu.Items.Add(new ToolStripMenuItem("Rename"));
 ctxMenu.Items.Add(new ToolStripSeparator());
 
-var sortMenu = new ToolStripMenuItem("排序方式");
-sortMenu.DropDownItems.Add("名称");
-sortMenu.DropDownItems.Add("修改日期");
-sortMenu.DropDownItems.Add("大小");
+var sortMenu = new ToolStripMenuItem("Sort By");
+sortMenu.DropDownItems.Add("Name");
+sortMenu.DropDownItems.Add("Date Modified");
+sortMenu.DropDownItems.Add("Size");
 ctxMenu.Items.Add(sortMenu);
 
 ctxMenu.Items.Add(new ToolStripSeparator());
-ctxMenu.Items.Add(new ToolStripMenuItem("删除"));
+ctxMenu.Items.Add(new ToolStripMenuItem("Delete"));
 
 // Attach to any control (including native ones)
 var target = new Panel { Size = new Size(320, 90), BorderStyle = BorderStyle.FixedSingle };
@@ -198,11 +198,11 @@ All three collections derive from `System.Collections.CollectionBase`, so they o
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| Tabs | FluentRibbonTabCollection | empty collection | Read-only; the tabs in the header strip. `Add` onto it to create a page. The class is marked `[DefaultProperty("Tabs")]`. |
+| Tabs | FluentRibbonTabCollection | empty collection | Read-only; the tabs in the header strip. `Add` onto it to create a page. The class is marked `[DefaultProperty("Tabs")]`. Adding, removing, replacing and `Clear` on the collection repaint on their own; deleting the page currently on screen moves the selection to a remaining tab or to -1. |
 | SelectedIndex | int | -1 | Index of the shown tab. Negative values collapse to -1 and out-of-range values clamp to the last page; -1 while no tab is visible. See the notes on index semantics. |
 | SelectedTab | FluentRibbonTab | null (empty ribbon) | Read-only; the tab currently shown. |
 | CommandHeight | int | 92 | Clamped to a minimum of 40 on assignment; it is the height the command panel wants, and the panel finally takes the smaller of this and the space the control actually has, see the notes. |
-| ShowScrollButtons | bool | true | Whether left/right chevrons appear once the groups overflow the panel, and whether the mouse wheel scrolls sideways. |
+| ShowScrollButtons | bool | true | Whether left/right chevrons appear once the groups overflow the panel, and whether the mouse wheel scrolls sideways; setting it to false also returns the panel's horizontal scroll offset to the start. |
 | StatusText | string | "" | Text for a 20-pixel (DPI-scaled) status line along the bottom edge; when empty the line is skipped and the panel gains that height. |
 
 Everything else is inherited from `FluentControlBase` (that is, from `Control`). The constructor presets: `Size = new Size(720, 124)` (32 header + 92 panel), `MinimumSize = new Size(160, 40)`, and it can take focus (`TabStop` keeps the base default of true). The class is marked `[DefaultEvent("ItemClicked")]`.
@@ -217,7 +217,7 @@ Everything else is inherited from `FluentControlBase` (that is, from `Control`).
 | Image | Image | null | Icon drawn before the caption inside an 18×18 (DPI-scaled) box; no space is reserved when it is null. |
 | Visible | bool | true | Whether the tab is offered. Setting it false removes it from the strip and from the visible-tab numbering. |
 | IsSelected | bool | false | Read-only (internal setter); marks the current page and is maintained by the control. |
-| Groups | FluentRibbonGroupCollection | empty collection | Read-only; the groups on this page. |
+| Groups | FluentRibbonGroupCollection | empty collection | Read-only; the groups on this page. Adding, removing and `Clear` repaint the ribbon on their own. |
 
 `FluentRibbonGroup`:
 
@@ -225,7 +225,7 @@ Everything else is inherited from `FluentControlBase` (that is, from `Control`).
 | --- | --- | --- | --- |
 | Title | string | "" | Caption centered under the block (Caption font, secondary text color). |
 | Visible | bool | true | Whether the group takes part in layout; an invisible group is neither painted nor counted in the scroll width. |
-| Items | FluentRibbonItemCollection | empty collection | Read-only; the commands in this block, painted in insertion order. |
+| Items | FluentRibbonItemCollection | empty collection | Read-only; the commands in this block, painted in insertion order. Adding, removing and `Clear` repaint on their own, so no manual Invalidate call is needed. |
 
 ### Properties (FluentRibbonItem)
 
@@ -292,46 +292,46 @@ Every constant below is scaled by the control's DPI (`Scale()`); the values give
 - A small row is `max(26, (available height - 2) / 3)` tall, and the whole column is as wide as the widest small row in that group (`text width + 40`); at most 3 rows per column, so the fourth small item starts a new column with 2 pixels between columns.
 - A separator costs 8 pixels and does not influence how large and small items are split into columns.
 - Large and small items interleave in insertion order inside a group: small items pile up into columns and any large item that follows lands to the right of that column.
-- A group's total width = separator widths + large tile widths + (column count × column width, plus column gaps). Once the groups exceed the visible panel width, chevrons appear at the lower right and the wheel scrolls too, one step being `max(120, visible width / 2)`.
+- A group's total width = separator widths + large tile widths + (column count × column width, plus column gaps). Once the groups exceed the visible panel width, chevrons appear at the lower right and the wheel scrolls too, one step being `max(120, visible width / 2)`. Those two are the only ways to scroll sideways and both are governed by `ShowScrollButtons`.
 
 ### Example
 
 ```csharp
-var ribbon = new FluentRibbon { Dock = DockStyle.Top, Height = 148, StatusText = "就绪" };
+var ribbon = new FluentRibbon { Dock = DockStyle.Top, Height = 148, StatusText = "Ready" };
 
 // Tab -> group -> command, each level created through the convenience methods
-FluentRibbonTab home = ribbon.Tabs.Add("开始");
+FluentRibbonTab home = ribbon.Tabs.Add("Home");
 home.Image = Properties.Resources.Home;                     // 18x18 beside the header
 
-FluentRibbonGroup file = home.AddGroup("文件");
-file.Items.Add("新建", Properties.Resources.New);            // large tile
-file.Items.Add("打开", Properties.Resources.Open);
+FluentRibbonGroup file = home.AddGroup("File");
+file.Items.Add("New", Properties.Resources.New);             // large tile
+file.Items.Add("Open", Properties.Resources.Open);
 file.Items.AddSeparator();                                  // divider
-file.Items.AddSmall("保存", Properties.Resources.Save);      // stacked row
-file.Items.AddSmall("打印", Properties.Resources.Print);
+file.Items.AddSmall("Save", Properties.Resources.Save);      // stacked row
+file.Items.AddSmall("Print", Properties.Resources.Print);
 
-FluentRibbonGroup edit = home.AddGroup("编辑");
-edit.Items.AddSmall("剪切", Properties.Resources.Cut);
-edit.Items.AddSmall("复制", Properties.Resources.Copy);
-edit.Items.AddSmall("粘贴", Properties.Resources.Paste);
-edit.Items.AddSmall("撤销", Properties.Resources.Undo);      // the 4th one starts a new column
+FluentRibbonGroup edit = home.AddGroup("Edit");
+edit.Items.AddSmall("Cut", Properties.Resources.Cut);
+edit.Items.AddSmall("Copy", Properties.Resources.Copy);
+edit.Items.AddSmall("Paste", Properties.Resources.Paste);
+edit.Items.AddSmall("Undo", Properties.Resources.Undo);      // the 4th one starts a new column
 
 // Commands with an on/off meaning use Toggle; the control flips Checked for you
-FluentRibbonItem bold = edit.Items.AddSmall("加粗", Properties.Resources.Bold);
+FluentRibbonItem bold = edit.Items.AddSmall("Bold", Properties.Resources.Bold);
 bold.Kind = FluentRibbonItemKind.Toggle;
 
-FluentRibbonTab view = ribbon.Tabs.Add("视图");
-view.AddGroup("缩放").Items.Add("放大", Properties.Resources.ZoomIn);
-view.Groups.Add("布局").Items.AddSmall("窗格", null);         // a null image draws the placeholder
+FluentRibbonTab view = ribbon.Tabs.Add("View");
+view.AddGroup("Zoom").Items.Add("Zoom In", Properties.Resources.ZoomIn);
+view.Groups.Add("Layout").Items.AddSmall("Panes", null);      // a null image draws the placeholder
 
-FluentRibbonItem offline = file.Items.AddSmall("离线", null);
+FluentRibbonItem offline = file.Items.AddSmall("Offline", null);
 offline.Enabled = false;                                    // greyed out, clicks ignored
 
 ribbon.ItemClicked += (s, e) =>
 {
-    ribbon.StatusText = "命令: " + e.Item.Text + (e.Item.Checked ? " (已锁定)" : "");
+    ribbon.StatusText = "Command: " + e.Item.Text + (e.Item.Checked ? " (Locked)" : "");
 };
-ribbon.SelectedTabChanged += (s, e) => Console.WriteLine("选项卡: " + ribbon.SelectedTab.Text);
+ribbon.SelectedTabChanged += (s, e) => Console.WriteLine("Tab: " + ribbon.SelectedTab.Text);
 
 Controls.Add(ribbon);
 ribbon.SelectedIndex = 0;   // a fresh ribbon has no page selected (-1); pick the first one
@@ -348,4 +348,6 @@ ribbon.SelectedIndex = 0;   // a fresh ribbon has no page selected (-1); pick th
 - Icons are stretched straight into their fixed box (30/16/18 pixels), so supply square bitmaps at least that large; the ribbon does not swap bitmap sources per DPI, a single high-resolution source is enough.
 - All colors come from `ApplicationThemeManager.Palette`, so after `ApplicationThemeManager.Apply(ApplicationTheme.Light|Dark)` the next repaint is correct — there is no need to rebuild the command list.
 - The control handles mouse and keyboard itself and creates no child controls. If you genuinely need hosted controls in the strip (an inline edit box, for instance), `FluentRibbon` is the wrong tool; use the `FluentToolStrip` family or your own panel.
-- The sizing above comes entirely from those constants plus text measurement (slots are measured with `TextRenderer.MeasureText` against `FluentTypography.Body`; the `Caption` font is only used when the text is actually drawn); it has nothing to do with the child-size tracking the library's layout panels use — the ribbon has no children to track, and widths are driven purely by caption length.
+- The sizing above comes entirely from those constants plus text measurement (slots are measured with `TextRenderer.MeasureText` against `FluentTypography.Body`, or `BodyStrong` for emphasised items; the `Caption` font is only used when the text is actually drawn); it has nothing to do with the child-size tracking the library's layout panels use — the ribbon has no children to track, and widths are driven purely by caption length.
+- When the tab currently on screen is hidden and the command area switches to another page as a result, `SelectedTabChanged` is raised as usual, so subscribers do not miss this passive switch.
+- Switching `ShowScrollButtons` from true to false turns off the chevrons and the wheel, the only two ways to scroll, so the command panel resets its horizontal scroll offset to the start at once and groups previously scrolled past the left edge are reachable again; turning the arrows back on starts from the beginning. Changing tab also zeroes the offset.

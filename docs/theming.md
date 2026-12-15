@@ -22,7 +22,7 @@ ApplicationTheme real  = ApplicationThemeManager.EffectiveTheme;   // System 解
 FluentPalette palette  = ApplicationThemeManager.Palette;
 Color accent           = ApplicationThemeManager.AccentColor;
 
-// 系统设置变化后刷新(仅 CurrentTheme == System 时生效;
+// 系统设置变化后刷新(未指定过强调色时生效,含 CurrentTheme == System;
 // FluentWindow 收到 WM_SETTINGCHANGE / WM_DWMCOLORIZATIONCOLORCHANGED 会自动调用)
 ApplicationThemeManager.RefreshSystemColors();
 
@@ -32,6 +32,8 @@ ApplicationThemeManager.ThemeChanged += (s, e) => myControl.Invalidate();
 
 `Apply` 会重建调色板、触发 `ThemeChanged`,并对 `Application.OpenForms`
 整棵控件树 `Invalidate(true)`——原生 WinForms 控件混用时也能跟着刷新背景。
+这趟重绘遍历的是 `Application.OpenForms` 与各级子控件集合的快照,所以在
+`ThemeChanged` 处理里关闭窗体或增删子控件不会打断遍历;已释放的窗体直接跳过。
 
 ## 调色板令牌
 
@@ -96,6 +98,7 @@ ApplicationThemeManager.ThemeChanged += (s, e) => myControl.Invalidate();
 - `TextOnAccentPrimary` 按 Secondary 亮度自动选黑或白,保证对比度。
 
 自定义强调色时把颜色传给 `Apply(theme, accent)` 即可,全部派生自动重算。
+此后 `RefreshSystemColors()` 不再覆盖这个自定义值;用 `Apply(theme)` 换回系统强调色。
 
 ## 字体排印
 
@@ -115,6 +118,11 @@ ApplicationThemeManager.ThemeChanged += (s, e) => myControl.Invalidate();
 
 字体族优先 Segoe UI Variable / Segoe UI,图标字体从内嵌资源加载到私有字体集合
 (`ResolvedFamily` / `ResolvedIconFamily` 可查实际解析结果),不污染系统字体。
+`FluentTypography.Get` 的字体缓存把字号与字形一并计入键值,同一个 key 在不同
+不会共用一个实例画错大小或粗细。字号先被夹进可绘制区间(下限 1pt、上限 1024pt),
+0 或负数不会抛异常;缓存本身按最近最少使用封顶 128 项,被逐出的条目不主动 Dispose,仍持有
+它的控件照常绘制,无人引用时由回收器取回句柄——因此窗口反复缩放、跨不同 DPI 的屏幕移动,
+都不会让字体句柄无上限地堆积。
 
 ## 自定义控件接入主题
 
@@ -147,6 +155,11 @@ public class MyPanel : Panel
     }
 }
 ```
+
+继承 `FluentControlBase` 还自带一个拖拽收尾钩子 `OnCaptureLost()`: .NET Framework
+没有可重写的鼠标捕获变化钩子,基类在 `WndProc` 里读 `WM_CAPTURECHANGED`,当捕获是被
+系统拿走(Alt+Tab、弹出模态窗、在别的窗口上松开按键)而不是由松手结束时调用它;
+持有拖拽手势的控件在这里结束手势,不会让滑块继续跟着没有按键的指针走。
 
 绘制辅助在 `WinformUi.Drawing.FluentGraphics`:
 `SetupGraphics`(抗锯齿/文本渲染提示)、`FillRoundedRect` / `RoundedRect`

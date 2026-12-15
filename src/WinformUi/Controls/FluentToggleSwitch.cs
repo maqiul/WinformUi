@@ -19,6 +19,7 @@ namespace WinformUi.Controls
         private const int TextGap = 10;
 
         private bool _checked;
+        private bool _spaceDown;
         private string _onContent = "On";
         private string _offContent = "Off";
         private float _knobProgress; // 0 = off, 1 = on
@@ -90,10 +91,20 @@ namespace WinformUi.Controls
             Invalidate();
         }
 
+        private bool _pressInside;
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            _pressInside = e.Button == MouseButtons.Left && ClientRectangle.Contains(e.Location);
+        }
+
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
-            if (e.Button == MouseButtons.Left && ClientRectangle.Contains(e.Location) && Enabled)
+            bool completes = _pressInside && e.Button == MouseButtons.Left && ClientRectangle.Contains(e.Location) && Enabled;
+            _pressInside = false;
+            if (completes)
             {
                 Checked = !_checked;
             }
@@ -101,15 +112,32 @@ namespace WinformUi.Controls
 
         protected override bool IsInputKey(Keys keyData)
         {
-            return keyData == Keys.Space || base.IsInputKey(keyData);
+            return (keyData & Keys.KeyCode) == Keys.Space || base.IsInputKey(keyData);
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
             base.OnKeyDown(e);
-            if (e.KeyCode == Keys.Space && Enabled)
+            if (e.KeyCode == Keys.Space)
             {
-                Checked = !_checked;
+                // Toggling on the press repeats while the key is held; the release is one action,
+                // matching how the native check box and FluentCheckBox answer Space.
+                _spaceDown = true;
+                e.Handled = true;
+            }
+        }
+
+        protected override void OnKeyUp(KeyEventArgs e)
+        {
+            base.OnKeyUp(e);
+            if (e.KeyCode == Keys.Space && _spaceDown)
+            {
+                _spaceDown = false;
+                if (Enabled)
+                {
+                    Checked = !_checked;
+                }
+
                 e.Handled = true;
             }
         }

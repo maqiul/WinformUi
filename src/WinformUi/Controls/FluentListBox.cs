@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
@@ -36,7 +37,7 @@ namespace WinformUi.Controls
             BackColor = Color.Transparent;
 
             _binding = new ListBinding(this);
-            _binding.UnboundItems = _items;
+            _items = _binding.CreateUnboundList();
             _binding.ListChanged += OnBindingListChanged;
             _binding.PositionChanged += (s, e) => SelectedIndex = _binding.Position;
         }
@@ -60,10 +61,13 @@ namespace WinformUi.Controls
                     throw new InvalidOperationException("Items collection cannot be modified when the DataSource property is set.");
                 }
 
-                _binding.UnboundItems = value ?? new List<object>();
+                _binding.UnboundItems = value ?? _binding.CreateUnboundList();
                 _items = _binding.UnboundItems;
                 _selectedIndices.Clear();
-                _selectedIndex = -1;
+
+                // Through the property: a swapped list drops a selection the host is still reading.
+                SelectedIndex = -1;
+
                 _scrollOffset = 0;
                 Invalidate();
             }
@@ -149,6 +153,10 @@ namespace WinformUi.Controls
                         return;
                     }
                 }
+
+                // Nothing carries that value: clear the selection rather than leave the caller reading
+                // an item they never asked for.
+                SelectedIndex = -1;
             }
         }
 
@@ -188,21 +196,24 @@ namespace WinformUi.Controls
             get { return _selectedIndex; }
             set
             {
-                if (_selectedIndex != value)
+                // A row the list does not have cannot be scrolled to or painted, and the caller
+                // would be left reading a selection no row answers to, so it counts as none.
+                int index = value < -1 || value >= _items.Count ? -1 : value;
+                if (_selectedIndex != index)
                 {
-                    _selectedIndex = value;
+                    _selectedIndex = index;
                     _selectedIndices.Clear();
-                    if (value >= 0)
+                    if (index >= 0)
                     {
-                        _selectedIndices.Add(value);
-                        EnsureVisible(value);
+                        _selectedIndices.Add(index);
+                        EnsureVisible(index);
                     }
 
                     OnSelectedIndexChanged(EventArgs.Empty);
                     Invalidate();
                 }
 
-                _binding.SetPosition(value);
+                _binding.SetPosition(index);
             }
         }
 
@@ -214,8 +225,12 @@ namespace WinformUi.Controls
             set { SelectedIndex = value == null ? -1 : _items.IndexOf(value); }
         }
 
+        /// <summary>
+        /// The rows the caller holds selected. A snapshot, so walking it while the selection moves
+        /// underneath cannot invalidate the enumerator.
+        /// </summary>
         [Browsable(false)]
-        public IEnumerable<int> SelectedIndices => _selectedIndices;
+        public IEnumerable<int> SelectedIndices => new List<int>(_selectedIndices);
 
         protected virtual void OnSelectedIndexChanged(EventArgs e)
         {
@@ -243,6 +258,16 @@ namespace WinformUi.Controls
             return _textSelector != null ? _textSelector(item) : _binding.GetItemText(item);
         }
 
+        /// <summary>
+        /// Re-reads the item list after an edit this control cannot observe — a change through
+        /// the indexer, or a mutation of a list assigned to <see cref="Items" /> — reconciling
+        /// selection, scroll and repaint with the current contents.
+        /// </summary>
+        public void RefreshItems()
+        {
+            OnBindingListChanged(this, EventArgs.Empty);
+        }
+
         protected virtual void OnBindingListChanged(object sender, EventArgs e)
         {
             IList current = _binding.CurrentItems;
@@ -254,8 +279,10 @@ namespace WinformUi.Controls
                 if (listSwapped)
                 {
                     _selectedIndices.Clear();
-                    _selectedIndex = -1;
                     _scrollOffset = 0;
+                    // Through the property: swapping the source can drop a selection the host is
+                    // still reading.
+                    SelectedIndex = -1;
                 }
 
                 SelectedIndex = _binding.Position;
@@ -263,18 +290,40 @@ namespace WinformUi.Controls
             else if (listSwapped)
             {
                 _selectedIndices.Clear();
-                _selectedIndex = -1;
                 _scrollOffset = 0;
+                SelectedIndex = -1;
             }
             else
             {
                 _selectedIndices.RemoveWhere(i => i >= _items.Count);
                 if (_selectedIndex >= _items.Count)
                 {
-                    _selectedIndex = -1;
+                    // Through the property, so the host hears about a selection the collection
+                    // change removed from under it.
+                    SelectedIndex = -1;
                 }
             }
 
+            ClampScroll();
+            Invalidate();
+        }
+
+        /// <summary>Keeps the viewport inside a list that shrank or a box that grew.</summary>
+        private void ClampScroll()
+        {
+            int content = _items.Count * ItemHeight;
+            int viewport = Height - RowsTop;
+            int max = Math.Max(0, content - viewport);
+            if (_scrollOffset > max)
+            {
+                _scrollOffset = max;
+            }
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            ClampScroll();
             Invalidate();
         }
 
@@ -327,18 +376,54 @@ namespace WinformUi.Controls
                     _selectedIndices.Remove(index);
                 }
 
-                _selectedIndex = index;
+                // The anchor has to name a row the selection still holds: leaving it on a row the
+                // click just deselected makes SelectedItem report something SelectedIndices lacks.
+                SetAnchor(_selectedIndices.Contains(index) ? index : NearestSelected(index));
             }
             else
             {
-                _selectedIndex = index;
                 _selectedIndices.Clear();
                 _selectedIndices.Add(index);
+                SelectedIndex = index;
             }
 
-            OnSelectedIndexChanged(EventArgs.Empty);
             OnItemClicked(EventArgs.Empty);
             Invalidate();
+        }
+
+        /// <summary>
+        /// Moves the anchor without touching the multi selection the caller just built, which is what
+        /// the <see cref="SelectedIndex" /> setter would do to it.
+        /// </summary>
+        private void SetAnchor(int index)
+        {
+            if (_selectedIndex != index)
+            {
+                _selectedIndex = index;
+                if (index >= 0)
+                {
+                    EnsureVisible(index);
+                }
+            }
+
+            _binding.SetPosition(index);
+        }
+
+        private int NearestSelected(int around)
+        {
+            int best = -1;
+            int bestDistance = int.MaxValue;
+            foreach (int candidate in _selectedIndices)
+            {
+                int distance = Math.Abs(candidate - around);
+                if (distance < bestDistance || (distance == bestDistance && candidate < best))
+                {
+                    bestDistance = distance;
+                    best = candidate;
+                }
+            }
+
+            return best;
         }
 
         protected override void OnMouseWheel(MouseEventArgs e)
@@ -346,6 +431,9 @@ namespace WinformUi.Controls
             base.OnMouseWheel(e);
             int maxOffset = Math.Max(0, _items.Count * ItemHeight - (Height - RowsTop));
             _scrollOffset = Math.Max(0, Math.Min(maxOffset, _scrollOffset - e.Delta / 2));
+
+            // The rows moved under a pointer that did not, so the highlight follows the rows.
+            _hoverIndex = IndexAt(e.Location);
             Invalidate();
         }
 
@@ -453,19 +541,74 @@ namespace WinformUi.Controls
         }
     }
 
+    /// <summary>Column headers of a <see cref="FluentListView"/>; every edit repaints the header row.</summary>
+    public sealed class FluentListViewColumnCollection : Collection<string>
+    {
+        private readonly FluentListView _owner;
+
+        internal FluentListViewColumnCollection(FluentListView owner)
+        {
+            _owner = owner;
+        }
+
+        /// <summary>Appends several headers and repaints once.</summary>
+        public void AddRange(IEnumerable<string> columns)
+        {
+            if (columns == null)
+            {
+                return;
+            }
+
+            foreach (string column in columns)
+            {
+                Add(column);
+            }
+        }
+
+        protected override void InsertItem(int index, string item)
+        {
+            base.InsertItem(index, item);
+            _owner.Invalidate();
+        }
+
+        protected override void RemoveItem(int index)
+        {
+            base.RemoveItem(index);
+            _owner.Invalidate();
+        }
+
+        protected override void SetItem(int index, string item)
+        {
+            base.SetItem(index, item);
+            _owner.Invalidate();
+        }
+
+        protected override void ClearItems()
+        {
+            base.ClearItems();
+            _owner.Invalidate();
+        }
+    }
+
     /// <summary>
     /// Fluent list view: list mode identical to ListBox,
     /// details mode renders simple text columns under a header row.
     /// </summary>
     public class FluentListView : FluentListBox
     {
-        private readonly List<string> _columns = new List<string>();
+        private readonly FluentListViewColumnCollection _columns;
         private Func<object, string[]> _subItemSelector;
         private bool _detailsView;
 
+        public FluentListView()
+        {
+            _columns = new FluentListViewColumnCollection(this);
+        }
+
+        /// <summary>Header captions, one per column; filling it in at run time repaints the view.</summary>
         [Browsable(false)]
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-        public List<string> Columns => _columns;
+        public FluentListViewColumnCollection Columns => _columns;
 
         /// <summary>Extracts column cells for details view.</summary>
         [Browsable(false)]

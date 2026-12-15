@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
 using WinformUi.Drawing;
+using WinformUi.Interop;
 using WinformUi.Theming;
 
 namespace WinformUi.Controls
@@ -18,7 +19,9 @@ namespace WinformUi.Controls
     {
         private Form _trackedForm;
         private ThemeSubscription _themeSubscription;
-        private static readonly bool SupportsModernBorder = Environment.OSVersion.Version.Major >= 10;
+        private Padding _userPadding;
+        private bool _applyingPadding;
+        private static readonly bool SupportsModernBorder = NativeMethods.OsVersion.Major >= 10;
 
         public FluentClientAreaBorder()
         {
@@ -65,6 +68,41 @@ namespace WinformUi.Controls
             }
         }
 
+        /// <summary>
+        /// The inset the caller asked for. The maximized frame compensation rides on top of it and
+        /// is taken back off, so a change made while the form is maximized still lands whole.
+        /// </summary>
+        protected override void OnPaddingChanged(EventArgs e)
+        {
+            base.OnPaddingChanged(e);
+            if (_applyingPadding)
+            {
+                return;
+            }
+
+            int pad = FrameInset();
+            _userPadding = new Padding(
+                Math.Max(0, Padding.Left - pad),
+                Math.Max(0, Padding.Top - pad),
+                Math.Max(0, Padding.Right - pad),
+                Math.Max(0, Padding.Bottom - pad));
+        }
+
+        /// <summary>The inset a borderless maximized form needs; nothing in any other state.</summary>
+        private int FrameInset()
+        {
+            Form form = _trackedForm;
+            if (form != null &&
+                form.FormBorderStyle == FormBorderStyle.None &&
+                form.WindowState == FormWindowState.Maximized)
+            {
+                Size frame = SystemInformation.FrameBorderSize;
+                return Math.Max(frame.Width, frame.Height);
+            }
+
+            return 0;
+        }
+
         private void OnFormStateChanged(object sender, EventArgs e)
         {
             UpdatePadding();
@@ -73,19 +111,25 @@ namespace WinformUi.Controls
 
         private void UpdatePadding()
         {
-            int pad = 0;
-            Form form = _trackedForm;
-            if (form != null &&
-                form.FormBorderStyle == FormBorderStyle.None &&
-                form.WindowState == FormWindowState.Maximized)
+            int pad = FrameInset();
+            Padding next = new Padding(
+                _userPadding.Left + pad,
+                _userPadding.Top + pad,
+                _userPadding.Right + pad,
+                _userPadding.Bottom + pad);
+            if (Padding == next)
             {
-                Size frame = SystemInformation.FrameBorderSize;
-                pad = Math.Max(frame.Width, frame.Height);
+                return;
             }
 
-            if (Padding.All != pad)
+            _applyingPadding = true;
+            try
             {
-                Padding = new Padding(pad);
+                Padding = next;
+            }
+            finally
+            {
+                _applyingPadding = false;
             }
         }
 

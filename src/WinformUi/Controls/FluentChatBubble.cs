@@ -20,7 +20,7 @@ namespace WinformUi.Controls
 
     /// <summary>
     /// Fluent chat bubble: avatar, optional header, optional image and wrapped text inside a
-    /// corner-flattened bubble, optionally pointed at the avatar (the reference ChatBox).
+    /// corner-flattened bubble, optionally pointed at the avatar.
     /// </summary>
     [ToolboxItem(true)]
     [DefaultProperty("Text")]
@@ -88,7 +88,17 @@ namespace WinformUi.Controls
         public FluentChatPlacement Placement
         {
             get { return _placement; }
-            set { _placement = value; Invalidate(); }
+            set
+            {
+                if (_placement == value)
+                {
+                    return;
+                }
+
+                _placement = value;
+                SizeToContent();
+                Invalidate();
+            }
         }
 
         /// <summary>Whether the avatar disc is painted.</summary>

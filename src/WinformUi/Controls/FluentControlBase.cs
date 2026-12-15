@@ -19,6 +19,27 @@ namespace WinformUi.Controls
 
         protected override void OnPaintBackground(PaintEventArgs e) => ControlHelper.PaintFullBackground(this, e.Graphics);
 
+        private const int WM_CAPTURECHANGED = 0x0316;
+
+        /// <summary>
+        /// The window manager took the mouse capture away without the release that would have ended
+        /// a drag: alt-tab, a modal dialog, or a button let go over another window. .NET Framework
+        /// exposes no overridable hook for a capture change, so the message is read here and a control
+        /// holding a drag gesture ends it in <see cref="OnCaptureLost"/>.
+        /// </summary>
+        protected virtual void OnCaptureLost()
+        {
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg == WM_CAPTURECHANGED && !Capture)
+            {
+                OnCaptureLost();
+            }
+        }
+
         public FluentControlBase()
         {
             SetStyle(ControlStyles.AllPaintingInWmPaint

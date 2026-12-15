@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
@@ -19,17 +20,19 @@ namespace WinformUi.Controls
 
     /// <summary>
     /// Layout panel that gives every child the same cell, sized either explicitly or from the
-    /// largest child, and wraps when the surface runs out (the reference ElementGroup).
+    /// largest child, and wraps when the surface runs out.
     /// </summary>
     [ToolboxItem(true)]
     public class FluentElementGroup : Panel
     {
         private ThemeSubscription _themeSubscription;
+        private readonly ChildSizes _sizes = new ChildSizes();
         private int _cellWidth;
         private int _cellHeight;
         private int _gap = 6;
         private int _maxRows;
         private int _maxColumns;
+        private readonly HashSet<Control> _overflow = new HashSet<Control>();
         private FluentElementGroupDirection _direction = FluentElementGroupDirection.LeftToRight;
 
         public FluentElementGroup()
@@ -49,6 +52,20 @@ namespace WinformUi.Controls
 
             PerformLayout();
             Invalidate();
+        }
+
+        protected override void OnControlAdded(ControlEventArgs e)
+        {
+            // Registered before the layout pass stretches the child into a cell, otherwise the cell
+            // size would be read back off the arrangement the panel itself produced.
+            _sizes.Track(e.Control);
+            base.OnControlAdded(e);
+        }
+
+        protected override void OnControlRemoved(ControlEventArgs e)
+        {
+            _sizes.Untrack(e.Control);
+            base.OnControlRemoved(e);
         }
 
         /// <summary>Cell width; 0 takes the widest child's preferred width.</summary>
@@ -116,8 +133,9 @@ namespace WinformUi.Controls
             int widest = 24;
             foreach (Control child in children)
             {
-                Size preferred = child.GetPreferredSize(new Size(int.MaxValue, int.MaxValue));
-                int value = preferred.Width > 0 ? preferred.Width : child.Width;
+                // A fixed-size child asked for its preference with an unbounded proposal answers with
+                // that proposal, so the cell would grow to infinity and the layout to negative offsets.
+                int value = _sizes.Preferred(child).Width;
                 widest = Math.Max(widest, value);
             }
 
@@ -134,8 +152,7 @@ namespace WinformUi.Controls
             int tallest = 24;
             foreach (Control child in children)
             {
-                Size preferred = child.GetPreferredSize(new Size(int.MaxValue, int.MaxValue));
-                int value = preferred.Height > 0 ? preferred.Height : child.Height;
+                int value = _sizes.Preferred(child).Height;
                 tallest = Math.Max(tallest, value);
             }
 
@@ -157,6 +174,22 @@ namespace WinformUi.Controls
                 return;
             }
 
+            _overflow.RemoveWhere(child => child.Parent != this);
+            _sizes.Prune();
+            _sizes.Adopt(this);
+            _sizes.Begin();
+            try
+            {
+                Arrange(children);
+            }
+            finally
+            {
+                _sizes.End();
+            }
+        }
+
+        private void Arrange(Control[] children)
+        {
             int cellWidth = EffectiveCellWidth(children);
             int cellHeight = EffectiveCellHeight(children);
             int gap = Gap;
@@ -184,10 +217,22 @@ namespace WinformUi.Controls
                 int row = _direction == FluentElementGroupDirection.LeftToRight ? i / columns : i % rows;
                 int column = _direction == FluentElementGroupDirection.LeftToRight ? i % columns : i / rows;
                 bool fits = row < rows && column < columns;
-                children[i].Visible = fits;
                 if (!fits)
                 {
+                    if (children[i].Visible)
+                    {
+                        // Recorded so a later pass may bring this one back: a child the caller hid
+                        // is not, or a resize would revive something they took out on purpose.
+                        _overflow.Add(children[i]);
+                        children[i].Visible = false;
+                    }
+
                     continue;
+                }
+
+                if (_overflow.Remove(children[i]))
+                {
+                    children[i].Visible = true;
                 }
 
                 int x = Padding.Left + column * (cellWidth + gap);
@@ -207,6 +252,7 @@ namespace WinformUi.Controls
             {
                 _themeSubscription?.Dispose();
                 _themeSubscription = null;
+                _sizes.Dispose();
             }
 
             base.Dispose(disposing);

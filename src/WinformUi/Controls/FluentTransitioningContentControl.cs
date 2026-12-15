@@ -33,7 +33,7 @@ namespace WinformUi.Controls
 
     /// <summary>
     /// Single-page content host that animates the changeover between pages, either by sliding the
-    /// two live controls or by fading through the surface (the reference transitioning content control).
+    /// two live controls or by fading through the surface.
     /// </summary>
     [ToolboxItem(true)]
     [DefaultProperty("Content")]
@@ -242,8 +242,10 @@ namespace WinformUi.Controls
         private void StepSlide(float progress)
         {
             Size area = ClientSize;
-            int x = (int)Math.Round(area.Width * Offset(_transition, true) * (1f - progress));
-            int y = (int)Math.Round(area.Height * Offset(_transition, false) * (1f - progress));
+            int spanX = (int)Math.Round(area.Width * Offset(_transition, true));
+            int spanY = (int)Math.Round(area.Height * Offset(_transition, false));
+            int x = (int)Math.Round(spanX * (1f - progress));
+            int y = (int)Math.Round(spanY * (1f - progress));
             if (_current != null)
             {
                 _current.Bounds = new Rectangle(x, y, area.Width, area.Height);
@@ -251,7 +253,10 @@ namespace WinformUi.Controls
 
             if (_outgoing != null)
             {
-                _outgoing.Bounds = new Rectangle(-x, -y, area.Width, area.Height);
+                // The outgoing page starts where the incoming one is heading and travels the same
+                // span the other way; negating the incoming offset would park it off-screen at the
+                // start and slide it in underneath the new page.
+                _outgoing.Bounds = new Rectangle(x - spanX, y - spanY, area.Width, area.Height);
             }
         }
 

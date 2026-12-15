@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Drawing;
@@ -37,7 +38,7 @@ namespace WinformUi.Controls
     /// declared here repaints the owner, so steps can be filled in at run time without calling
     /// <see cref="Control.Invalidate()"/> yourself.
     /// </summary>
-    public sealed class FluentStepCollection : StringCollection
+    public sealed class FluentStepCollection : StringCollection, IList
     {
         private readonly Action _changed;
 
@@ -106,6 +107,113 @@ namespace WinformUi.Controls
             {
                 _changed();
             }
+        }
+
+        // StringCollection carries an explicit non-generic IList that the hiding members above do
+        // not touch, and the designer's collection editor drives the list through exactly that
+        // interface. Re-implementing it here routes both paths through the notifying members.
+        int IList.Add(object value)
+        {
+            return Add(Cast(value));
+        }
+
+        void IList.Clear()
+        {
+            Clear();
+        }
+
+        bool IList.Contains(object value)
+        {
+            string text = value as string;
+            return text != null && Contains(text);
+        }
+
+        void ICollection.CopyTo(Array array, int index)
+        {
+            string[] items = new string[Count];
+            CopyTo(items, 0);
+            for (int i = 0; i < items.Length; i++)
+            {
+                array.SetValue(items[i], index + i);
+            }
+        }
+
+        int IList.IndexOf(object value)
+        {
+            string text = value as string;
+            return text == null ? -1 : IndexOf(text);
+        }
+
+        void IList.Insert(int index, object value)
+        {
+            Insert(index, Cast(value));
+        }
+
+        bool IList.IsFixedSize
+        {
+            get { return false; }
+        }
+
+        bool IList.IsReadOnly
+        {
+            get { return false; }
+        }
+
+        object IList.this[int index]
+        {
+            get { return this[index]; }
+            set { this[index] = Cast(value); }
+        }
+
+        void IList.Remove(object value)
+        {
+            Remove(Cast(value));
+        }
+
+        void IList.RemoveAt(int index)
+        {
+            RemoveAt(index);
+        }
+
+        int ICollection.Count
+        {
+            get { return Count; }
+        }
+
+        bool ICollection.IsSynchronized
+        {
+            get { return false; }
+        }
+
+        object ICollection.SyncRoot
+        {
+            get { return this; }
+        }
+
+        IEnumerator IEnumerable.GetEnumerator()
+        {
+            // Casting to IEnumerable would land back on this method: re-implementing the interface
+            // redirects the whole map to this type. The public StringEnumerator is a struct that
+            // does not implement the interface on every target, so a snapshot is handed out.
+            string[] items = new string[Count];
+            CopyTo(items, 0);
+            return items.GetEnumerator();
+        }
+
+        private static string Cast(object value)
+        {
+            if (value == null)
+            {
+                return null;
+            }
+
+            string text = value as string;
+            if (text == null)
+            {
+                throw new ArgumentException("A step entry has to be a string.", "value");
+            }
+
+            return text;
         }
     }
 

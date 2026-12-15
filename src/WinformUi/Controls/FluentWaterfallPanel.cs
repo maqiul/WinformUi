@@ -19,7 +19,7 @@ namespace WinformUi.Controls
 
     /// <summary>
     /// Masonry panel: items keep their own height and always land in the shortest track, so a feed of
-    /// mixed-size cards packs without holes (the reference waterfall panel). The panel reports the
+    /// mixed-size cards packs without holes. The panel reports the
     /// packed extent as its own minimum scroll size, so host it with AutoScroll on.
     /// </summary>
     [ToolboxItem(true)]
@@ -95,6 +95,9 @@ namespace WinformUi.Controls
             int count = Controls.Count;
             if (count == 0)
             {
+                // An emptied panel has to give its scroll extent back, or the bars stay sized for
+                // children that are gone.
+                SetExtent(Size.Empty);
                 return;
             }
 
@@ -140,13 +143,20 @@ namespace WinformUi.Controls
             Size extent = vertical
                 ? new Size(crossFar + Padding.Right, far - _gap + Padding.Vertical)
                 : new Size(far - _gap + Padding.Horizontal, crossFar + Padding.Bottom);
-            if (extent != _extent)
+            SetExtent(extent);
+        }
+
+        private void SetExtent(Size extent)
+        {
+            if (extent == _extent)
             {
-                _extent = extent;
-                if (AutoScroll)
-                {
-                    AutoScrollMinSize = extent;
-                }
+                return;
+            }
+
+            _extent = extent;
+            if (AutoScroll)
+            {
+                AutoScrollMinSize = extent;
             }
         }
 

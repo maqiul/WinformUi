@@ -47,7 +47,20 @@ namespace WinformUi.Controls
         public int Maximum
         {
             get { return _maximum; }
-            set { _maximum = Math.Max(1, value); Invalidate(); }
+            set
+            {
+                _maximum = Math.Max(1, value);
+
+                // A star that no longer exists cannot stay selected or highlighted, so the rating
+                // is re-run through the clamping setter and the hover preview is dropped.
+                if (_hoverValue > _maximum)
+                {
+                    _hoverValue = 0;
+                }
+
+                Value = _value;
+                Invalidate();
+            }
         }
 
         [DefaultValue(false)]

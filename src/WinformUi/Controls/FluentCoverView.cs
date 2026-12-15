@@ -12,7 +12,7 @@ namespace WinformUi.Controls
 {
     /// <summary>
     /// Cover gallery: the tiles wrap into rows of equal size, each with its caption underneath, the way
-    /// the reference cover view lays out a library. The focused tile gets the accent frame; the strip
+    /// a shelf of media cases lays out a library. The focused tile gets the accent frame; the strip
     /// scrolls with the wheel whenever the rows no longer fit.
     /// </summary>
     [ToolboxItem(true)]
@@ -449,8 +449,15 @@ namespace WinformUi.Controls
             base.OnMouseWheel(e);
             Arrange();
             int step = Scale(_itemSize.Height) + Scale(_gap);
+            // A trackpad sends deltas below one notch; integer division would drop them entirely.
+            int notches = e.Delta / 120;
+            if (notches == 0)
+            {
+                notches = e.Delta > 0 ? 1 : -1;
+            }
+
             _scrollOffset = Math.Max(0, Math.Min(Math.Max(0, _contentHeight - _viewportHeight),
-                _scrollOffset - (e.Delta / 120) * step));
+                _scrollOffset - notches * step));
             Invalidate();
         }
 

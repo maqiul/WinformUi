@@ -8,8 +8,7 @@ using WinformUi.Theming;
 namespace WinformUi.Controls
 {
     /// <summary>
-    /// Layout panel that sets its children around the circumference of a circle, the way the
-    /// reference circle panel does. Useful for dial pads, tool rings and avatars around a hub:
+    /// Layout panel that sets its children around the circumference of a circle. Useful for dial pads, tool rings and avatars around a hub:
     /// every child keeps its own size and the panel only decides where on the ring it sits.
     /// </summary>
     [ToolboxItem(true)]

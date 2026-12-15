@@ -227,7 +227,7 @@ Controls.Add(reset);
 ### 备注
 
 - 两张图都各自铺满整个控件范围再被分隔线裁剪,而不是分别缩进各自半区——两张图必须同尺寸、同构图才有"同一位置擦除"的视觉效果。
-- 分隔线 X = `Value / 100 × Width`,按原始像素计,不随 DPI 换算;按下左键即跳到按下位置并开始跟手,无需点中把手。
+- 分隔线 X = `Value / 100 × Width`,按原始像素计,不随 DPI 换算;按下左键即跳到按下位置并开始跟手,无需点中把手。按下同时接管鼠标捕获,拖到控件外甚至窗口外分隔线仍跟随;手势只由"结束"收尾——正常松手,或系统抢走捕获(Alt+Tab、弹出模态窗、在别的窗口上松开按键),之后分隔线不再跟着没有按键的指针走。
 - 键盘:`Left`/`Right` 步长 1,按住 Shift 步长 10,`Home`/`End` 归 0/100;基类逻辑使左键按下自动获得焦点,焦点环随 `ShowFocusCues` 绘制。
 - 把手为 30px 圆形,填充 `AcrylicBackgroundFillDefault` 与父背景的混合色、1px `TextOnAccentPrimary` 描边,内嵌 `SymbolRegular.ChevronLeft24`/`ChevronRight24` 两个字形;分隔线为 2px `TextOnAccentPrimary`,画在裁剪之外。
 - 分隔线与把手始终压在最上层;`CornerRadius` 只裁剪图片与衬色,不裁剪分隔线。
@@ -238,6 +238,7 @@ Controls.Add(reset);
 - 继承 `FluentControlBase`:可聚焦,内部维护 `IsHovered`/`IsPressed`,句柄创建时订阅主题、Dispose 释放;无图区域的衬色取 `ControlAltFillQuarternary` 与父背景的混合色。
 - 与下一节 `FluentPreviewSlider` 定义在同一源文件中,但职责不同:本控件是"双图 + 分屏对比",后者是"单图 + 拖动擦洗出帧预览"。
 - 默认尺寸 320×200,构造时把光标预设为 `SizeWE`;本控件无公开业务方法,派生类可重写 `protected virtual OnValueChanged(EventArgs)`。
+- 左右两个半区的矩形裁剪与圆角轮廓取交集后再切图,图片四角始终是圆润的,不会被方形的半区削成直角;`CornerRadius` 为 0 时才恢复成方角。
 
 ## FluentPreviewSlider
 
@@ -260,7 +261,7 @@ Controls.Add(reset);
 | --- | --- |
 | ValueChanged | `Value` 实际改变后触发(代码、拖拽、键盘皆算)。 |
 | DragStarted | 左键按下立即进入拖拽并触发(无移动阈值)。 |
-| DragCompleted | 左键释放结束拖拽,预览浮窗收起后触发。 |
+| DragCompleted | 拖拽结束、预览浮窗收起后触发:左键释放收尾,捕获被系统抢走时同样收起浮窗并触发一次。 |
 
 ### 示例
 
@@ -294,9 +295,9 @@ Controls.Add(scrub);
 ### 备注
 
 - 预览浮窗是内部 `FluentPopupForm`(`NoActivate = true`,不抢焦点),锚定在手柄正上方(底边比控件顶沿高 10px),水平方向钳制进所在屏幕工作区;上方放不下时翻到控件下沿。浮窗惰性创建,`Dispose` 时先收起再随控件释放。
-- 帧来源优先级:`FrameProvider` > 把 `Image` 切成 `FrameCount` 等宽帧 > 整张 `Image`。所有权规则:浮窗换帧或拖拽结束时,控件会释放刚才显示的预览图——除非它与 `Image` 是同一对象。因此 `FrameProvider` 每次调用必须返回新建的位图,不要返回自己还要继续使用的缓存对象,更不要自行释放返回值;胶片切帧生成的临时 `Bitmap` 同样由控件负责释放。
+- 帧来源优先级:`FrameProvider` > 把 `Image` 切成 `FrameCount` 等宽帧 > 整张 `Image`。所有权规则:控件只释放自己生成的帧——即 `FrameCount > 1` 时从 `Image` 切出的临时 `Bitmap`,浮窗换帧或拖拽结束时回收;`FrameProvider` 交回的帧一概不由控件释放,用完仍归调用方管理,因此可以放心返回自己还要继续用的缓存对象。
 - 轨道几何固定:底部条带高 28px,轨道粗 4px、左右各内缩 9px,手柄直径 14px;主图绘制区为 `Height - 28`。呈现面圆角固定取 `FluentGraphics.ControlCornerRadius`(4),不可配置。
-- 按下左键即把 `Value` 跳到按下位置并开始拖拽,不需要点中手柄;光标为 `Hand`。
+- 按下左键即把 `Value` 跳到按下位置并开始拖拽,不需要点中手柄;光标为 `Hand`。按下同时接管鼠标捕获,指针滑出控件甚至滑出窗口,拖拽也不会丢;正常松手与捕获被系统抢走(Alt+Tab、弹出模态窗、在别的窗口上松开按键)走同一条收尾路径——浮窗收起、`DragCompleted` 触发,不会留下悬着的预览浮窗。
 - 键盘:`Left`/`Right` 步长为 (Maximum−Minimum)/100,`Home`/`End` 跳到端点。
 - 不拥有 `Image`,赋入的图片由调用方释放;`Minimum > Maximum` 的退化区间会把 `Value` 钳到 `Minimum`。
 
@@ -393,6 +394,7 @@ Controls.Add(carousel);
 - 几何尺寸均以 96 DIP 为基准经 `Scale()` 按 DPI 换算:箭头 32px 见方、边距 10px,圆点 7px、间隔 6px、距底边 12px,说明带高 62px;圆点命中区每边额外外扩 4px。
 - 控件可聚焦(Tab 停靠),`Left`/`Right` 键步进;指针悬停到箭头或圆点上光标变为 `Hand`。
 - 控件不拥有幻灯片图片:移除条目或清空集合后,赋入的 `Image` 仍需调用方自行释放。
+- 自动播放的定时器在每次切换动画收尾时重新武装,间隔从动画结束那一刻重新起算,不会播完第一张就永久停住;`AutoScroll` 在句柄建立之前设好也会在句柄创建时自动起播,控件隐藏期间计时停止、重新可见后恢复。
 
 ## FluentCoverFlow
 
@@ -463,9 +465,10 @@ Controls.Add(flow);
 - 条带动画为 15ms tick、固定 260ms、三次缓出;控件没有任何自动播放定时器。拖拽会立即停掉动画计时器,松手吸附到最近一块。
 - 只绘制聚焦块及其左右各 5 块,由远及近绘制保证聚焦块压在最上层;聚焦块有 2px `AccentFillDefault` 边框、画面内缩 2px,邻块按距离衰减半透明遮罩并画暗色描边。
 - 倾斜不是真 3D 变换:GDI+ 只支持仿射矩阵,实现为纵向剪切加远边收拢,`Perspective` 决定剪切量。
-- 滚轮向下前进、向上后退;左键在条带上拖动超过 6px 进入拖拽模式(因此单击选块与拖拽不冲突),拖拽按步距映射位移,松手吸附。
+- 滚轮向下前进、向上后退;左键在条带上拖动超过 6px 进入拖拽模式(因此单击选块与拖拽不冲突),拖拽按步距映射位移,松手吸附。条带可以甩出面板边界,所以按下即接管鼠标捕获:指针滑出控件甚至窗口,释放消息仍回到本控件;若捕获被系统抢走(Alt+Tab、弹出模态窗),拖拽同样干净收束——吸附到最近一块,不会留下半偏的条带继续跟随指针。
 - 键盘:`Left`/`Right` 步进,`Home`/`End` 跳首末。控件可聚焦。
 - 不拥有瓦片图片,调用方负责释放;默认尺寸 520×220。
+- 点击命中测试与绘制用的是同一套几何:步距同样随瓦片缩放逐级收缩,点在哪块可见瓦片上就选中哪块;落在收缩留下的空隙上则什么都不改变。
 
 ## FluentCoverView
 
@@ -526,6 +529,7 @@ Controls.Add(view);
 - 点击空白处不改变选中;只有命中瓦片矩形才会触发选择与 `ItemClicked`,命中区以最近一次重排的块矩形为准。
 - 首个条目加入自动选中 0,删除越界自动钳回末块并触发 `SelectedIndexChanged`;控件不拥有瓦片图片,调用方负责释放。
 - 默认尺寸 480×320。
+- 不足一格(delta 小于 120)的滚轮增量按一格处理:触控板的轻推同样滚动一整行,不会被整除直接吞掉。
 
 ## FluentCodeBlock
 
@@ -577,6 +581,7 @@ Controls.Add(copy);
 - 着色在文本变化、语言切换和主题切换时自动重跑,内部用防重入标志避免递归;句柄未创建时跳过。
 - 只读通过基类 `ReadOnly` 实现:仍可框选、Ctrl+C 复制;`CopySourceToClipboard()` 复制的是未着色纯文本源码。
 - 其余行为(DPI、圆角外壳、焦点强调条、主题订阅与释放)与 FluentRichTextBox 相同,见下一节。
+- 等宽字体由整个进程共用一份:第一次创建时探测出的 `FontFamily` 与 `Font` 属于库,各实例只引用不复制、也不负责释放,满页代码块不会成对占用 GDI 句柄;`Dispose` 其中一个不影响其余块继续用同一份字体,显式赋 `Font` 时那份字体仍归调用方。
 
 ## FluentRichTextBox
 
@@ -706,10 +711,11 @@ Controls.Add(readout);
 - 默认尺寸 14×100,`BackColor` 预设透明;构造时关闭 `Selectable` 样式且 `TabStop = false`,不提供键盘操作,纯鼠标交互。
 - 全部几何尺寸(12px 箭头按钮、12px 轨道胶囊、6px/悬停 8px 滑块厚度、最小 24px 滑块长度)均以 96 DIP 为基准经 `Scale()` 按控件 DPI 换算。
 - 悬停或拖动时:滑块加厚换色,两端箭头按钮( Chevron 字形)淡入显示;平时只显示胶囊轨道与滑块。
-- 按住箭头按钮以 100ms 间隔连发单步;`MouseUp` 或离开控件即停止重复。
+- 按住箭头按钮以 100ms 间隔连发单步;按下即接管鼠标捕获,指针滑出滚动条连发也照常继续,直到 `MouseUp` 或捕获被系统抢走(Alt+Tab、弹出模态窗、在别的窗口上松开按键)才停止重复,不会留下永不停歇的自动步进。拖动滑块同理:两条路径都会干净结束并发出 `EndScroll`。
 - 滚轮每格(120 delta)移动 `SmallChange × 3`,多格滚轮按格数放大。
 - 动态模式由三个惰性 Timer 协作:16ms 淡入淡出(每帧 alpha 步进 26)、静止隐藏计时(≥50ms);Dispose 时三个定时器全部释放。
 - 滑块位置线性映射自 `[Minimum, Maximum - LargeChange + 1]`;区间退化(最大值 ≤ 最小值)时固定停靠在轨道起点。
+- 范围收窄(改 `Minimum`/`Maximum` 或调大 `LargeChange`)把 `Value` 夹回区间时,夹取按写 `Value` 属性完成,宿主一定会收到 `ValueChanged`,不会停留在已被越出的旧位置上。
 
 ## FluentToolStrip
 
@@ -775,7 +781,7 @@ Controls.Add(strip);
 | Menu | FluentContextMenuStrip | null | 右键菜单;任何 ContextMenuStrip 均可用,但 FluentContextMenuStrip 保持主题外观。 |
 | FocusOnLeftClick | bool | true | 左键单击时自动恢复并激活第一个打开的窗体(跳过通知宿主窗)。 |
 | MenuOnRightClick | bool | true | 右键是否弹出 Menu;切换即时挂接/摘除 ContextMenuStrip。 |
-| BalloonTimeout | TimeSpan | 00:00:03 | 无标题/内容重载时气泡的默认显示时长。 |
+| BalloonTimeout | TimeSpan | 00:00:03 | 气泡停留时长;不带时长参数的重载 `ShowBalloonTip(title, message, icon)` 取此值,显式传入 `TimeSpan` 的重载不受影响。 |
 | Visible | bool | false | 是否在托盘中显示;与 Register/Unregister 等价。 |
 | IsRegistered | bool | — | 只读,当前是否已注册显示;对设计器隐藏。 |
 
@@ -785,9 +791,10 @@ Controls.Add(strip);
 | --- | --- |
 | Register() | 把图标加入托盘(Visible = true)。 |
 | Unregister() | 从托盘移除(Visible = false)。 |
-| SetIcon(Bitmap bitmap) | 便捷方法:由位图构建 Icon 并赋值;会释放此前非系统 Application 图标的旧 Icon。bitmap 为 null 时清空图标。 |
+| SetIcon(Bitmap bitmap) | 便捷方法:由位图构建 Icon 并赋值;会销毁上一次由本方法创建的图标及其非托管句柄,通过 `Icon` 属性传入的图标不受影响。bitmap 为 null 时清空图标。 |
 | ShowBalloonTip(TimeSpan timeout) | 显示空白气泡。 |
-| ShowBalloonTip(TimeSpan timeout, string title, string message, ToolTipIcon icon = Info) | 显示带标题/内容/图标的系统气泡提示。 |
+| ShowBalloonTip(string title, string message, ToolTipIcon icon = Info) | 显示带标题/内容/图标的气泡提示,停留时长取 `BalloonTimeout`(默认 3 秒)。 |
+| ShowBalloonTip(TimeSpan timeout, string title, string message, ToolTipIcon icon = Info) | 显示带标题/内容/图标的系统气泡提示,停留时长用调用时传入的 `timeout`。 |
 
 ### 事件
 
@@ -816,6 +823,7 @@ tray.Menu = menu;
 components.Add(tray); // 交给容器自动 Dispose
 
 tray.LeftDoubleClick += (s, e) => Console.WriteLine("双击托盘图标");
+tray.ShowBalloonTip("提示", "程序已在后台运行"); // 停留时长取 BalloonTimeout,默认 3 秒
 tray.ShowBalloonTip(TimeSpan.FromSeconds(5), "提示", "程序已在后台运行", ToolTipIcon.Info);
 tray.Register();
 ```
@@ -823,11 +831,13 @@ tray.Register();
 ### 备注
 
 - 作为 Component 不会随窗体自动释放:本类只有无参构造,请像上例那样声明字段并 `components.Add(tray)`,或手动 `Dispose`;Dispose 时自动隐藏图标(Visible = false)并释放内部 NotifyIcon。
-- `SetIcon` 通过 `Icon.FromHandle(bitmap.GetHicon())` 构建图标,该句柄不由本组件释放,传入的 `Bitmap` 也请自行管理生命周期。
+- `SetIcon` 用 `Icon.FromHandle(bitmap.GetHicon())` 构建图标,因此也由它负责回收:再次调用 `SetIcon`、改赋 `Icon` 属性或 `Dispose` 时,上一次创建的图标连同那个非托管句柄一起销毁,反复换图不会逐个积压 HICON。通过 `Icon` 属性自行传入的图标始终归调用方所有,控件不会释放;传入的 `Bitmap` 同样请自行管理生命周期。
 - 左键恢复主窗逻辑:遍历 `Application.OpenForms`,跳过未创建句柄的窗体和 `FluentToastHost`,将第一个命中的窗体从最小化还原并 Activate,只处理一个窗体。
 - `TooltipText` 写入前统一截断到 63 字符,读回的始终是完整原值。
 - 事件委托 `RoutedNotifyIconEventHandler(object sender, EventArgs e)` 不区分鼠标坐标,只按鼠标键路由。
+- `ShowBalloonTip` 共三个重载:显式传入 `TimeSpan` 的两个用调用时给出的时长;`ShowBalloonTip(title, message, icon = Info)` 用 `BalloonTimeout`(默认 3 秒)作为停留时长。
 - 默认不可见(`Visible = false`),必须显式 `Register()` 或设置 `Visible = true` 才出现在托盘。
+- 更换托盘图标走“先挂新、再弃旧”:新图标先交给托盘,随后才销毁控件自己建的那份句柄,替换过程不会中途回落到系统默认图标;`Dispose` 同样先 `Visible = false` 把图标摘下再清理句柄,退出时不会闪出一个陌生图标。
 
 ## FluentToast
 
@@ -872,12 +882,13 @@ FluentToastHost host = FluentToast.Show("操作失败", "无法连接到服务�
 ### 备注
 
 - 宿主 `FluentToastHost` 是无边框、`TopMost`、不进任务栏的透明启动窗体(`ShowWithoutActivation`,不抢焦点),8 DIP 圆角裁剪,1px `CardStrokeDefaultSolid` 描边;宽 340 DIP,高随标题/正文有无取 74 或 50 DIP,全部按 DPI 缩放。
-- 位置固定在主显示器工作区右上角,多条通知自上而下堆叠、间距 12 DIP;新通知插到最前,任一关闭后其余自动重新布局。
-- 淡入以每 30ms 提升 0.15 不透明度直到 1;关闭(超时或点 ×)后每 30ms 降 0.1 淡出,归零时从管理器移除并 Close。
-- 悬停整个卡片会暂停自动关闭计时,移开恢复;右上 22×22 DIP 关闭按钮带悬停高亮,点击立即进入淡出。
+- 位置固定在主显示器工作区右上角:最新一条贴着角落,其余向上堆叠,间距 12 DIP;新通知插到最前,任一关闭后其余自动重新布局。屏幕高度装不下整摞时,放不进去的最旧几条直接关掉,而不是排到工作区外看不见。
+- 淡入以每 30ms 提升 0.15 不透明度直到 1,达到完全不透明后该计时器自行停止,直到退场开始才再启动;关闭(超时或点 ×)后每 30ms 降 0.1 淡出,归零时从管理器移除并 Close。
+- 悬停整个卡片会暂停自动关闭计时,移开只把悬停之前剩下的那段时间继续走完——反复划过不会把一条通知永远留在屏幕上;右上 22×22 DIP 关闭按钮带悬停高亮,点击立即进入淡出。
 - 严重级别配色来自调色板:Informational → SystemFillAttention 系,Success → SystemFillSuccess 系,Warning → SystemFillCaution 系,Error → SystemFillCritical 系;Warning 在浅色主题下字形改用深红以保证对比度。
 - 文本超宽自动按行截断加省略号(LineLimit + EllipsisCharacter);仅当标题与正文都非空时才双行排版,否则单行。
 - 主题切换通过主题订阅即时重绘;Dispose 时释放自动关闭计时器、淡出计时器与订阅。
+- 句柄重建是幂等的:主题订阅与淡入/自动关闭两个计时器只在尚不存在时创建,窗体句柄被重建不会叠出第二份订阅或第二对计时器——否则淡出与关闭都会按双倍速进行。宿主窗口也可以被调用方直接 `Dispose`:管理器把它从堆叠列表摘掉并重新排版,而不是继续持有一个已释放的窗体。
 - `FluentNotifyIcon` 恢复主窗时会把 Toast 宿主窗排除在候选之外,避免"激活"了一个通知窗。
 
 ## FluentChatBubble
@@ -954,3 +965,4 @@ Controls.Add(withImage);
 - 头像盘取 `Palette.AccentFillDefault` 按不同透明度混入背景(右侧更实、左侧更淡),符号框径为盘径的 62%;符号用 `AccentTextFillPrimary`。
 - 文本用 `TextRenderer` 断词测量;图片直接等比缩放绘制,没有独立圆角;把 `Image` 置回 null 会自动收缩尺寸并停止绘制。
 - 控件不拥有 `Image`,赋入的图片由调用方释放;主题换肤由基类订阅负责。
+- `Placement` 赋成当前值时直接返回,不重排、不重绘、尺寸也不动;朝向真正改变时会按新方向重新测量内容并刷新尺寸,批量刷新属性的代码可以放心重复赋值。

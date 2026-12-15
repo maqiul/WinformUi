@@ -156,7 +156,7 @@ namespace WinformUi.Controls
 
     /// <summary>
     /// Cover flow: tiles in a horizontal strip where the focused tile sits full size in the middle and
-    /// its neighbours shrink and lean away, the way the reference cover flow presents a library. Move
+    /// its neighbours shrink and lean away so the selection reads as the centre of the strip. Move
     /// the selection with the arrows, the wheel, a click on a neighbour, or by dragging the strip.
     /// </summary>
     [ToolboxItem(true)]
@@ -426,7 +426,7 @@ namespace WinformUi.Controls
 
             // Draw from the outside in so the focused tile ends up on top of the strip.
             int centre = (int)Math.Round(_offset);
-            for (int rank = 5; rank >= 1; rank--)
+            for (int rank = MaxVisibleRank; rank >= 1; rank--)
             {
                 PaintTile(g, centre - rank);
                 PaintTile(g, centre + rank);
@@ -585,27 +585,54 @@ namespace WinformUi.Controls
             }
         }
 
+        /// <summary>How far from the focused tile the strip reaches; further tiles are not drawn.</summary>
+        private const int MaxVisibleRank = 5;
+
         /// <summary>Tile under a point, or -1 when the point is on empty strip.</summary>
         private int HitTest(Point location)
         {
             int width = Scale(_itemSize.Width);
-            int step = Math.Max(1, (int)Math.Round(width * (_overlap / 100f)));
-            for (int i = _items.Count - 1; i >= 0; i--)
+            int height = Scale(_itemSize.Height);
+            int centre = (int)Math.Round(_offset);
+
+            // Tiles nest into their neighbours, so a point can lie in several at once and the answer
+            // has to follow the order the strip is painted: nearest on top. Walking the items by
+            // index instead answers with the tile furthest back, and even with one beyond the range
+            // the control ever draws.
+            for (int rank = 0; rank <= MaxVisibleRank; rank++)
             {
-                float distance = i - _offset;
-                float away = Math.Abs(distance);
-                float scale = (float)Math.Pow(_neighbourScale / 100f, away);
-                int tileWidth = Math.Max(1, (int)Math.Round(width * scale));
-                int tileHeight = Math.Max(1, (int)Math.Round(Scale(_itemSize.Height) * scale));
-                int centreX = Width / 2 + (int)Math.Round(step * distance);
-                var bounds = new Rectangle(centreX - tileWidth / 2, (ClientHeight() - tileHeight) / 2, tileWidth, tileHeight);
-                if (bounds.Contains(location))
+                for (int side = -1; side <= 1; side += 2)
                 {
-                    return i;
+                    if (rank == 0 && side < 0)
+                    {
+                        continue;
+                    }
+
+                    int index = centre + rank * side;
+                    if (index >= 0 && index < _items.Count && TileHits(index, location, width, height))
+                    {
+                        return index;
+                    }
                 }
             }
 
             return -1;
+        }
+
+        private bool TileHits(int index, Point location, int width, int height)
+        {
+            float distance = index - _offset;
+            float away = Math.Abs(distance);
+            float scale = (float)Math.Pow(_neighbourScale / 100f, away);
+
+            // The step shrinks with the tile, exactly as the painted strip lays it out; a
+            // fixed step here would hit-test against a strip the control never draws.
+            int step = Math.Max(1, (int)Math.Round(width * (_overlap / 100f) * scale));
+            int tileWidth = Math.Max(1, (int)Math.Round(width * scale));
+            int tileHeight = Math.Max(1, (int)Math.Round(height * scale));
+            int centreX = Width / 2 + (int)Math.Round(step * distance);
+            var bounds = new Rectangle(centreX - tileWidth / 2, (ClientHeight() - tileHeight) / 2, tileWidth, tileHeight);
+            return bounds.Contains(location);
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -619,6 +646,10 @@ namespace WinformUi.Controls
             _dragStartX = e.X;
             _dragStartOffset = _offset;
             _dragging = false;
+
+            // A strip is meant to be flung past the panel edge, so the drag has to keep receiving
+            // messages and, above all, its own release.
+            Capture = true;
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
@@ -651,20 +682,8 @@ namespace WinformUi.Controls
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
-            if (_dragging)
+            if (EndStripDrag())
             {
-                _dragging = false;
-                int snapped = (int)Math.Round(_offset);
-                snapped = Math.Max(0, Math.Min(_items.Count - 1, snapped));
-                if (snapped == _selectedIndex)
-                {
-                    AnimateTo(snapped);
-                }
-                else
-                {
-                    SelectedIndex = snapped;
-                }
-
                 return;
             }
 
@@ -682,6 +701,35 @@ namespace WinformUi.Controls
                     handler(this, EventArgs.Empty);
                 }
             }
+        }
+
+        protected override void OnCaptureLost()
+        {
+            EndStripDrag();
+        }
+
+        /// <summary>Settles a strip drag onto the nearest tile; false when nothing was dragged.</summary>
+        private bool EndStripDrag()
+        {
+            if (!_dragging)
+            {
+                return false;
+            }
+
+            _dragging = false;
+            Capture = false;
+            int snapped = (int)Math.Round(_offset);
+            snapped = Math.Max(0, Math.Min(_items.Count - 1, snapped));
+            if (snapped == _selectedIndex)
+            {
+                AnimateTo(snapped);
+            }
+            else
+            {
+                SelectedIndex = snapped;
+            }
+
+            return true;
         }
 
         protected override void OnMouseWheel(MouseEventArgs e)

@@ -31,6 +31,7 @@ namespace WinformUi.Controls
         private Form _parentForm;
         private Padding _restorePadding = Padding.Empty;
         private bool _paddingApplied;
+        private bool _applyingPadding;
 
         private enum ButtonVisual
         {
@@ -126,6 +127,7 @@ namespace WinformUi.Controls
             if (_parentForm != null)
             {
                 _parentForm.Resize += OnParentChanged;
+                _parentForm.PaddingChanged += OnParentPaddingChanged;
             }
 
             ApplyMaximizePadding();
@@ -136,10 +138,29 @@ namespace WinformUi.Controls
             if (_parentForm != null)
             {
                 _parentForm.Resize -= OnParentChanged;
+                _parentForm.PaddingChanged -= OnParentPaddingChanged;
+                if (_paddingApplied)
+                {
+                    // Nothing left to undo the inflation: a bar that disappears while the window is
+                    // maximized would otherwise leave the content inset permanently.
+                    WritePadding(_parentForm, _restorePadding);
+                    _paddingApplied = false;
+                }
+
                 _parentForm = null;
             }
 
             base.OnHandleDestroyed(e);
+        }
+
+        private void OnParentPaddingChanged(object sender, EventArgs e)
+        {
+            // The inset belongs to the bar for as long as the window is maximized: a caller writing
+            // over it would otherwise take the covered frame back, and lose it on restore.
+            if (!_applyingPadding)
+            {
+                ApplyMaximizePadding();
+            }
         }
 
         private void OnParentChanged(object sender, EventArgs e)
@@ -160,17 +181,46 @@ namespace WinformUi.Controls
 
             bool needsPadding = form.FormBorderStyle == FormBorderStyle.None
                 && form.WindowState == FormWindowState.Maximized;
-            if (needsPadding && !_paddingApplied)
+            if (!needsPadding)
+            {
+                if (_paddingApplied)
+                {
+                    WritePadding(form, _restorePadding);
+                    _paddingApplied = false;
+                }
+
+                return;
+            }
+
+            int pad = Math.Max(1, SystemInformation.FrameBorderSize.Width);
+            var inset = new Padding(pad, pad, pad, pad);
+            if (!_paddingApplied)
             {
                 _restorePadding = form.Padding;
-                int pad = Math.Max(1, SystemInformation.FrameBorderSize.Width);
-                form.Padding = new Padding(pad, pad, pad, pad);
                 _paddingApplied = true;
             }
-            else if (!needsPadding && _paddingApplied)
+            else if (form.Padding != inset)
             {
-                form.Padding = _restorePadding;
-                _paddingApplied = false;
+                // Whatever the caller just wrote is what they get back when the window is restored.
+                _restorePadding = form.Padding;
+            }
+
+            if (form.Padding != inset)
+            {
+                WritePadding(form, inset);
+            }
+        }
+
+        private void WritePadding(Form form, Padding value)
+        {
+            _applyingPadding = true;
+            try
+            {
+                form.Padding = value;
+            }
+            finally
+            {
+                _applyingPadding = false;
             }
         }
 
@@ -316,8 +366,10 @@ namespace WinformUi.Controls
                 case NativeMethods.WM_NCLBUTTONDBLCLK:
                 {
                     Form dblOwner = Owner;
-                    if (m.WParam.ToInt32() == NativeMethods.HTCAPTION && dblOwner != null)
+                    if (m.WParam.ToInt32() == NativeMethods.HTCAPTION && dblOwner != null && dblOwner.MaximizeBox)
                     {
+                        // A caption without a maximize box has no restore button either, so toggling
+                        // here would strand the window maximized with no way back.
                         dblOwner.WindowState = dblOwner.WindowState == FormWindowState.Maximized
                             ? FormWindowState.Normal
                             : FormWindowState.Maximized;
@@ -329,6 +381,12 @@ namespace WinformUi.Controls
                 case NativeMethods.WM_NCLBUTTONUP:
                 {
                     int code = m.WParam.ToInt32();
+
+                    // The release can arrive with a different hit code than the press (drag off the
+                    // button onto the caption), so the pressed state is cleared unconditionally or
+                    // the button keeps painting its hover fill until the next click.
+                    bool wasPressed = _pressedButton != ButtonVisual.None;
+                    _pressedButton = ButtonVisual.None;
                     if (code == HTMINBUTTON || code == HTMAXBUTTON || code == HTCLOSE || code == HTHELP)
                     {
                         ButtonVisual button = ButtonFromHit(code);
@@ -337,7 +395,6 @@ namespace WinformUi.Controls
                             button = ButtonVisual.Restore;
                         }
 
-                        _pressedButton = ButtonVisual.None;
                         if (ButtonAt(PointToClient(PointFromLParam(m.LParam))) == button)
                         {
                             InvokeButton(button);
@@ -345,6 +402,11 @@ namespace WinformUi.Controls
 
                         Invalidate();
                         return;
+                    }
+
+                    if (wasPressed)
+                    {
+                        Invalidate();
                     }
 
                     break;
@@ -405,6 +467,23 @@ namespace WinformUi.Controls
             Point local = PointToClient(PointFromLParam(lParam));
             Form form = Owner;
 
+            bool borderless = form == null || form.FormBorderStyle == FormBorderStyle.None;
+            if (borderless && form != null && !IsMaximized && form.WindowState == FormWindowState.Normal)
+            {
+                // The outer band belongs to the shell even where a button is painted underneath it:
+                // without that, the rightmost caption button covers the whole resize edge.
+                int edge = Math.Max(Scale(5), SystemInformation.FrameBorderSize.Width);
+                if (local.Y < edge)
+                {
+                    if (local.X < edge) return new IntPtr(NativeMethods.HTTOPLEFT);
+                    if (local.X >= Width - edge) return new IntPtr(NativeMethods.HTTOPRIGHT);
+                    return new IntPtr(NativeMethods.HTTOP);
+                }
+
+                if (local.X < edge) return new IntPtr(NativeMethods.HTLEFT);
+                if (local.X >= Width - edge) return new IntPtr(NativeMethods.HTRIGHT);
+            }
+
             foreach (ButtonVisual button in WindowButtons)
             {
                 if (ButtonRect(button).Contains(local) && (form == null || form.Enabled))
@@ -418,21 +497,6 @@ namespace WinformUi.Controls
                         default: return new IntPtr(HTHELP);
                     }
                 }
-            }
-
-            bool borderless = form == null || form.FormBorderStyle == FormBorderStyle.None;
-            if (borderless && form != null && !IsMaximized && form.WindowState == FormWindowState.Normal)
-            {
-                int edge = Math.Max(Scale(5), SystemInformation.FrameBorderSize.Width);
-                if (local.Y < edge)
-                {
-                    if (local.X < edge) return new IntPtr(NativeMethods.HTTOPLEFT);
-                    if (local.X > Width - edge) return new IntPtr(NativeMethods.HTTOPRIGHT);
-                    return new IntPtr(NativeMethods.HTTOP);
-                }
-
-                if (local.X < edge) return new IntPtr(NativeMethods.HTLEFT);
-                if (local.X > Width - edge) return new IntPtr(NativeMethods.HTRIGHT);
             }
 
             return new IntPtr(NativeMethods.HTCAPTION);
@@ -484,8 +548,13 @@ namespace WinformUi.Controls
             }
 
             Point cursor = Cursor.Position;
+
+            // The documented sequence for a menu owned by an inactive window: without the activation
+            // the menu does not track and clicking outside it leaves it on screen.
+            SetForegroundWindow(form.Handle);
             int cmd = TrackPopupMenu(menu, TPM_LEFTALIGN | TPM_RETURNCMD | TPM_RIGHTBUTTON,
                 cursor.X, cursor.Y, 0, form.Handle, IntPtr.Zero);
+            SendMessageW(form.Handle, 0x0000, IntPtr.Zero, IntPtr.Zero);
             if (cmd != 0)
             {
                 NativeMethods.SendMessage(form.Handle, 0x0112, (IntPtr)cmd, IntPtr.Zero);
@@ -501,6 +570,12 @@ namespace WinformUi.Controls
 
         [DllImport("user32.dll")]
         private static extern int TrackPopupMenu(IntPtr hMenu, uint uFlags, int x, int y, int nReserved, IntPtr hWnd, IntPtr prcRect);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+        private static extern IntPtr SendMessageW(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
         protected override void OnMouseLeave(EventArgs e)
         {

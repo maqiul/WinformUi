@@ -26,7 +26,7 @@ namespace WinformUi.Controls
 
     /// <summary>
     /// Page selector strip: numbered buttons with ellipsis folding plus previous and
-    /// next arrows, with an optional item-range summary (the reference Pagination).
+    /// next arrows, with an optional item-range summary.
     /// </summary>
     [ToolboxItem(true)]
     [DefaultEvent("PageIndexChanged")]

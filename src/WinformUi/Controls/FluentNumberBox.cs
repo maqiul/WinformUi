@@ -32,6 +32,10 @@ namespace WinformUi.Controls
             InnerTextBox.TextAlign = HorizontalAlignment.Left;
             InnerTextBox.Leave += (s, e) => CommitText();
             InnerTextBox.KeyDown += OnInnerKeyDown;
+
+            // The wheel message reaches the focused window, which is the edit, not this shell, so
+            // without the forward the documented wheel support only works over the spin buttons.
+            InnerTextBox.MouseWheel += (s, e) => OnMouseWheel(e);
             Text = "0";
         }
 
@@ -42,11 +46,27 @@ namespace WinformUi.Controls
             get { return _value; }
             set
             {
-                double clamped = Math.Max(_minimum, Math.Min(_maximum, value));
-                if (_value != clamped)
+                // NaN is not a number that happens to be out of range; it survives every clamp and
+                // leaves the field showing "NaN" with no way back but typing over it.
+                if (double.IsNaN(value))
                 {
-                    _value = clamped;
-                    InnerTextBox.Text = _value.ToString(CultureInfo.CurrentCulture);
+                    return;
+                }
+
+                double clamped = Math.Max(_minimum, Math.Min(_maximum, value));
+                bool changed = _value != clamped;
+                _value = clamped;
+
+                // Resync even when the number itself did not move: the field can be showing text
+                // that parses elsewhere (or not at all), and a programmatic assignment should win.
+                string shown = _value.ToString(CultureInfo.CurrentCulture);
+                if (InnerTextBox.Text != shown)
+                {
+                    InnerTextBox.Text = shown;
+                }
+
+                if (changed)
+                {
                     OnValueChanged(EventArgs.Empty);
                 }
             }
@@ -57,7 +77,24 @@ namespace WinformUi.Controls
         public double Minimum
         {
             get { return _minimum; }
-            set { _minimum = value; Value = _value; }
+            set
+            {
+                if (double.IsNaN(value))
+                {
+                    return;
+                }
+
+                _minimum = value;
+
+                // An inverted pair makes every step and every clamp resolve to the minimum, which
+                // reads as a dead control, so the far bound follows instead.
+                if (_maximum < _minimum)
+                {
+                    _maximum = _minimum;
+                }
+
+                Value = _value;
+            }
         }
 
         [DefaultValue(double.MaxValue)]
@@ -65,7 +102,21 @@ namespace WinformUi.Controls
         public double Maximum
         {
             get { return _maximum; }
-            set { _maximum = value; Value = _value; }
+            set
+            {
+                if (double.IsNaN(value))
+                {
+                    return;
+                }
+
+                _maximum = value;
+                if (_minimum > _maximum)
+                {
+                    _minimum = _maximum;
+                }
+
+                Value = _value;
+            }
         }
 
         [DefaultValue(1d)]
@@ -96,33 +147,47 @@ namespace WinformUi.Controls
             if (e.KeyCode == Keys.Enter)
             {
                 CommitText();
-                e.Handled = true;
+
+                // Suppressing the key press stops the beep and the character without marking the
+                // event handled: a host such as the property grid listens for Enter on this control
+                // to close the editor, and marking it handled would swallow that.
                 e.SuppressKeyPress = true;
             }
             else if (e.KeyCode == Keys.Up)
             {
-                Value = _value + _smallChange;
+                ApplyStep(_smallChange);
                 e.Handled = true;
                 e.SuppressKeyPress = true;
             }
             else if (e.KeyCode == Keys.Down)
             {
-                Value = _value - _smallChange;
+                ApplyStep(-_smallChange);
                 e.Handled = true;
                 e.SuppressKeyPress = true;
             }
             else if (e.KeyCode == Keys.PageUp)
             {
-                Value = _value + _largeChange;
+                ApplyStep(_largeChange);
                 e.Handled = true;
                 e.SuppressKeyPress = true;
             }
             else if (e.KeyCode == Keys.PageDown)
             {
-                Value = _value - _largeChange;
+                ApplyStep(-_largeChange);
                 e.Handled = true;
                 e.SuppressKeyPress = true;
             }
+        }
+
+        /// <summary>
+        /// Steps from whatever the field is showing. Text the caller typed but has not committed is
+        /// still the number on screen, and stepping from the last committed value instead silently
+        /// throws it away.
+        /// </summary>
+        private void ApplyStep(double delta)
+        {
+            CommitText();
+            Value = _value + delta;
         }
 
         private void CommitText()
@@ -142,7 +207,7 @@ namespace WinformUi.Controls
         {
             if (Enabled)
             {
-                Value = _value + (e.Delta > 0 ? _smallChange : -_smallChange);
+                ApplyStep(e.Delta > 0 ? _smallChange : -_smallChange);
             }
 
             base.OnMouseWheel(e);
@@ -164,7 +229,11 @@ namespace WinformUi.Controls
             if (button > 0 && Enabled)
             {
                 _spinPressed = button;
-                Value = _value + (button == 1 ? _smallChange : -_smallChange);
+
+                // The release of a press that starts here has to come back here even when the
+                // pointer has wandered off, or the button stays painted as held.
+                Capture = true;
+                ApplyStep(button == 1 ? _smallChange : -_smallChange);
                 Invalidate();
                 return;
             }
@@ -175,6 +244,7 @@ namespace WinformUi.Controls
         protected override void OnMouseUp(MouseEventArgs e)
         {
             _spinPressed = 0;
+            Capture = false;
             base.OnMouseUp(e);
             Invalidate();
         }

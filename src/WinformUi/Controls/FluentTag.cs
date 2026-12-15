@@ -22,7 +22,7 @@ namespace WinformUi.Controls
 
     /// <summary>
     /// Fluent tag: a small rounded chip with an optional glyph and a remove button,
-    /// the visual unit of the reference Tag control. Usually hosted by
+    /// the visual unit of a chip list. Usually hosted by
     /// <see cref="FluentTagContainer"/>, but can be dropped on any container.
     /// </summary>
     [ToolboxItem(true)]
@@ -377,7 +377,7 @@ namespace WinformUi.Controls
         public int Gap
         {
             get { return _gap; }
-            set { _gap = Math.Max(0, value); PerformLayout(); }
+            set { _gap = Math.Max(0, value); PerformLayout(); Invalidate(); }
         }
 
         /// <summary>Row cap before the remainder collapses into a "+N" chip; 0 shows every tag.</summary>

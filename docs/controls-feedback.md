@@ -211,7 +211,7 @@ Fluent 步骤条:一排带序号的圆点由一条连线串起来,每步有标�
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| Steps | FluentStepCollection | 空集合 | 按顺序给出每步标题的集合(继承 `StringCollection`)。步数完全由它的条目数决定;集合的增删改会自动重绘控件,见备注。 |
+| Steps | FluentStepCollection | 空集合 | 按顺序给出每步标题的集合(继承 `StringCollection`,并重新实现非泛型 `IList`)。步数完全由它的条目数决定;集合的增删改会自动重绘控件,见备注。 |
 | Descriptions | FluentStepCollection | 空集合 | 与 `Steps` 按索引对齐的第二行说明,同样自动重绘;某步缺项则该步不画说明。 |
 | StepIndex | int | 0 | 当前步的从零开始的序号;序号小于它的步骤按"已完成"绘制(圆点变勾形)。赋值只保证不小于 0,绘制时再按实际步数收敛,类上标注 `[DefaultProperty("StepIndex")]`。 |
 | Status | FluentStepStatus | Progress | 当前步的标记方式,同时影响连线填充,见枚举表。 |
@@ -303,6 +303,7 @@ steps.Orientation = FluentStepBarOrientation.Vertical;
 - 说明行画在标题下方 18 像素(随 DPI 缩放)、高 16 像素,单行不换行。
 - 设置 `Enabled = false` 只把文字换成禁用色、未到达圆点变暗,已完成与进行中的圆点仍是强调色,整体不会灰成一片。
 - 想要"点某步跳某步"的向导交互,请自己在外部放按钮或在该区域盖一个透明控件按索引算命中,再写 `StepIndex`。
+- `Steps`/`Descriptions` 在 `new` 隐藏成员之外还重新实现了非泛型 `IList`:经由 `IList` 的 `Add`/`Insert`/`Remove`/`RemoveAt`/`Clear`/索引器改动集合同样会走通知路径并自动重绘(设计器集合编辑器即走这条路径);放入非字符串条目会抛 `ArgumentException`。
 
 ## FluentSnackbar
 
@@ -523,6 +524,7 @@ public sealed class ValidationDemoForm : FluentWindow
 - **错误显示不等于校验通过。** 点击保存、关闭窗体、切换页面前是否继续,必须由你自己的业务逻辑决定。
 - **及时释放组件。** 推荐把它作为窗体字段并在 `Dispose(bool)` 中释放,或放入支持 `IContainer` 的设计器组件生命周期中。
 - **不要缓存旧提示结果。** 控件被释放后记录会自动消失,再次查询应使用 `GetError`。
+- **组件只处置自己造的图标。** 未设置自定义 `Icon` 时,组件内部生成的默认告警位图会在被替换或组件 `Dispose` 时释放;调用方传入的 `Image` 不会被组件处置,生命周期仍归设置方管理。
 
 ## FluentLoadingScreen
 
@@ -589,6 +591,7 @@ loading.HideScreen();
 | 构造 | `FluentTaskbarProgress(IContainer container)` | 加入容器(设计器的组件栏)由其接管释放。 |
 | Apply | `void Apply()` | 用当前 `State`/`Value`/`Total` 重画一次,句柄重建后可手动调用。 |
 | Reset | `void Reset()` | 清除任务栏按钮上的进度并把 `State` 复位为 `None`。 |
+| Dispose | `void Dispose()` | 释放组件前先把所绑窗体任务栏按钮上的进度清成无进度(与 `Form` 置 null/换绑的处理一致),再解除窗体订阅。 |
 
 ### 示例
 
@@ -631,9 +634,10 @@ _taskbar.State = TaskbarProgressState.Indeterminate;
 ### 备注
 
 - `Value` 只在 `Normal`/`Error`/`Paused` 三种确定状态下写回壳层;`Indeterminate` 与 `None` 只设置状态,避免壳层把滚动动画当成数值条。
-- 壳层的 `ITaskbarList3` 对象按 UI 线程缓存且不会释放:提前 `Marshal.ReleaseComObject` 会让任务栏按钮丢掉正在显示的进度条,因此组件内部保留单例、`Dispose` 时只解除窗体订阅。
+- 壳层的 `ITaskbarList3` 对象按 UI 线程缓存且不会释放:提前 `Marshal.ReleaseComObject` 会让任务栏按钮丢掉正在显示的进度条,因此组件内部保留单例,`Dispose` 不释放该单例,只把所绑窗体按钮上的进度清成无进度并解除窗体订阅。
 - 属性可从任意线程设置:组件会把写壳层的动作 `BeginInvoke` 编组到窗体的 UI 线程,不会在工作线程上另建一个 `ITaskbarList3`。窗体句柄尚未创建时本次更新直接跳过,`HandleCreated` 之后自动补画。
 - 系统不支持或组策略禁用时,所有调用静默忽略,进度不显示但不会抛异常;可先用 `IsSupported` 判断。
 - 多窗体应用应各自创建一个组件实例并把 `Form` 指向自己的顶层窗体,任务栏按钮彼此独立。
 - 窗体关闭时会自动清除该按钮上的进度,无需手动 `Reset()`。
+- 向正在关闭的窗体投递进度不再抛异常:句柄检查与跨线程封送之间窗体恰好关掉的那次更新会被静默丢弃,不影响其余进度写入。
 

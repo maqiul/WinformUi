@@ -10,7 +10,7 @@
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| Pages | List&lt;FluentTabViewPage&gt; | 空列表 | 页签页面集合(内容属性,设计器可直接编辑);通过 AddPage/AddTab 注册,不要只往列表里塞而不注册。 |
+| Pages | FluentTabViewPageCollection | 空集合 | 页签页面集合(内容属性,设计器可直接编辑);对它的增删改会自动挂接/摘除页面子控件,设计器的集合编辑器与代码走同一条路径。只有 CloseTab 会触发可取消的 TabClosing 事件,从集合里移除不触发。 |
 | SelectedIndex | int | -1 | 当前选中页签索引;越界或 -1 视为无选中;赋值触发 SelectedIndexChanged。 |
 | SelectedPage | FluentTabViewPage | null | 选中页面对象;为 Browsable(false),赋值等价于按 IndexOf 设置 SelectedIndex。 |
 | CanReorderTabs | bool | true | 是否允许按住标签拖动重排(拖动距离超过系统 DragSize 后激活)。 |
@@ -78,10 +78,12 @@ Controls.Add(tabs);
 
 - 标签文本按 FluentTypography.Body 测量,最小宽度 48px(DIP);行尾放不下自动换到下一行,标签行数随内容增长,内容区紧贴标签条底部并绘制下缘圆角的 1px 分隔边框。
 - 键盘 Left/Right 在相邻页签间切换(仅当焦点在 FluentTabView 自身而非子控件时);点击标签即选中,按住标签横向拖动可重排(CanReorderTabs)。
+- 按下标签或右侧"+"按钮时控件会接管鼠标捕获,因此重排可以把指针拖出标签条甚至拖出窗口;正常松手与捕获被系统拿走(Alt+Tab、途中弹出模态窗、在别的窗口上松开按键)都会干净收尾:按下态、重排意图和进行中的重排一并清掉,标签不会继续跟着没有按下按键的指针跑。
 - CanAddTabs 开启时右侧固定预留 "+" 按钮区域;点击"+"触发的 AddTab 会先抛 TabAdding,可在该事件里 Cancel 或替换页面。
 - 所有尺寸均经控件的 Scale 方法按 DPI 缩放,高 DPI 下无需手工调整。
 - 主题切换时页面背景被设为透明以透出容器底色,不要在页面上重设 BackColor 依赖固定颜色。
 - 若把 FluentTabView 与其他控件一起用 Dock 布局,注意 WinForms 的 Dock 次序规则:先加的控件更靠边缘。
+- `Pages` 的类型是 `FluentTabViewPageCollection`(继承 `Collection<FluentTabViewPage>` 并重新实现非泛型 `IList`):对它的 `Add`/`Insert`/索引赋值/`Remove`/`Clear` 都会同步子控件关系——加入即成为 `FluentTabView` 的子控件并隐藏(被选中时才显示),移除即脱离父容器并修正选中项;设计器的集合编辑器走同一条路径。已有的 `tabs.Pages.Add(page)`、`Pages[i]`、`Pages.Count` 写法无需改动,但 `Pages.Remove`/`Pages.Clear` 是直接移除,不触发可取消的 `TabClosing`,需要拦截关闭请走 `CloseTab`。
 
 ## FluentGridView
 
@@ -91,12 +93,12 @@ Controls.Add(tabs);
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| Items | IList | 空的 List&lt;object&gt; | 未绑定模式的数据项;整体替换会清空选择并复位滚动。已设置 DataSource 时读取或赋值 Items 抛 InvalidOperationException。Browsable(false),设计器属性窗格不显示。 |
+| Items | IList | 空的 FluentItemList | 未绑定模式的数据项;自带的列表会自报修改,运行时加删改磁贴立即重绘并校对选中。整体替换会清空选择并复位滚动。已设置 DataSource 时读取或赋值 Items 抛 InvalidOperationException。Browsable(false),设计器属性窗格不显示。 |
 | DataSource | object | null | 数据源:IList、IListSource、IEnumerable、DataTable、BindingSource 等,解析方式与 FluentListBox 相同(经 BindingContext/CurrencyManager)。 |
 | DataMember | string | "" | 绑定 DataSet 时的表名。 |
 | DisplayMember | string | "" | 用作卡片标题的项属性名;为空时 ToString()。 |
 | ValueMember | string | "" | 用作 SelectedValue 的项属性名。 |
-| SelectedValue | object | null | 选中项的 ValueMember 值;赋值按值定位选中项(遍历查找,找不到保持不变)。 |
+| SelectedValue | object | null | 选中项的 ValueMember 值;赋值按值定位选中项(遍历查找);赋 null 或匹配不到任何项的值会清空选中并触发 SelectedIndexChanged。 |
 | TextSelector | Func&lt;object, string&gt; | null | 自定义标题提取函数;优先于 DisplayMember,为 null 时走绑定文本/ToString。 |
 | IconSelector | Func&lt;object, SymbolRegular&gt; | null | 每项上方绘制的 16px 图标;为 null 或返回 Empty 时不绘制。 |
 | TileSize | Size | 88, 88 | 磁贴尺寸(DIP);宽高分别钳制到不小于 24。StretchTiles 为 true 时仅宽度作为列数计算基准。 |
@@ -156,6 +158,9 @@ Controls.Add(bound);
 - 选中卡片为 ControlFillSecondary 底 + 2px 强调色圆角描边,悬停有轻微底色变化;自定义卡片内容可重写受保护的 `PaintTile(Graphics, int, RectangleF)`。
 - Items、TextSelector、IconSelector、SelectedValue、SelectedItem 标记了 Browsable(false),仅供代码使用;设计器数据绑定走 DataSource/DisplayMember/ValueMember。同一数据源的多个列表控件经 CurrencyManager 同步选中位置。
 - 全部布局尺寸(TileSize、Spacing)按 DPI Scale 后参与列数计算,高 DPI 下列数会自动适配。
+- 改 `TileSize`、`Spacing`、`StretchTiles` 或 DPI 环境都会让缓存的布局度量立即失效:列数与单元格尺寸按新值重算,前三者还会把滚动位置夹回新范围,因此赋值后就能看到重新排布,不必再靠改控件尺寸或换数据触发。
+- 选中变化一律经属性路径通知:绑定列表原地收缩使当前选中索引越界时会被夹回新范围,赋 null 或匹配不到的值时清空选中,两种情况都沿 SelectedIndex 触发一次 SelectedIndexChanged,不会静默保留旧行。
+- 自带的 `Items` 是 `FluentItemList`:逐项增删改、索引器赋值与 `AddRange` 等批量方法都会上报控件,整批只上报一次;上报会立即重绘磁贴、作废缓存的行列度量、把越界选中夹回并夹回滚动偏移。把外部列表赋给 `Items` 后编辑该列表需调用公开方法 `RefreshItems()`,否则控件看不到变化。
 
 ## FluentTreeGrid
 
@@ -165,8 +170,8 @@ Controls.Add(bound);
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| Columns | List&lt;FluentTreeGridColumn&gt; | 空列表 | 列定义集合(内容属性);为空时整行只显示节点 Text,无表头文字列。 |
-| RootNodes | List&lt;FluentTreeGridNode&gt; | 空列表 | 根节点集合(内容属性);修改后需调用 Rebuild() 重新展平可见行。 |
+| Columns | FluentTreeGridColumnCollection | 空列表 | 列定义集合(内容属性);增删列立即重绘;为空时整行只显示节点 Text,无表头文字列。 |
+| RootNodes | FluentTreeNodeCollection | 空列表 | 根节点集合(内容属性);运行时增删或替换节点会立即重新展平可见行并重绘,无需手工调用 Rebuild()。 |
 | SelectedNode | FluentTreeGridNode | null | 选中节点;赋值会展开链路上的可见性检查并滚动到可见,触发 SelectedNodeChanged。Browsable(false)。 |
 
 列类 `FluentTreeGridColumn`:
@@ -184,9 +189,9 @@ Controls.Add(bound);
 | Text | string | "" | 第 0 列(树列)文本。 |
 | Icon | SymbolRegular | SymbolRegular.Empty | 文本左侧 16px 图标;Empty 不绘制。 |
 | Tag | object | null | 任意业务数据。 |
-| Cells | List&lt;string&gt; | 空列表 | 第 1 列起的单元格值(Cells[i] 对应 Columns[i+1]),不足时按空字符串绘制。 |
-| IsExpanded | bool | false | 是否展开子节点;运行时点击箭头或键盘 Left/Right 会翻转它。 |
-| Nodes | List&lt;FluentTreeGridNode&gt; | 空列表 | 子节点集合。 |
+| Cells | FluentTreeGridCellCollection | 空列表 | 第 1 列起的单元格值(Cells[i] 对应 Columns[i+1]),不足时按空字符串绘制;增删或改写都会立即重绘网格。 |
+| IsExpanded | bool | false | 是否展开子节点;运行时点击箭头或键盘 Left/Right 会翻转它,代码赋值改变展开状态同样立即重展平并重绘。 |
+| Nodes | FluentTreeNodeCollection | 空列表 | 子节点集合;增删立即重新展平并刷新所属网格。 |
 
 构造便捷:`new FluentTreeGridNode("文本", child1, child2...)` 可同时填 Text 与子节点;`new FluentTreeGridColumn("标题", 宽度)` 可同时填 Title 与 Width。
 
@@ -212,7 +217,6 @@ src.Nodes.Add(new FluentTreeGridNode("FluentTabView.cs"));
 project.Nodes.Add(src);
 treeGrid.RootNodes.Add(project);
 treeGrid.RootNodes.Add(new FluentTreeGridNode("README.md"));
-treeGrid.Rebuild();
 
 treeGrid.SelectedNodeChanged += (s, e) =>
     Console.WriteLine(treeGrid.SelectedNode != null ? treeGrid.SelectedNode.Text : "(none)");
@@ -222,9 +226,11 @@ Controls.Add(treeGrid);
 
 ### 备注
 
-- 修改 RootNodes、任意节点的 Nodes/IsExpanded 后必须调用 `Rebuild()` 重新展平可见行(首次 OnPaint 时若从未展平会自动 Rebuild 一次,但之后的修改不会自动感知)。
-- 布局常量(DIP,内部按 DPI 缩放):表头高 36、行高 30、每层缩进 18;选中/滚动均自动确保行可见。
+- `Columns`、`RootNodes`、每个节点的 `Nodes` 与 `Cells` 都是专用集合类型(`FluentTreeGridColumnCollection` / `FluentTreeNodeCollection` / `FluentTreeGridCellCollection`),都派生自 `Collection<T>`:`Add`/`Insert`/`Remove`/`RemoveAt`/`Clear`、索引器与 `Count` 照旧可用,另提供 `AddRange(IEnumerable<T>)`(节点批处理只重新展平一次);`Sort`、`BinarySearch` 等 `List<T>` 特有成员不再提供。
+- 运行时修改 `RootNodes`、任意深度节点的 `Nodes` 或某个节点的 `IsExpanded`,控件立即重新展平可见行并重绘;`Rebuild()` 仍是公开入口,适合外部批量改完后一次性重展平。
+- 布局常量(DIP,内部按 DPI 缩放):表头高 36、行高 30、每层缩进 18;选中/滚动均自动确保行可见——连续向下选中(方向键、End、逐个下移 `SelectedNode`)时视口按行的绝对位置稳定前滚,被选中的行始终留在可视区内。
 - 键盘:Up/Down 在可见行间移动,Left 折叠当前节点、Right 展开,Home/End 跳首/末可见行;滚动仅靠滚轮,一次一行,表头固定不滚出。
+- 折叠父节点不会丢掉选中:行只是被隐藏,节点仍在集合里,`SelectedNode` 保持不变,重新展开后选中回到当初那一行;真正把节点从集合移除(或换掉整个节点集)才会清空选中并重报事件。滚轮滚动之后悬停高亮指向光标下的那一行,与列表框、树视图一致。
 - 第 0 列文本前依序绘制箭头(有子节点时)与可选图标;点击箭头矩形区域(18px 宽、整行高)切换展开,点击行内其他位置选中。
 - 该控件为自绘展示控件,不提供单元格编辑、排序或数据源绑定;需要编辑网格请用 FluentDataGridView。
 
@@ -351,7 +357,7 @@ stack.Controls.Add(new FluentCheckBox { Text = "可用时连接", AutoSize = tru
 - 子控件测量:AutoSize 子控件每轮布局现取 GetPreferredSize,面板只写它的 Location 不写尺寸(否则会被控件自己改回去);非 AutoSize 子控件记住"加入面板时的大小",此后用户在布局之外改 Size 会更新该值,但面板写入的 Bounds 不会被误读为新偏好。
 - Direction = Column(或 ColumnReverse)时主轴是 Y 轴:AutoSize 子控件的 Y 坐标按各自测量高度加 Spacing 逐个步进,X 坐标落在交叉轴上——即纵向 AutoSize 堆叠不会横向错位重叠。
 - 行厚 = 该行子控件交叉尺寸的最大值;AlignItems = Stretch 时行厚还会取"交叉轴可用空间按行数(减行间隙)均分"的份额,即多行会自动撑满交叉轴。Stretch 只作用于非 AutoSize 子控件。
-- Wrap = false 时不分行,所有子控件挤一条线;总长超出时若 AutoScroll 开启会出现滚动条,否则被裁掉。Reverse 方向按面板远端镜像:集合中第一个子控件离起点最远。
+- Wrap = false 时不分行,所有子控件挤一条线;总长超出时若 AutoScroll 开启会出现滚动条,否则被裁掉。Reverse 方向以内容盒而不是客户区远边缘为轴做镜像:集合中第一个子控件离起点最远;条目超出可用空间时镜像长度取内容总长,不会有元素被排到负坐标、从而无法通过滚动到达;正向排布的坐标不受影响,不溢出时镜像结果与按面板远边缘一致。
 - 空间分配全部整数除法,余数留在末端;子控件占位最小按 1px 计算。
 - 背景经 OnPaintBackground 走主题化实心绘制,随 ApplicationThemeManager 换主题自动重绘;布局尺寸按设备像素参与计算,面板自身不做 DPI 缩放。
 
@@ -543,9 +549,10 @@ for (int i = 0; i < 9; i++)
 - 互锁常量:六边形长短边比固定 0.866。Horizontal 时单元格 xStep = 0.75×宽 + Gap(相邻列水平重叠四分之一),错列偏移为半个 yStep;Vertical 对称。
 - 填充顺序与视觉直觉不同:Horizontal 时第 i 个子控件位于第 i/Rows 列、第 i%Rows 行,即先竖着一列列填满,保证一"柱"蜂窝连续;超过指定 Rows×Columns 的子控件不会消失,蜂窝继续向外生长,AutoScroll 开启时由 AutoScrollMinSize 覆盖成滚动区。
 - 每个子控件都被直接写入单元格 Bounds(不区分 AutoSize);AutoSize 子控件可能按自身测量改回大小,建议用固定尺寸控件或设 Item 大小一致的 FluentCard。
-- ClipChildren = true 会给子控件设置 Region:被裁掉的角不再接收鼠标消息,子控件悬停/点击热区随之变成六边形;面板会在尺寸变化时重建并释放旧 Region,移除子控件或面板 Dispose 时清掉遗留 Region,请勿再手工设置这些子控件的 Region。
+- ClipChildren = true 会给子控件设置 Region:被裁掉的角不再接收鼠标消息,子控件悬停/点击热区随之变成六边形;面板会在尺寸变化时重建并释放旧 Region;子控件被移出面板(包括移除最后一个)时立即归还它领到的六边形——Region 置空并由面板释放,把该控件再挂到别的容器不会带着一块六边形透明区;面板 Dispose 时清掉全部遗留 Region。请勿再手工设置这些子控件的 Region。
 - CellSize 为空时以最大子控件为单元格,配合不同尺寸子控件会得到被整体撑大的统一格;想要正六边形请只给一边或按 0.866 比例给两边。
 - 尺寸为设备像素,不做 DPI 缩放;背景随 ApplicationThemeManager 换主题重绘。
+- 子控件全部移除后面板会归还滚动范围(`AutoScrollMinSize` 归零),滚动条不再按已消失的蜂窝尺寸保留;`Orientation` 为 Horizontal 时只设 `Columns` 也会按列数折行(行数按子控件数除以 `Columns` 向上取整反推),该方向下 `Columns` 不再被忽略。
 
 ## FluentWaterfallPanel
 
@@ -595,6 +602,7 @@ for (int i = 0; i < heights.Length; i++)
 - 与 FluentFlexPanel 的 Wrap 不同,瀑布流不保证行/列对齐,只保证无洞;需要严格等高格用 FluentUniformGrid,需要虚拟化大列表用 FluentGridView。
 - 尺寸为设备像素,不做 DPI 缩放;背景随 ApplicationThemeManager 换主题重绘。
 - 布局在 OnLayout 中完成:增删条目、改 Columns/Gap/Orientation 或面板尺寸都会立即整列重排,所有条目按新轨道重新分配,不是只追加到末尾。
+- 条目被全部移除后,面板会把 AutoScrollMinSize 归零,把滚动范围交还出去,滚动条不再按已经消失的条目长度保留;重新加入条目时范围会随下次布局写回。
 
 ## FluentElementGroup
 
@@ -604,8 +612,8 @@ for (int i = 0; i < heights.Length; i++)
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| CellWidth | int | 0 | 单元格宽;0 取最宽子控件的偏好宽(下限 24)。赋值钳制到不小于 0。 |
-| CellHeight | int | 0 | 单元格高;0 取最高子控件的偏好高(下限 24)。 |
+| CellWidth | int | 0 | 单元格宽;0 取最宽子控件的自然宽(下限 24,见备注)。赋值钳制到不小于 0。 |
+| CellHeight | int | 0 | 单元格高;0 取最高子控件的自然高(下限 24,见备注)。 |
 | Gap | int | 6 | 相邻单元格间隙;不小于 0。 |
 | MaxRows | int | 0 | 行数上限;0 表示按剩余空间自由换行。 |
 | MaxColumns | int | 0 | 列数上限;0 表示自由换列。 |
@@ -643,7 +651,7 @@ foreach (string name in names)
 
 ### 备注
 
-- 自动单元格尺寸来自对每个子控件 `GetPreferredSize(∞×∞)` 的最大值(偏好值不大于 0 时退化为当前 Size),因此混合尺寸的一堆控件会全部按最大的那个对齐。
+- 自动单元格尺寸取每个子控件"自然尺寸"的最大值(下限 24),与其他布局面板同一测量规则:AutoSize 子控件取 GetPreferredSize 的测量值,固定尺寸子控件取它加入面板时的 Size(此后在布局之外改尺寸会更新该记录,面板布局写回的边界不算新偏好)。固定尺寸子控件不会因为被按无限可用空间询问首选尺寸而把单元格撑爆(此前会出现负坐标、超出面板的单元格);缩小某个子控件后,格子会跟着变小。混合尺寸的一堆控件仍会全部按最大的那个对齐。
 - 行列数计算:先用可用区域除以(单元格 + Gap)得到自适应行/列数,再与 MaxRows/MaxColumns、子控件数取小;LeftToRight 先定列后反推行,TopToBottom 先定行后反推列。
 - 放不下的子控件被置 `Visible = false`,不滚动也不重叠(恢复显示前请改回尺寸或减少条目);布局每轮都会重写可见性。
 - 所有子控件无条件被写入单元格 Bounds,AutoSize 子控件也会被拉伸到单元格尺寸——这与 FluentFlexPanel / FluentWaterfallPanel 对 AutoSize 子控件只摆位置的做法不同,AutoSize 控件可能自行改回尺寸导致单元格内不完全贴合。
@@ -686,6 +694,7 @@ Controls.Add(autoRows);
 - 排不下(行号 ≥ Rows)的子控件会被置 Visible = false 隐藏而不是滚动,请确保单元格数量足够。
 - 布局在 OnLayout 中完成,增删子控件、改变尺寸都会自动重排;背景同 FluentWrapPanel 走主题化实心绘制。
 - 索引顺序即视觉顺序:第 i 个子控件位于第 i / Columns 行、第 i % Columns 列。
+- 布局遵守面板自身的 `Padding`:单元格尺寸与起点都从内缩后的客户区算起,子控件不再贴到面板边缘;要给整片内容留白直接设 `Padding` 即可(子控件自己的 Margin/Padding 仍不参与计算)。
 
 ## FluentTransitioningContentControl
 
@@ -755,6 +764,7 @@ next.Click += (s, e) =>
 - 动画由 15ms 的内部 Timer 驱动,缓动为三次方缓出;动画期间改控件尺寸会立即收尾(触发 TransitionCompleted)而不是重排动画;动画期间再次 Show 也是先收尾再开新段。
 - 句柄尚未创建(如窗体加载早期)时第一次 Show 走直接换页,不播动画。
 - 表面颜色经 ControlHelper.BlendOverParent 取 ControlFillDefault 叠在父底色上,随 ApplicationThemeManager 换主题重绘;Duration、尺寸为设备毫秒/像素,不做 DPI 缩放。
+- 滑动过渡里新旧两页在任何一帧都恰好相差一个过渡跨度:旧页从新页的目的地朝反方向滑出,位移方向与 `Transition` 一致,不会出现旧页先被推出视口,再从另一侧绕进来的观感。
 
 ## FluentTitleBar
 
@@ -812,12 +822,13 @@ public sealed class ChromeForm : Form
 
 ### 备注
 
-- 命中测试通过重写 WM_NCHITTEST 实现:按钮区返回 HTMINBUTTON/HTMAXBUTTON/HTCLOSE/HTHELP(保留 DWM 悬停追踪,点击由控件自行处理),非最大化且普通状态时顶端两角与左右边缘分别返回 HTTOPLEFT/HTTOPRIGHT/HTTOP/HTLEFT/HTRIGHT 供拉伸,其余区域返回 HTCAPTION——空白处可拖拽移动、双击最大化/还原;右键标题区弹出窗体系统菜单(移动/大小/最小化/关闭)。底边缘的拉伸由窗体其他客户区处理,不属于标题栏职责。
-- 最大化补偿:当所属窗体为 FormBorderStyle.None 且 WindowState = Maximized 时,控件把 Form.Padding 临时改为 SystemInformation.FrameBorderSize 宽度(析构或还原时恢复原值);因此内容面板应依赖 Padding 而不是负边距布局。若内容区使用 FluentClientAreaBorder,则由其负责同样的填充,两者搭配时以窗体实际布局为准避免双重留白观感。
+- 命中测试通过重写 WM_NCHITTEST 实现:按钮区返回 HTMINBUTTON/HTMAXBUTTON/HTCLOSE/HTHELP(保留 DWM 悬停追踪,点击由控件自行处理),非最大化且普通状态时顶端两角与左右边缘分别返回 HTTOPLEFT/HTTOPRIGHT/HTTOP/HTLEFT/HTRIGHT 供拉伸,其余区域返回 HTCAPTION——空白处可拖拽移动、双击最大化/还原(双击遵循 Form.MaximizeBox:为 false 的窗体双击标题区不进入最大化,否则栏上不会出现还原按钮、窗口会被困在最大化态);右键标题区弹出窗体系统菜单(移动/大小/最小化/关闭),弹出前先把宿主窗体置为前台窗口、菜单跟踪结束后再向宿主补发一条空消息,未激活窗体上的菜单也能正常跟踪,点击菜单外部即可关闭。底边缘的拉伸由窗体其他客户区处理,不属于标题栏职责。边缘判定先于按钮判定:最右侧按钮虽然压在边框带上绘制,那 5 像素仍归系统拉伸,否则无边框窗口的左右边缘会被按钮整个吃掉、无处可拖。
+- 最大化补偿:当所属窗体为 FormBorderStyle.None 且 WindowState = Maximized 时,控件把 Form.Padding 临时改为 SystemInformation.FrameBorderSize 宽度(析构或还原时恢复原值);因此内容面板应依赖 Padding 而不是负边距布局。若内容区使用 FluentClientAreaBorder,则由其负责同样的填充,两者搭配时以窗体实际布局为准避免双重留白观感。标题栏控件句柄销毁(被移出窗体、或句柄重建)时,若窗体此刻仍处于最大化,先前记录的 Padding 会一并还原,"最大化状态下把标题栏移除"不会留下永久性的内容内缩。最大化期间宿主自己改写 `Padding` 也不会把这份内缩弄丢:被改写的值记作还原时应当交回的 Padding,内缩随即重新施加,窗口还原后拿到的是调用方最后写下的那一份。
 - 停靠 Top 或 Bottom 时高度被 SetBoundsCore 锁定为 Scale(48),按钮尺寸 46×32(DIP),手工设置无效。
 - 关闭按钮悬停为红色(SystemFillCritical)白色图标,其余按钮悬停为 SubtleFill 圆角底;窗体 Enabled = false 时按钮命中失效。
 - 背景绘制区分宿主:宿主为已应用回底的 FluentWindow 时透出回底,否则绘制不透明窗体色,避免 PrintWindow 截屏发黑。
 - Dock 次序提醒:WinForms 中先加入的 Dock 控件占据更外侧边缘。要让标题栏占满整行顶部,应先 Controls.Add 内容区(Fill)再 Controls.Add 标题栏(Top);顺序颠倒时 Fill 内容会盖到标题栏区域。设计器里等价操作是把 FluentTitleBar 的"置于前端/顶端顺序"调到最后。
+- 按钮的按下态在收到抬起消息时无条件清除并重绘,所以在按钮上按下、拖到别处(标题文字、其他按钮、栏外)再释放,按钮不会停在悬停/按下的底色上,不必再点一次才恢复。
 
 ## FluentClientAreaBorder
 
@@ -830,7 +841,7 @@ FluentClientAreaBorder 不新增任何公共属性,全部沿用 `Panel`(典型�
 | 内部机制 | 说明 |
 | --- | --- |
 | Padding(自动) | 宿主窗体为 None 边框且最大化时,自动设为 SystemInformation.FrameBorderSize 的宽高最大值;其余状态恢复为 0。请勿手工覆盖该 Padding,否则最大化时会被本控件重写。 |
-| 边框线(自动) | 仅当运行系统主版本号 < 10(不支持现代窗口边框)时绘制 1px 矩形描边,颜色随 ApplicationThemeManager 当前主题(深色 #3A3A3A,浅色 #7A7A7A);Windows 10+ 上不绘制,交给系统 DWM 描边。 |
+| 边框线(自动) | 系统是否自带现代窗口边框按库内的真实系统版本探测(ntdll RtlGetVersion)判断:主版本号 < 10 时才绘制 1px 矩形描边,颜色随 ApplicationThemeManager 当前主题(深色 #3A3A3A,浅色 #7A7A7A);Windows 10+ 上不绘制,交给系统 DWM 描边。 |
 | 窗体跟踪 | OnHandleCreated / OnParentChanged 时挂接宿主窗体的 LocationChanged / Resize 重算 Padding,Dispose 时解绑。 |
 
 ### 示例
@@ -859,7 +870,7 @@ public sealed class BorderlessForm : Form
 
 - 与 FluentTitleBar 配套使用:标题栏处理窗口非客户区交互(拖动、命中测试),本控件处理内容区在最大化时的安全区内缩,二者都检测 FormBorderStyle.None + Maximized 状态。
 - 背景为 Panel 默认绘制,主题切换时经 ThemeSubscription 自动重绘;子控件请在其客户区内自行 Dock/定位,最大化时它会感受到 Padding 变化而整体内移,这是预期行为。
-- 旧系统(Win 8.1 及更早)上的描边只在 Win10 以下版本生效;项目多目标支持 net48 至 net10,运行于现代 Windows 时该边框由系统提供,控件不会重复画线。
+- 描边只在 Windows 8.1 及更早系统上绘制;版本判断用的是真实系统版本探测,不依赖 Environment.OSVersion,因此在 .NET Framework 4.6/4.7.2 宿主上运行 Windows 10/11 也不会被误判为旧系统、在本已存在的系统细边框之上多画一条;项目多目标支持 net48 至 net10,运行于现代 Windows 时该边框由系统提供。
 - 它不做圆角、不做投影,仅是"内容安全区 + 兼容描边"的轻量容器;需要整体窗口效果请配合 FluentWindow 使用。
 
 ## FluentWatermark

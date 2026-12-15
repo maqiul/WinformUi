@@ -183,6 +183,7 @@ namespace WinformUi.Controls
         private string _header = "Header";
         private SymbolRegular _headerIcon = SymbolRegular.Empty;
         private bool _isExpanded;
+        private int _collapsedHeight;
         private bool _headerHovered;
         private readonly Panel _contentPanel;
 
@@ -235,6 +236,11 @@ namespace WinformUi.Controls
             {
                 if (_isExpanded != value)
                 {
+                    if (value)
+                    {
+                        _collapsedHeight = Height;
+                    }
+
                     _isExpanded = value;
                     _contentPanel.Visible = value;
                     UpdateLayout();
@@ -281,6 +287,13 @@ namespace WinformUi.Controls
 
                 Height = HeaderHeight + contentHeight + 1;
                 _contentPanel.Bounds = new Rectangle(1, HeaderHeight, Width - 2, contentHeight);
+            }
+            else if (_collapsedHeight > 0)
+            {
+                // Expanding grew the control to fit its content, so collapsing has to hand the
+                // difference back: the space under a collapsed header paints as a void that
+                // answers no click.
+                Height = Math.Max(HeaderHeight, _collapsedHeight);
             }
             else if (Height < HeaderHeight)
             {

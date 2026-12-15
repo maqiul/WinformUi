@@ -58,7 +58,9 @@ namespace WinformUi.Controls
             get { return _selectedDate; }
             set
             {
-                _selectedDate = value;
+                // The grid holds midnight cells, so a value carrying a time would match none of them
+                // and the selection would look empty.
+                _selectedDate = value.HasValue ? value.Value.Date : (DateTime?)null;
                 if (value.HasValue)
                 {
                     DisplayMonth = value.Value;
@@ -175,13 +177,18 @@ namespace WinformUi.Controls
             if (index >= 0)
             {
                 DateTime date = _gridStart.AddDays(index);
+                bool changed = !_selectedDate.HasValue || _selectedDate.Value != date;
                 _selectedDate = date;
                 if (date.Month != _displayMonth.Month)
                 {
                     DisplayMonth = date;
                 }
 
-                OnDateSelected(EventArgs.Empty);
+                if (changed)
+                {
+                    OnDateSelected(EventArgs.Empty);
+                }
+
                 Invalidate();
             }
         }
@@ -324,7 +331,13 @@ namespace WinformUi.Controls
             get { return _selectedDate; }
             set
             {
-                _selectedDate = value;
+                DateTime? day = value.HasValue ? value.Value.Date : (DateTime?)null;
+                if (day == _selectedDate)
+                {
+                    return;
+                }
+
+                _selectedDate = day;
                 OnDateSelected(EventArgs.Empty);
                 Invalidate();
             }

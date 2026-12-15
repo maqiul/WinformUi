@@ -21,6 +21,7 @@ namespace WinformUi.Controls
         private bool _threeState;
         private CheckState _checkState = CheckState.Unchecked;
         private bool _autoSize = true;
+        private bool _spaceDown;
 
         public event EventHandler CheckedChanged;
         public event EventHandler CheckStateChanged;
@@ -47,7 +48,14 @@ namespace WinformUi.Controls
         public bool ThreeState
         {
             get { return _threeState; }
-            set { _threeState = value; }
+            set
+            {
+                _threeState = value;
+                if (!value && _checkState == CheckState.Indeterminate)
+                {
+                    CheckState = CheckState.Unchecked;
+                }
+            }
         }
 
         [DefaultValue(CheckState.Unchecked)]
@@ -120,10 +128,20 @@ namespace WinformUi.Controls
             Size = new Size(width, height);
         }
 
+        private bool _pressInside;
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            _pressInside = e.Button == MouseButtons.Left && ClientRectangle.Contains(e.Location);
+        }
+
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
-            if (e.Button == MouseButtons.Left && ClientRectangle.Contains(e.Location))
+            bool completes = _pressInside && e.Button == MouseButtons.Left && ClientRectangle.Contains(e.Location);
+            _pressInside = false;
+            if (completes)
             {
                 Toggle();
             }
@@ -139,9 +157,28 @@ namespace WinformUi.Controls
             base.OnKeyDown(e);
             if (e.KeyCode == Keys.Space)
             {
+                // Toggling on the press repeats while the key is held; the release is one action,
+                // matching how the native check box answers Space.
+                _spaceDown = true;
+                e.Handled = true;
+            }
+        }
+
+        protected override void OnKeyUp(KeyEventArgs e)
+        {
+            base.OnKeyUp(e);
+            if (e.KeyCode == Keys.Space && _spaceDown)
+            {
+                _spaceDown = false;
                 Toggle();
                 e.Handled = true;
             }
+        }
+
+        protected override void OnLostFocus(EventArgs e)
+        {
+            base.OnLostFocus(e);
+            _spaceDown = false;
         }
 
         private void Toggle()

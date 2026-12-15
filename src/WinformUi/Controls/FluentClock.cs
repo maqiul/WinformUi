@@ -10,7 +10,7 @@ namespace WinformUi.Controls
 {
     /// <summary>
     /// Analogue clock face with an optional digital line: the hands track the system clock, or whatever
-    /// time the application assigns. It is the dial half of the reference clock, sized by the control so
+    /// time the application assigns. It is the dial half of an analogue timepiece, sized by the control so
     /// it can sit in a sidebar or a widget without any child controls.
     /// </summary>
     [ToolboxItem(true)]

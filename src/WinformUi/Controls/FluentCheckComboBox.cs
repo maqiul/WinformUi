@@ -10,8 +10,7 @@ using WinformUi.Theming;
 namespace WinformUi.Controls
 {
     /// <summary>
-    /// Multi-selection combo box: a Fluent shell with a chevron that opens a checkable list
-    /// (the reference CheckComboBox). Checked items are summarised inside the shell and the
+    /// Multi-selection combo box: a Fluent shell with a chevron that opens a checkable list. Checked items are summarised inside the shell and the
     /// drop-down stays open while ticking boxes. Supports the same data binding as the list controls.
     /// </summary>
     [ToolboxItem(true)]
@@ -33,6 +32,7 @@ namespace WinformUi.Controls
         private int _maxDropDownHeight = 320;
         private int _maxSelectedItemsDisplay;
         private bool _keepDropDownOpen = true;
+        private ThemeSubscription _themeSubscription;
 
         public event EventHandler CheckedItemsChanged;
         public event EventHandler DropDownOpened;
@@ -49,7 +49,7 @@ namespace WinformUi.Controls
             TabStop = true;
 
             _binding = new ListBinding(this);
-            _binding.UnboundItems = _items;
+            _items = _binding.CreateUnboundList();
             _binding.ListChanged += OnBindingListChanged;
         }
 
@@ -72,10 +72,15 @@ namespace WinformUi.Controls
                     throw new InvalidOperationException("Items collection cannot be modified when the DataSource property is set.");
                 }
 
-                _binding.UnboundItems = value ?? new List<object>();
+                _binding.UnboundItems = value ?? _binding.CreateUnboundList();
                 _items = _binding.UnboundItems;
-                PruneChecked();
+                bool dropped = PruneChecked();
                 SyncList();
+                if (dropped)
+                {
+                    OnCheckedItemsChanged(EventArgs.Empty);
+                }
+
                 Invalidate();
             }
         }
@@ -317,18 +322,39 @@ namespace WinformUi.Controls
 
         private void SetAll(bool value)
         {
-            _checked.Clear();
             if (value)
             {
+                var added = new List<object>();
                 for (int i = 0; i < _items.Count; i++)
                 {
                     if (!_checked.Contains(_items[i]))
                     {
-                        _checked.Add(_items[i]);
+                        added.Add(_items[i]);
                     }
                 }
+
+                if (added.Count == 0)
+                {
+                    return;
+                }
+
+                foreach (object item in added)
+                {
+                    _checked.Add(item);
+                }
+            }
+            else
+            {
+                if (_checked.Count == 0)
+                {
+                    return;
+                }
+
+                _checked.Clear();
             }
 
+            // A set already in the requested state has nothing to report, and a host that redraws
+            // its own summary on this event would be told about a change that did not happen.
             SyncList();
             OnCheckedItemsChanged(EventArgs.Empty);
             Invalidate();
@@ -348,8 +374,11 @@ namespace WinformUi.Controls
             return indices;
         }
 
-        /// <summary>Drops checked objects that are no longer offered, so state cannot leak across lists.</summary>
-        private void PruneChecked()
+        /// <summary>
+        /// Drops checked objects that are no longer offered, so state cannot leak across lists.
+        /// Reports whether anything went, which is a change the host has to hear about.
+        /// </summary>
+        private bool PruneChecked()
         {
             var stale = new List<object>();
             foreach (object item in _checked)
@@ -364,6 +393,8 @@ namespace WinformUi.Controls
             {
                 _checked.Remove(item);
             }
+
+            return stale.Count > 0;
         }
 
         private string GetItemText(object item)
@@ -371,13 +402,28 @@ namespace WinformUi.Controls
             return _textSelector != null ? _textSelector(item) : _binding.GetItemText(item);
         }
 
+        /// <summary>
+        /// Re-reads the item list after an edit this control cannot observe — a change through
+        /// the indexer, or a mutation of a list assigned to <see cref="Items" /> — reconciling
+        /// selection and repaint with the current contents.
+        /// </summary>
+        public void RefreshItems()
+        {
+            OnBindingListChanged(this, EventArgs.Empty);
+        }
+
         private void OnBindingListChanged(object sender, EventArgs e)
         {
             // Checks follow the items themselves, so an insert or a removal in the middle leaves the
             // remaining selections on the entries they belong to.
             _items = _binding.CurrentItems;
-            PruneChecked();
+            bool dropped = PruneChecked();
             SyncList();
+            if (dropped)
+            {
+                OnCheckedItemsChanged(EventArgs.Empty);
+            }
+
             Invalidate();
         }
 
@@ -398,7 +444,13 @@ namespace WinformUi.Controls
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            new ThemeSubscription(this, () => Invalidate());
+
+            // The subscription releases itself when the control is disposed, but a fresh one on
+            // every handle creation would stack up on the theme event whenever the handle is rebuilt.
+            if (_themeSubscription == null)
+            {
+                _themeSubscription = new ThemeSubscription(this, () => Invalidate());
+            }
         }
 
         protected override void OnMouseEnter(EventArgs e)
@@ -619,6 +671,8 @@ namespace WinformUi.Controls
             if (disposing)
             {
                 CloseDropDown();
+                _themeSubscription?.Dispose();
+                _themeSubscription = null;
             }
 
             base.Dispose(disposing);

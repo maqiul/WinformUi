@@ -24,6 +24,7 @@ namespace WinformUi.Controls
         private readonly Timer _timer;
         private readonly FluentToolTip _toolTip;
         private Image _icon;
+        private bool _iconOwned;
         private int _iconPadding = 2;
         private ErrorBlinkStyle _blinkStyle = ErrorBlinkStyle.BlinkIfDifferentError;
         private int _blinkTicks;
@@ -33,6 +34,7 @@ namespace WinformUi.Controls
         public FluentErrorProvider()
         {
             _icon = SystemIcons.Error.ToBitmap();
+            _iconOwned = true;
             _toolTip = new FluentToolTip { ShowAlways = true };
             _timer = new Timer { Interval = 500, Enabled = false };
             _timer.Tick += OnTimerTick;
@@ -58,6 +60,14 @@ namespace WinformUi.Controls
                     return;
                 }
 
+                // The shell bitmap built here is the only one this component owns; a host-supplied
+                // icon stays alive on the caller's side.
+                if (_iconOwned && _icon != null)
+                {
+                    _icon.Dispose();
+                }
+
+                _iconOwned = false;
                 _icon = value;
                 InvalidateErrorControls();
             }
@@ -204,6 +214,12 @@ namespace WinformUi.Controls
                 RemoveAllEntries();
                 ErrorChanged = null;
                 _toolTip.Dispose();
+                if (_iconOwned && _icon != null)
+                {
+                    _icon.Dispose();
+                }
+
+                _iconOwned = false;
                 _icon = null;
             }
 

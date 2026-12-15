@@ -36,7 +36,7 @@ namespace WinformUi.Controls
 
     /// <summary>
     /// Two-list picker with move buttons in the middle: items travel between the source and
-    /// the target list, optionally several at a time (the reference Transfer).
+    /// the target list, optionally several at a time.
     /// </summary>
     [ToolboxItem(true)]
     [DefaultEvent("Transferred")]
@@ -52,8 +52,10 @@ namespace WinformUi.Controls
         private readonly FluentButton _moveAll = new FluentButton();
         private readonly FluentButton _moveBackSelected = new FluentButton();
         private readonly FluentButton _moveAllBack = new FluentButton();
-        private readonly List<object> _sourceItems = new List<object>();
-        private readonly List<object> _targetItems = new List<object>();
+        // The panel paints the item counts in its own band, so an edit to either list has to
+        // reach the child that draws the rows and the panel that draws the totals.
+        private readonly FluentItemList _sourceItems;
+        private readonly FluentItemList _targetItems;
         private ThemeSubscription _themeSubscription;
         private IList _source = null;
         private IList _target = null;
@@ -71,6 +73,8 @@ namespace WinformUi.Controls
             BackColor = Color.Transparent;
             Padding = new Padding(8);
 
+            _sourceItems = new FluentItemList(() => { _sourceList.RefreshItems(); Invalidate(); });
+            _targetItems = new FluentItemList(() => { _targetList.RefreshItems(); Invalidate(); });
             _source = _sourceItems;
             _target = _targetItems;
             _sourceList.Items = _sourceItems;
@@ -216,6 +220,17 @@ namespace WinformUi.Controls
             MoveAll(_targetList, TransferDirection.Back);
         }
 
+        /// <summary>
+        /// Re-reads both columns after edits this control cannot observe, which is the case once
+        /// the caller assigns its own list to Items or TargetItems.
+        /// </summary>
+        public void RefreshItems()
+        {
+            _sourceList.RefreshItems();
+            _targetList.RefreshItems();
+            PerformLayout();
+            Invalidate();
+        }
         private void MoveSelected(FluentListBox fromList, TransferDirection direction)
         {
             IList from = direction == TransferDirection.Forward ? _source : _target;
@@ -242,6 +257,11 @@ namespace WinformUi.Controls
         {
             IList from = direction == TransferDirection.Forward ? _source : _target;
             IList to = direction == TransferDirection.Forward ? _target : _source;
+            if (from.Count == 0)
+            {
+                return;
+            }
+
             var moved = new List<object>();
             while (from.Count > 0)
             {
@@ -259,6 +279,8 @@ namespace WinformUi.Controls
             fromList.SelectedIndex = -1;
             _sourceList.Invalidate();
             _targetList.Invalidate();
+            // The counts live in the band the panel paints itself, not in either list.
+            Invalidate();
             PerformLayout();
             Transferred?.Invoke(this, new FluentTransferEventArgs(moved, direction));
         }

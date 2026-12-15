@@ -30,8 +30,7 @@ namespace WinformUi.Controls
 
     /// <summary>
     /// Search box: text input with a leading magnifier glyph, a trailing clear button and
-    /// either Enter-key or debounced suggestions driving a single SearchInvoked event
-    /// (the reference SearchBar).
+    /// either Enter-key or debounced suggestions driving a single SearchInvoked event.
     /// </summary>
     [ToolboxItem(true)]
     [DefaultEvent("SearchInvoked")]
@@ -70,6 +69,9 @@ namespace WinformUi.Controls
             set
             {
                 _showClearButton = value;
+                // The hosted edit is sized by the reserved strip, so the toggle has to re-run the
+                // layout: invalidating alone leaves the text under the glyph or 28 pixels idle.
+                LayoutInner();
                 Invalidate();
             }
         }

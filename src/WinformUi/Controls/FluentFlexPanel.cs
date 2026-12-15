@@ -64,7 +64,7 @@ namespace WinformUi.Controls
 
     /// <summary>
     /// Flexbox panel: children flow along one axis, wrap into lines and get their leftover space
-    /// distributed by rules rather than by coordinates (the reference flex panel). It is the panel to
+    /// distributed by rules rather than by coordinates. It is the panel to
     /// reach for a toolbar, a chip row or a card header where the content, not the designer, decides
     /// the widths.
     /// </summary>
@@ -183,6 +183,9 @@ namespace WinformUi.Controls
             int count = Controls.Count;
             if (count == 0)
             {
+                // An emptied panel has to give its extent back, or the bars keep the size of the
+                // children that are gone.
+                SetExtent(Size.Empty);
                 return;
             }
 
@@ -241,13 +244,20 @@ namespace WinformUi.Controls
             Size extent = horizontal
                 ? new Size(mainFar + Padding.Horizontal, totalCross + Padding.Vertical)
                 : new Size(totalCross + Padding.Horizontal, mainFar + Padding.Vertical);
-            if (extent != _extent)
+            SetExtent(extent);
+        }
+
+        private void SetExtent(Size extent)
+        {
+            if (extent == _extent)
             {
-                _extent = extent;
-                if (AutoScroll)
-                {
-                    AutoScrollMinSize = extent;
-                }
+                return;
+            }
+
+            _extent = extent;
+            if (AutoScroll)
+            {
+                AutoScrollMinSize = extent;
             }
         }
 
@@ -327,6 +337,10 @@ namespace WinformUi.Controls
 
             int mainPad = horizontal ? Padding.Left : Padding.Top;
             int crossPad = horizontal ? Padding.Top : Padding.Left;
+            // A reversed line mirrors inside the content box rather than the client box: anchoring on
+            // the client edge pushes the leading items to negative coordinates no scroll can reach.
+            int mirrorEdge = horizontal ? ClientSize.Width - Padding.Right : ClientSize.Height - Padding.Bottom;
+            int mirrorSpan = Math.Max(mirrorEdge - mainPad, lead + content);
             int cursor = mainPad + lead;
             int far = lead;
             foreach (int index in line)
@@ -347,8 +361,7 @@ namespace WinformUi.Controls
                 if (reversed)
                 {
                     // Mirrored: the item that comes first in the collection sits furthest along.
-                    int panelEnd = horizontal ? ClientSize.Width - Padding.Right : ClientSize.Height - Padding.Bottom;
-                    first = panelEnd - (cursor - mainPad) - along;
+                    first = mainPad + mirrorSpan - (cursor - mainPad) - along;
                 }
 
                 int second = crossOffset + crossPad;

@@ -11,7 +11,7 @@ namespace WinformUi.Controls
 {
     /// <summary>
     /// Where one edge of a child belongs inside a <see cref="FluentRelativePanel"/>. Start means the
-    /// left or top side of the reference, end the right or bottom side, on the axis being solved.
+    /// left or top side of the anchor, end the right or bottom side, on the axis being solved.
     /// </summary>
     public enum FluentRelativeAnchor
     {
@@ -383,7 +383,7 @@ namespace WinformUi.Controls
 
     /// <summary>
     /// Layout panel where each child states where its edges belong instead of a coordinate pair: against
-    /// the panel, against a sibling, or filling the gap between the two (the reference relative panel).
+    /// the panel, against a sibling, or filling the gap between the two.
     /// It is what a form row, a toolbar with a stretching search box, or a card with a header, body and
     /// pinned footer wants without recomputing positions on every resize.
     /// </summary>
@@ -711,7 +711,7 @@ namespace WinformUi.Controls
             }
         }
 
-        /// <summary>Steps a coordinate outward from the reference by the child's own margin.</summary>
+        /// <summary>Steps a coordinate outward from the anchor by the child's own margin.</summary>
         private static int Reach(int coordinate, bool startEdge, int margin)
         {
             return startEdge ? coordinate + margin : coordinate - margin;

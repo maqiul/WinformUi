@@ -227,7 +227,7 @@ Controls.Add(reset);
 ### Notes
 
 - Both images are fitted across the entire control area and then clipped by the divider — they are not scaled into their own halves. The two images must share size and composition to get the "same-spot wipe" effect.
-- Divider X = `Value / 100 × Width`, computed in raw pixels without DPI scaling; pressing the left button jumps to the press position and dragging follows the pointer — the handle itself does not have to be hit.
+- Divider X = `Value / 100 × Width`, computed in raw pixels without DPI scaling; pressing the left button jumps to the press position and dragging follows the pointer — the handle itself does not have to be hit. The press also takes the mouse capture, so the divider keeps following even when the pointer wanders off the control or out of the window; the gesture ends only when something ends it — a normal release, or the system tearing the capture away (alt-tab, a modal popping up, the button let go over another window) — after which the divider stops following a button-less pointer.
 - Keyboard: `Left`/`Right` step by 1, holding Shift steps by 10, `Home`/`End` go to 0/100; the base class focuses the control on left click, and the focus visual follows `ShowFocusCues`.
 - The handle is a 30px circle filled with `AcrylicBackgroundFillDefault` blended over the parent and outlined with a 1px `TextOnAccentPrimary` pen, carrying `SymbolRegular.ChevronLeft24`/`ChevronRight24` glyphs; the divider is a 2px `TextOnAccentPrimary` line painted outside the clip.
 - The divider and handle always sit on top; `CornerRadius` clips only the images and backing fill, never the divider.
@@ -238,6 +238,7 @@ Controls.Add(reset);
 - It derives from `FluentControlBase`: focusable, tracks `IsHovered`/`IsPressed` internally, subscribes to the theme when the handle is created and releases it in Dispose; the backing behind image-less areas blends `ControlAltFillQuarternary` over the parent.
 - Defined in the same source file as `FluentPreviewSlider` (next section) but with a different job: this one is "two images, split-screen comparison", that one is "one image, drag to scrub out frames".
 - Default size is 320×200; the constructor presets the cursor to `SizeWE`. There are no business methods to call; derived classes may override `protected virtual OnValueChanged(EventArgs)`.
+- Each rectangular half is clipped to the intersection of that half and the rounded outline, so the pictures keep round corners instead of being squared off by the half-region clip; square corners only come back when `CornerRadius` is 0.
 
 ## FluentPreviewSlider
 
@@ -260,7 +261,7 @@ A scrub slider with a live preview: it shows a main image with a progress track 
 | --- | --- |
 | ValueChanged | Raised whenever `Value` actually changes (code, dragging, or keyboard). |
 | DragStarted | Raised the moment the left button goes down — dragging starts immediately, with no movement threshold. |
-| DragCompleted | Raised when the left button is released, after the preview popup has been dismissed. |
+| DragCompleted | Raised when the drag ends and the preview popup has been dismissed — on left-button release, and equally when the capture is taken away by the system. |
 
 ### Example
 
@@ -294,9 +295,9 @@ Controls.Add(scrub);
 ### Notes
 
 - The preview popup is an internal `FluentPopupForm` (`NoActivate = true`, never steals focus), anchored above the thumb (its bottom edge 10px above the control's top), clamped horizontally into the working area of the containing screen; when there is no room above it flips below the control. The popup is created lazily on first drag and disposed with the control.
-- Frame source priority: `FrameProvider` > `Image` sliced into `FrameCount` equal-width frames > the whole `Image`. Ownership rule: when the popup swaps frames or the drag ends, the control disposes the preview image it just showed — unless it is the same object as `Image`. So `FrameProvider` must return a freshly created bitmap on each call; never return a cached object you keep using, and never dispose the returned image yourself. Bitmaps sliced from the film strip are managed the same way.
+- Frame source priority: `FrameProvider` > `Image` sliced into `FrameCount` equal-width frames > the whole `Image`. Ownership rule: the control only disposes frames it generated itself — the temporary `Bitmap`s sliced from `Image` when `FrameCount > 1`, reclaimed when the popup swaps frames or the drag ends. A frame handed back by `FrameProvider` is never disposed by the control and stays the caller's to manage, so returning a cached object you keep using is fine.
 - Fixed geometry: the bottom strip band is 28px tall, the track is 4px thick inset 9px on each side, the thumb is 14px across; the main image occupies `Height - 28`. The surface corner radius is fixed at `FluentGraphics.ControlCornerRadius` (4) and is not configurable.
-- Pressing the left button anywhere immediately jumps `Value` to that x position and starts dragging — the thumb does not have to be hit; the cursor is `Hand`.
+- Pressing the left button anywhere immediately jumps `Value` to that x position and starts dragging — the thumb does not have to be hit; the cursor is `Hand`. The press takes the mouse capture, so the drag survives the pointer sliding off the control or even out of the window; a normal release and a capture torn away by the system (alt-tab, a modal popping up, the button let go over another window) run the same teardown — the floating thumbnail is hidden and `DragCompleted` fires, so no preview popup is ever left dangling.
 - Keyboard: `Left`/`Right` step by (Maximum − Minimum)/100, `Home`/`End` jump to the bounds.
 - The control does not own `Image`, and the caller disposes it; with a degenerate range (`Minimum > Maximum`) `Value` clamps to `Minimum`.
 
@@ -393,6 +394,7 @@ Controls.Add(carousel);
 - All geometry is defined at 96 DIP and converted through `Scale()` by DPI: 32px arrows with a 10px margin, 7px dots with 6px spacing set 12px above the bottom edge, a 62px caption band; dot hit areas are inflated 4px on each side.
 - The control is focusable (a tab stop) and steps with `Left`/`Right`; the cursor becomes `Hand` over arrows and dots.
 - The control does not own slide images: after removing items or clearing the collection, the caller must still dispose the assigned `Image` objects.
+- The auto-play timer is re-armed when every changeover animation finishes, so the interval is counted from the end of the animation and playback does not stall permanently after the first slide; `AutoScroll` set before the handle exists starts as soon as the handle is created, and the timer stops while the control is hidden and resumes once it is visible again.
 
 ## FluentCoverFlow
 
@@ -463,9 +465,10 @@ Controls.Add(flow);
 - Strip animation ticks every 15ms over a fixed 260ms with a cubic ease-out; the control has no auto-play timer of any kind. Dragging stops the animation timer immediately, and releasing snaps to the nearest tile.
 - Only the focused tile and five on each side are drawn, painted far-to-near so the focused tile ends up on top; it gets a 2px `AccentFillDefault` frame and its face is inset 2px, while neighbours carry a distance-decaying alpha dim plus a dark outline.
 - The lean is not true 3D: GDI+ supports affine transforms only, so it is implemented as a vertical shear with the far edge pulled in, and `Perspective` sets the shear amount.
-- The wheel steps forward on the down scroll and back on the up scroll; pressing and dragging the strip by more than 6px enters drag mode (so single clicks still select and raise `ItemClicked`), movement maps by step distance, and release snaps.
+- The wheel steps forward on the down scroll and back on the up scroll; pressing and dragging the strip by more than 6px enters drag mode (so single clicks still select and raise `ItemClicked`), movement maps by step distance, and release snaps. A strip is meant to be flung past the panel edge, so the press takes the mouse capture: the release message comes back to the control even when the pointer is off it or off the window, and if the system tears the capture away (alt-tab, a modal popping up) the drag settles the same way — snapped onto the nearest tile, never left half-offset and still following an unpressed pointer.
 - Keyboard: `Left`/`Right` step, `Home`/`End` jump to the ends. The control is focusable.
 - The control does not own the tile images; the caller disposes them. Default size is 520×220.
+- The click hit test walks the strip with the same geometry the painter uses — the step distance shrinks with each tile's scale — so clicking a visible tile selects that tile, while a click landing in the gap left by the shrinking changes nothing.
 
 ## FluentCoverView
 
@@ -526,6 +529,7 @@ Controls.Add(view);
 - Clicking empty space changes nothing; only a hit inside a tile rectangle triggers selection and `ItemClicked`, tested against the rectangles from the most recent layout pass.
 - Adding the first tile auto-selects index 0; removing tiles clamps an out-of-range selection back to the last tile and raises `SelectedIndexChanged`; the control does not own tile images.
 - Default size is 480×320.
+- A wheel delta smaller than one notch (below 120) counts as a full notch, so trackpad nudges scroll a whole row instead of being swallowed by integer division.
 
 ## FluentCodeBlock
 
@@ -550,17 +554,17 @@ var block = new FluentCodeBlock
     Size = new Size(420, 180)
 };
 block.Language = SyntaxLanguage.CSharp;
-block.Code = "public sealed class Greeter\n{\n    public string Hello => \"world\"; // 注释\n}";
+block.Code = "public sealed class Greeter\n{\n    public string Hello => \"world\"; // comment\n}";
 
 var xaml = new FluentCodeBlock
 {
     Location = new Point(16, 208),
     Size = new Size(420, 140),
     Language = SyntaxLanguage.Xaml,
-    Code = "<ContentDialog Title=\"提示\" PrimaryButtonText=\"OK\" />"
+    Code = "<ContentDialog Title=\"Heads up\" PrimaryButtonText=\"OK\" />"
 };
 
-var copy = new FluentButton { Text = "复制源码", AutoSize = true, Location = new Point(16, 356) };
+var copy = new FluentButton { Text = "Copy source", AutoSize = true, Location = new Point(16, 356) };
 copy.Click += (s, e) => block.CopySourceToClipboard();
 
 Controls.Add(block);
@@ -577,6 +581,7 @@ Controls.Add(copy);
 - Colorization automatically re-runs on text changes, language switches, and theme switches; an internal re-entrancy guard prevents recursion, and it is skipped while the handle is not yet created.
 - Read-only behavior is implemented through the base class `ReadOnly`: rubber-band selection and Ctrl+C still work; `CopySourceToClipboard()` copies the un-colorized plain-text source.
 - All other behavior (DPI, rounded shell, focus accent bar, theme subscription and disposal) is the same as FluentRichTextBox; see the next section.
+- The monospace face is shared by the whole process: the `FontFamily` and `Font` probed on first creation belong to the library, every instance only references them and none disposes them, so a page full of blocks no longer occupies a pair of GDI handles each, and disposing one block leaves the shared font working for the rest. A `Font` you assign explicitly stays yours.
 
 ## FluentRichTextBox
 
@@ -614,7 +619,7 @@ var editor = new FluentRichTextBox
     Size = new Size(320, 150),
     DetectUrls = true
 };
-editor.Text = "访问 https://example.com 了解更多。";
+editor.Text = "Visit https://example.com to learn more.";
 editor.LinkClicked += (s, e) => MessageBox.Show(e.LinkText);
 
 // Read-only presentation: selectable and copyable, not editable
@@ -624,12 +629,12 @@ var viewer = new FluentRichTextBox
     Size = new Size(320, 100),
     ReadOnly = true
 };
-viewer.AppendText("第一段\n");
-viewer.AppendText("第二段\n");
+viewer.AppendText("First paragraph\n");
+viewer.AppendText("Second paragraph\n");
 viewer.SelectAll();
 
 // Load rich text directly via RTF
-viewer.Rtf = @"{\rtf1\ansi 这是{\b 加粗}文本}";
+viewer.Rtf = @"{\rtf1\ansi This is {\b bold} text}";
 
 Controls.Add(editor);
 Controls.Add(viewer);
@@ -706,10 +711,11 @@ Controls.Add(readout);
 - Default size is 14×100, and `BackColor` is preset to transparent; the constructor turns off the `Selectable` style and sets `TabStop = false`, offering no keyboard interaction — it is mouse-only by design.
 - All geometry (12px arrow buttons, 12px track capsule, 6px/8px-on-hover thumb thickness, minimum 24px thumb length) is defined at 96 DIP and converted through `Scale()` by the control's DPI.
 - On hover or drag: the thumb thickens and changes color, and the arrow buttons at both ends (chevron glyphs) fade in; otherwise only the capsule track and thumb are shown.
-- Holding an arrow button fires single steps repeatedly at a 100ms interval; the repeat stops on `MouseUp` or when the pointer leaves the control.
+- Holding an arrow button fires single steps repeatedly at a 100ms interval; the press takes the mouse capture, so the repeat keeps stepping while the pointer wanders off the bar, and it stops on `MouseUp` or when the system tears the capture away (alt-tab, a modal popping up, the button let go over another window) — never left repeating forever. Thumb dragging works the same way: both paths end the gesture cleanly and raise `EndScroll`.
 - Each wheel notch (120 delta) moves `SmallChange × 3`; multi-notch wheel deltas are scaled by the notch count.
 - Dynamic mode is coordinated by three lazily created Timers: 16ms fade-in/fade-out (alpha steps of 26 per frame), and the idle-hide timer (≥50ms); all three timers are disposed in Dispose.
 - The thumb position maps linearly from `[Minimum, Maximum - LargeChange + 1]`; if the range degenerates (maximum ≤ minimum), the thumb stays pinned at the start of the track.
+- When a narrowed range (changing `Minimum`/`Maximum` or raising `LargeChange`) clamps `Value` back into bounds, the clamp happens through the `Value` property, so the host always receives `ValueChanged` rather than being left driving a stale position.
 
 ## FluentToolStrip
 
@@ -733,14 +739,14 @@ This control adds no new public properties; the following inherited properties a
 ```csharp
 var strip = new FluentToolStrip();
 
-var bold = new ToolStripButton("加粗") { DisplayStyle = ToolStripItemDisplayStyle.Text };
-var italic = new ToolStripButton("斜体") { DisplayStyle = ToolStripItemDisplayStyle.Text };
-var undo = new ToolStripButton("撤销", SystemIcons.Application.ToBitmap())
+var bold = new ToolStripButton("Bold") { DisplayStyle = ToolStripItemDisplayStyle.Text };
+var italic = new ToolStripButton("Italic") { DisplayStyle = ToolStripItemDisplayStyle.Text };
+var undo = new ToolStripButton("Undo", SystemIcons.Application.ToBitmap())
 {
     DisplayStyle = ToolStripItemDisplayStyle.ImageAndText
 };
 
-var zoom = new ToolStripDropDownButton("缩放", new[]
+var zoom = new ToolStripDropDownButton("Zoom", new[]
 {
     (ToolStripItem)new ToolStripButton("50%") { DisplayStyle = ToolStripItemDisplayStyle.Text },
     new ToolStripButton("100%") { DisplayStyle = ToolStripItemDisplayStyle.Text },
@@ -775,7 +781,7 @@ A tray (notification area) icon component: it derives from `Component` rather th
 | Menu | FluentContextMenuStrip | null | Right-click menu; any ContextMenuStrip works, but FluentContextMenuStrip keeps the themed look. |
 | FocusOnLeftClick | bool | true | Automatically restores and activates the first open form on left click (skipping notification host windows). |
 | MenuOnRightClick | bool | true | Whether a right click pops up Menu; toggling immediately attaches/detaches the ContextMenuStrip. |
-| BalloonTimeout | TimeSpan | 00:00:03 | Default balloon display duration for the title/content-less overloads. |
+| BalloonTimeout | TimeSpan | 00:00:03 | How long a balloon stays up; used by the `ShowBalloonTip(title, message, icon)` overload that takes no duration, while overloads given an explicit `TimeSpan` are unaffected. |
 | Visible | bool | false | Whether to show in the tray; equivalent to Register/Unregister. |
 | IsRegistered | bool | — | Read-only; whether the icon is currently registered and visible; hidden from the designer. |
 
@@ -785,9 +791,10 @@ A tray (notification area) icon component: it derives from `Component` rather th
 | --- | --- |
 | Register() | Adds the icon to the tray (Visible = true). |
 | Unregister() | Removes it from the tray (Visible = false). |
-| SetIcon(Bitmap bitmap) | Convenience method: builds an Icon from a bitmap and assigns it; disposes the previous Icon unless it was the system Application icon. A null bitmap clears the icon. |
+| SetIcon(Bitmap bitmap) | Convenience method: builds an Icon from a bitmap and assigns it; destroys the icon previously created by this method along with its unmanaged handle, and leaves an icon assigned through the `Icon` property untouched. A null bitmap clears the icon. |
 | ShowBalloonTip(TimeSpan timeout) | Shows an empty balloon tip. |
-| ShowBalloonTip(TimeSpan timeout, string title, string message, ToolTipIcon icon = Info) | Shows a system balloon tip with title/content/icon. |
+| ShowBalloonTip(string title, string message, ToolTipIcon icon = Info) | Shows a balloon tip with title/content/icon, staying up for `BalloonTimeout` (3 seconds by default). |
+| ShowBalloonTip(TimeSpan timeout, string title, string message, ToolTipIcon icon = Info) | Shows a system balloon tip with title/content/icon, staying up for the `timeout` given at the call site. |
 
 ### Events
 
@@ -804,30 +811,33 @@ A tray (notification area) icon component: it derives from `Component` rather th
 // Typically declared as a form field and manually added to the components container for automatic Dispose
 var tray = new FluentNotifyIcon
 {
-    TooltipText = "WinformUi 示例程序",
+    TooltipText = "WinformUi sample app",
     Icon = SystemIcons.Application,
     FocusOnLeftClick = true
 };
 
 var menu = new FluentContextMenuStrip();
-menu.Items.Add("退出", null, (s, e) => Application.Exit());
+menu.Items.Add("Exit", null, (s, e) => Application.Exit());
 tray.Menu = menu;
 
 components.Add(tray); // Hand it to the container for automatic Dispose
 
-tray.LeftDoubleClick += (s, e) => Console.WriteLine("双击托盘图标");
-tray.ShowBalloonTip(TimeSpan.FromSeconds(5), "提示", "程序已在后台运行", ToolTipIcon.Info);
+tray.LeftDoubleClick += (s, e) => Console.WriteLine("Tray icon double-clicked");
+tray.ShowBalloonTip("Hint", "The program keeps running in the background"); // Duration comes from BalloonTimeout, 3 seconds by default
+tray.ShowBalloonTip(TimeSpan.FromSeconds(5), "Hint", "The program keeps running in the background", ToolTipIcon.Info);
 tray.Register();
 ```
 
 ### Notes
 
 - As a Component it is not disposed automatically with the form: this class only has a parameterless constructor, so declare a field and call `components.Add(tray)` as in the example above, or dispose it manually; on Dispose the icon is hidden automatically (Visible = false) and the internal NotifyIcon is released.
-- `SetIcon` builds the icon via `Icon.FromHandle(bitmap.GetHicon())`; the handle is not released by this component, and you must manage the passed-in `Bitmap`'s lifecycle yourself.
+- `SetIcon` builds the icon through `Icon.FromHandle(bitmap.GetHicon())`, and with that it also owns it: the icon created by the previous `SetIcon` call, together with its unmanaged handle, is destroyed when `SetIcon` runs again, when the `Icon` property is assigned, or on `Dispose`, so swapping icons repeatedly no longer piles up HICONs. An icon handed in through the `Icon` property always stays the caller's and is never disposed by the control; the `Bitmap` you pass in is likewise yours to manage.
 - Left-click main-window restoration logic: iterates `Application.OpenForms`, skips forms whose handles are not yet created and `FluentToastHost` windows, restores the first matching form from minimized state and calls Activate — only one form is handled.
 - `TooltipText` is uniformly truncated to 63 characters before being written, but reading it back always returns the full original value.
 - The event delegate `RoutedNotifyIconEventHandler(object sender, EventArgs e)` carries no mouse coordinates; it routes only by mouse button.
+- `ShowBalloonTip` has three overloads: the two given an explicit `TimeSpan` stay up for the duration passed at the call site, while `ShowBalloonTip(title, message, icon = Info)` uses `BalloonTimeout` (3 seconds by default).
 - Invisible by default (`Visible = false`); you must explicitly call `Register()` or set `Visible = true` for it to appear in the tray.
+- Swapping the tray icon installs the new one before the old one is dropped: the replacement reaches the tray first and the handle the control built is destroyed afterwards, so the swap never falls back to the stock application glyph in between. `Dispose` clears `Visible` before releasing the handle for the same reason, so shutdown does not flash a foreign icon.
 
 ## FluentToast
 
@@ -853,31 +863,32 @@ An in-app floating notification: `FluentToast` itself is a sealed data + present
 
 ```csharp
 // Static shortcut
-FluentToast.Show("已保存", "所有更改都已写入磁盘。", InfoBarSeverity.Success);
+FluentToast.Show("Saved", "All changes were written to disk.", InfoBarSeverity.Success);
 
 // Instance style: custom duration and severity
 var toast = new FluentToast
 {
-    Title = "磁盘空间不足",
-    Message = "还剩 120 MB,建议清理后继续。",
+    Title = "Low disk space",
+    Message = "120 MB left, consider cleaning up before you continue.",
     Severity = InfoBarSeverity.Warning,
     Duration = TimeSpan.FromSeconds(8)
 };
 toast.Show();
 
 // Error severity + grab the host window
-FluentToastHost host = FluentToast.Show("操作失败", "无法连接到服务器。", InfoBarSeverity.Error);
+FluentToastHost host = FluentToast.Show("Action failed", "Unable to connect to the server.", InfoBarSeverity.Error);
 ```
 
 ### Notes
 
 - The host `FluentToastHost` is a borderless, `TopMost`, taskbar-hidden transparent startup form (`ShowWithoutActivation`, does not steal focus) with 8 DIP corner clipping and a 1px `CardStrokeDefaultSolid` outline; it is 340 DIP wide, with height 74 or 50 DIP depending on the presence of title/body, all scaled by DPI.
-- Position is fixed at the top-right of the primary monitor's work area; multiple notifications stack top-to-bottom with 12 DIP spacing; new notifications insert at the front, and closing any one triggers an automatic re-layout of the rest.
-- Fade-in raises opacity by 0.15 every 30ms until 1; after dismissal (timeout or clicking ×) opacity drops by 0.1 every 30ms, and at zero the toast is removed from the manager and Closed.
-- Hovering anywhere on the card pauses the auto-dismiss timer; moving away resumes it. The 22×22 DIP close button at the top-right has a hover highlight, and clicking it immediately starts the fade-out.
+- Position is anchored to the top-right of the primary monitor's work area: the newest card sits against the corner and the rest stack upward with 12 DIP spacing; new notifications insert at the front, and closing any one triggers an automatic re-layout of the rest. When the stack grows taller than the screen, the oldest cards that no longer fit are dismissed instead of being parked outside the work area where nobody would see them.
+- Fade-in raises opacity by 0.15 every 30ms until fully opaque, at which point that timer stops itself and stays stopped until the dismissal starts; after dismissal (timeout or clicking ×) opacity drops by 0.1 every 30ms, and at zero the toast is removed from the manager and Closed.
+- Hovering anywhere on the card pauses the auto-dismiss timer; moving away resumes only the time that was left when the pointer arrived, so repeatedly brushing past a card cannot keep it on screen forever. The 22×22 DIP close button at the top-right has a hover highlight, and clicking it immediately starts the fade-out.
 - Severity colors come from the palette: Informational → the SystemFillAttention family, Success → the SystemFillSuccess family, Warning → the SystemFillCaution family, Error → the SystemFillCritical family; for Warning in the light theme the glyph switches to dark red to guarantee contrast.
 - Over-wide text is automatically truncated line-by-line with an ellipsis (LineLimit + EllipsisCharacter); two-line layout is used only when both title and body are non-empty, otherwise single-line.
 - Theme switches trigger an immediate repaint via the theme subscription; Dispose releases the auto-dismiss timer, the fade-out timer, and the subscription.
+- Handle rebuilds are idempotent: the theme subscription and both timers (fade and auto-dismiss) are created only if absent, so a recreated window handle never stacks a second subscription or a second pair of timers — which would fade and dismiss at double speed. The caller may also `Dispose` the host window directly; the manager then removes it from the stack and relayouts the rest instead of holding on to a disposed form.
 - When `FluentNotifyIcon` restores the main window, it excludes toast host windows from the candidates so it never "activates" a notification window.
 
 ## FluentChatBubble
@@ -954,3 +965,4 @@ Controls.Add(withImage);
 - The avatar disc is `Palette.AccentFillDefault` blended into the background at different strengths (more opaque on the right side, softer on the left); the glyph box diameter is 62% of the disc, tinted with `AccentTextFillPrimary`.
 - Text is measured with `TextRenderer` word-breaking; the picture is drawn by plain aspect scaling with no independent corner clipping. Setting `Image` back to null shrinks and stops drawing it automatically.
 - The control does not own the `Image`; the caller disposes it. Theme reskinning is handled by the base-class subscription.
+- Assigning `Placement` its current value returns immediately — no relayout, no repaint, no size change; a real change re-measures the content for the new orientation and refreshes the control, so property blocks that re-apply every value are safe.
