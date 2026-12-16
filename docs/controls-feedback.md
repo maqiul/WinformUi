@@ -136,12 +136,16 @@ Fluent 徽标:小胶囊形状的标签,用于展示 "New"、"Beta" 等短文本�
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| Content | string | "1" | 胶囊内显示的文本。 |
+| Content | string | "1" | 胶囊内显示的文本;赋值后控件按文本宽度重新量出胶囊尺寸。 |
 | Appearance | ControlAppearance | Primary | 外观变体,决定填充色与前景色。 |
 
 ### 事件/方法
 
-无自己声明的公开事件或方法。构造函数默认尺寸 24×18。
+| 方法 | 说明 |
+| --- | --- |
+| `void SizeToContent()` | 按当前 `Content` 量宽并写回 `Size`;仅在 `AutoSize = true` 时生效。 |
+
+构造函数预设 `AutoSize = true` 并立即量一次尺寸,高度固定 18 DIP(随 DPI 缩放),宽度按文本测量、最小 24 DIP。
 
 ### 示例
 
@@ -158,7 +162,8 @@ Controls.Add(row);
 
 - `ControlAppearance` 可选值:Secondary、Primary、Info、Success、Caution、Danger、Transparent、Dark、Light。
 - Secondary 外观特殊处理为强填充底色 + 反色文字。
-- 胶囊圆角为高度的一半;文本变长时请自行加宽 Width,控件不自动测量。
+- 胶囊圆角为高度的一半;`AutoSize` 默认开启,控件用绘制文本的同一套字体量出宽度,把胶囊加宽到文本 + 左右各 6 DIP(最小 24×18),因此 "New" 与 "Deprecated" 各自贴合自己的字数,不会再被裁成中间几个字母。
+- 关掉 `AutoSize` 后 `Width` 归调用方管;文本装不下时按单行绘制并以省略号收尾,不会换行压字。
 
 ## FluentInfoBadge
 
@@ -168,7 +173,7 @@ Fluent 信息徽标:严重级别着色的小圆点(Value ≤ 0)或数字胶囊(V
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| Value | int | 0 | 0 或负数绘制圆点;正数绘制数字胶囊,并按位数自动调整尺寸。 |
+| Value | int | 0 | 0 或负数绘制圆点;正数绘制数字胶囊,并按数字的实际宽度自动调整尺寸。 |
 | Severity | InfoBadgeSeverity | Attention | 严重级别,决定填充色。 |
 
 `InfoBadgeSeverity` 枚举(定义于 `WinformUi.Controls`):
@@ -183,7 +188,7 @@ Fluent 信息徽标:严重级别着色的小圆点(Value ≤ 0)或数字胶囊(V
 
 ### 事件/方法
 
-无自己声明的公开事件或方法。构造函数默认尺寸 16×16。
+无自己声明的公开事件或方法。构造函数即按圆点尺寸初始化(10×10 DIP,随 DPI 缩放),与 `Value = 0` 的结果一致。
 
 ### 示例
 
@@ -200,7 +205,7 @@ var done = new FluentInfoBadge { Value = 8, Severity = InfoBadgeSeverity.Success
 
 ### 备注
 
-- 设置 `Value` 会自动改尺寸:正数为 `max(18, 10 + 位数×7)` × 16 的胶囊,否则为 10×10 的圆点;不要再手动固定 Size。
+- 设置 `Value` 会自动改尺寸:正数为按数字实测宽度 + 左右各 4 DIP(最小 18×16)的胶囊,否则为 10×10 的圆点;构造函数与 `Value` 走同一套算法,不要再手动固定 Size。
 - 数字文本使用反色(`Palette.TextFillInverse`)居中绘制。
 
 ## FluentStepBar

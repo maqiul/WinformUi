@@ -178,7 +178,8 @@ Painting helpers live in `WinformUi.Drawing.FluentGraphics`:
 `SetupGraphics` (anti-aliasing / text rendering hints), `FillRoundedRect` / `RoundedRect`
 (control corner radius `ControlCornerRadius`), `DrawElevationBorder` (the Fluent elevation
 border that is lighter on top and darker at the bottom), `DrawText` (GDI text with an alpha
-fix that avoids transparent holes under Mica), and `DrawGlyph` (icon glyph rendering).
+fix that avoids transparent holes under Mica), and `DrawGlyph` (icon glyph rendering, centred on the ink the symbol actually prints rather than
+on the font cell; measured once per glyph and size and cached).
 
 ## Window Background and Theme Integration
 

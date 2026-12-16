@@ -165,7 +165,7 @@ public class MyPanel : Panel
 `SetupGraphics`(抗锯齿/文本渲染提示)、`FillRoundedRect` / `RoundedRect`
 (控件圆角 `ControlCornerRadius`)、`DrawElevationBorder`(上浅下深的 Fluent
  elevation 描边)、`DrawText`(GDI 文本 + alpha 修复,Mica 下不留透明洞)、
-`DrawGlyph`(图标符号绘制)。
+`DrawGlyph`(图标符号绘制,按符号实际落墨范围居中,而不是按字体单元格;每种字形与字号只量一次并缓存)。
 
 ## 窗口背景与主题联动
 

@@ -243,6 +243,25 @@ Gallery 左侧导航覆盖全部控件分类,Settings 页可切换浅色 / 深�
 
 ## 版本说明
 
+### 1.8.1
+
+第 23、24 轮：两处**只有看渲染结果才会发现**的缺陷，量的是像素而不是布局数字。
+
+- **`FluentBadge` 不再把文字裁成中间一截**：胶囊原先固定 24×18，而文字用可换行的
+  `StringFormat` 绘制，GDI+ 会把绘制裁进布局矩形里，于是比胶囊长的词只剩中间几个字母。
+  现在按实测文字宽度自增长（左右各 6 DIP 内边距，下限 24×18），`Content`/字体/主题变化都重测，
+  新增 `SizeToContent()` 与 `GetPreferredSize()` 重写；关掉 `AutoSize` 时改为单行省略号而不是折行。
+- **`FluentInfoBadge` 的尺寸与文档一致**：构造函数原先给 16×16，而文档与 `Value = 0` 的圆点都是
+  10×10；数字胶囊宽度原先是「位数 × 7」的估算。现在圆点就是文档里的方形点，胶囊按数字实测宽度
+  （下限 18×16），两者都走 DPI 缩放。
+- **`FluentGraphics.DrawGlyph` 按落墨盒居中**：原先用 `MeasureString` 的字体单元格居中，而单元格里
+  含符号本体下方的 descent，所以图标在框内整体偏上，最多 1.5px——严重度圆点里最明显。现在把字形
+  以参考 em 离屏栅格化一次、量出真实墨迹盒并按 em 归一化缓存，100/125/150/200% 四档下最大偏差
+  0.5px；每个字形只花 0.23ms（9396 个字形全量首绘 2.2s，复绘 98ms）。这一处修的是全局 54 个调用点：
+  按钮图标、导航项、展开器箭头、关闭按钮、标题栏按钮都会跟着正位。
+- 新增 `audit24` harness：6 个字形 × 4 档缩放 + InfoBar 四色圆点，全部按渲染像素判定；对 1.8.0 跑是
+  `AUDIT24 FAIL 14`，修复后 `AUDIT24 PASS`。中英手册同步，九个目标框架 Release 构建 0 警告 0 错误。
+
 ### 1.8.0
 
 两轮自我检测（第 21、22 轮）的成果：30 余类缺陷逐条修复，每一条都由反射 harness 先跑出红、
@@ -407,6 +426,34 @@ FluentWrapPanel / FluentUniformGrid / FluentGridView / FluentTreeGrid / FluentTi
 Gallery 补充小组件与布局页,工具箱清单与中英文参考手册同步。
 
 ## Release notes
+
+### 1.8.1
+
+Rounds 23 and 24: two defects that only show up by looking at what is rendered, measured off pixels
+rather than off layout numbers.
+
+- **`FluentBadge` stops cutting its caption down to a strip of middle letters.** The pill was a fixed
+  24x18 and the caption was drawn with a wrapping `StringFormat`, which GDI+ clips to the layout
+  rectangle, so a word longer than the pill lost its ends. The pill now grows to the measured caption
+  with 6 DIP of side padding and a 24x18 floor, re-measures when the content, the font or the theme
+  changes, and gains `SizeToContent()` plus a `GetPreferredSize()` override; with `AutoSize` off it
+  prints one ellipsised line instead of wrapping.
+- **`FluentInfoBadge` agrees with its own documentation.** The constructor preset 16x16 while the
+  documented dot and the `Value = 0` geometry are both 10x10, and the numeric width came from a
+  digits-times-seven estimate. The dot is now the documented square and the pill is measured against
+  the digits it prints (18x16 floor), both under DPI scaling.
+- **`FluentGraphics.DrawGlyph` centres on the ink, not the cell.** It used to centre on the cell
+  `MeasureString` reports, which carries the descent below the symbol, so every glyph rode up to
+  1.5px high inside its box — the severity dots show it plainly. A glyph is now centred on the box it
+  actually inks: one scratch render per symbol at a reference em, cached in em units. Worst-case
+  offset is 0.5px across 100, 125, 150 and 200 percent instead of 1.5px, and it costs 0.23ms once per
+  symbol (all 9,396 codepoints cold in 2.2s, warm in 98ms). This is the shared entry point for 54 call
+  sites, so button icons, navigation items, expander chevrons, close boxes and title bar buttons are
+  centred too.
+- A new `audit24` harness grades rendered pixels for six glyphs at four scales and for the four
+  InfoBar severities: `AUDIT24 FAIL 14` against 1.8.0, `AUDIT24 PASS` after the fix. The Chinese
+  manual and its English mirror are updated in step, and the Release build is clean on all nine
+  target frameworks.
 
 ### 1.8.0
 
@@ -639,7 +686,7 @@ dotnet pack src/WinformUi/WinformUi.csproj -c Release
 发布到 nuget.org(需要自己的账号与 API Key):
 
 ```bash
-dotnet nuget push src/WinformUi/bin/Release/WinformUi.1.8.0.nupkg \
+dotnet nuget push src/WinformUi/bin/Release/WinformUi.1.8.1.nupkg \
     --api-key <YOUR_API_KEY> --source https://api.nuget.org/v3/index.json
 ```
 

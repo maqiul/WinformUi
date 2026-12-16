@@ -214,8 +214,10 @@ namespace WinformUi.Controls
 
         public FluentBadge()
         {
-            Size = new Size(24, 18);
+            AutoSize = true;
+            Size = new Size(Scale(24), Scale(18));
             TabStop = false;
+            SizeToContent();
         }
 
         [DefaultValue("1")]
@@ -223,7 +225,7 @@ namespace WinformUi.Controls
         public string Content
         {
             get { return _content; }
-            set { _content = value; Invalidate(); }
+            set { _content = value; SizeToContent(); Invalidate(); }
         }
 
         [DefaultValue(ControlAppearance.Primary)]
@@ -232,6 +234,43 @@ namespace WinformUi.Controls
         {
             get { return _appearance; }
             set { _appearance = value; Invalidate(); }
+        }
+
+        /// <summary>Widens the pill to the caption it prints; the height stays on the badge grid.</summary>
+        public void SizeToContent()
+        {
+            if (!AutoSize)
+            {
+                return;
+            }
+
+            Size = new Size(FitWidth(), Scale(18));
+        }
+
+        public override Size GetPreferredSize(Size proposedSize)
+        {
+            return new Size(FitWidth(), Scale(18));
+        }
+
+        private int FitWidth()
+        {
+            // Measured with the same font the pill paints with, so the caption never has to be cut
+            // down to a strip of its middle letters inside the fixed 24 pixel default.
+            int text = TextRenderer.MeasureText(_content ?? string.Empty, FluentTypography.Caption, Size.Empty,
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Width;
+            return Math.Max(Scale(24), text + Scale(12));
+        }
+
+        protected override void OnFontChanged(EventArgs e)
+        {
+            base.OnFontChanged(e);
+            SizeToContent();
+        }
+
+        protected override void OnThemeChanged()
+        {
+            base.OnThemeChanged();
+            SizeToContent();
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -254,7 +293,13 @@ namespace WinformUi.Controls
                 FluentGraphics.FillRoundedRect(g, brush, bounds, Height / 2f);
             }
 
-            using (var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+            using (var format = new StringFormat
+            {
+                Alignment = StringAlignment.Center,
+                LineAlignment = StringAlignment.Center,
+                FormatFlags = StringFormatFlags.NoWrap,
+                Trimming = StringTrimming.EllipsisCharacter
+            })
             {
                 FluentGraphics.DrawText(g, _content, FluentTypography.Caption, fore, bounds, format);
             }
@@ -279,7 +324,7 @@ namespace WinformUi.Controls
 
         public FluentInfoBadge()
         {
-            Size = new Size(16, 16);
+            Size = FitSize();
             TabStop = false;
         }
 
@@ -292,11 +337,34 @@ namespace WinformUi.Controls
             set
             {
                 _value = value;
-                Size = value > 0
-                    ? new Size(Math.Max(Scale(18), Scale(10) + value.ToString().Length * Scale(7)), Scale(16))
-                    : new Size(Scale(10), Scale(10));
+                Size = FitSize();
                 Invalidate();
             }
+        }
+
+        /// <summary>The shape the current value is drawn in: a square dot, or a pill measured against its digits.</summary>
+        private Size FitSize()
+        {
+            if (_value <= 0)
+            {
+                return new Size(Scale(10), Scale(10));
+            }
+
+            int text = TextRenderer.MeasureText(_value.ToString(), FluentTypography.Caption, Size.Empty,
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Width;
+            return new Size(Math.Max(Scale(18), text + Scale(8)), Scale(16));
+        }
+
+        protected override void OnFontChanged(EventArgs e)
+        {
+            base.OnFontChanged(e);
+            Size = FitSize();
+        }
+
+        protected override void OnThemeChanged()
+        {
+            base.OnThemeChanged();
+            Size = FitSize();
         }
 
         [DefaultValue(InfoBadgeSeverity.Attention)]

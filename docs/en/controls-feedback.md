@@ -136,12 +136,16 @@ A Fluent badge: a small pill-shaped label for short texts such as "New" or "Beta
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| Content | string | "1" | The text shown inside the pill. |
+| Content | string | "1" | The text shown inside the pill; assigning it re-measures the pill against that text. |
 | Appearance | ControlAppearance | Primary | Appearance variant; decides the fill and foreground colors. |
 
 ### Events/Methods
 
-No public events or methods declared by the control itself. The constructor's default size is 24×18.
+| Method | Description |
+| --- | --- |
+| `void SizeToContent()` | Measures the current `Content` and writes the resulting size back to `Size`; only takes effect while `AutoSize = true`. |
+
+The constructor presets `AutoSize = true` and measures once right away: the height is fixed at 18 DIP (scaled with DPI) and the width is measured from the text with a 24 DIP floor.
 
 ### Example
 
@@ -158,7 +162,8 @@ Controls.Add(row);
 
 - Available `ControlAppearance` values: Secondary, Primary, Info, Success, Caution, Danger, Transparent, Dark, Light.
 - The Secondary appearance is handled specially as a strong fill background plus inverted text color.
-- The pill's corner radius is half of the height; when the text grows longer you have to widen Width yourself, the control does not measure itself automatically.
+- The pill's corner radius is half of the height; `AutoSize` is on by default and the control measures the caption with the same font it paints with, widening the pill to the text plus 6 DIP on each side (24×18 at minimum), so "New" and "Deprecated" each fit their own word instead of being cut down to a strip of middle letters.
+- With `AutoSize` off, `Width` is the caller's again; a caption that does not fit is drawn on one line and trimmed with an ellipsis rather than wrapped onto the next.
 
 ## FluentInfoBadge
 
@@ -168,7 +173,7 @@ A Fluent info badge: a small dot (Value ≤ 0) or numeric pill (Value > 0) color
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| Value | int | 0 | Zero or a negative value draws a dot; a positive value draws a numeric pill whose size follows the digit count. |
+| Value | int | 0 | Zero or a negative value draws a dot; a positive value draws a numeric pill whose size follows the measured digit width. |
 | Severity | InfoBadgeSeverity | Attention | Severity level; decides the fill color. |
 
 The `InfoBadgeSeverity` enum (defined in `WinformUi.Controls`):
@@ -183,7 +188,7 @@ The `InfoBadgeSeverity` enum (defined in `WinformUi.Controls`):
 
 ### Events/Methods
 
-No public events or methods declared by the control itself. The constructor's default size is 16×16.
+No public events or methods declared by the control itself. The constructor already sizes the control as a dot (10×10 DIP, scaled with DPI), matching what `Value = 0` produces.
 
 ### Example
 
@@ -200,7 +205,7 @@ var done = new FluentInfoBadge { Value = 8, Severity = InfoBadgeSeverity.Success
 
 ### Notes
 
-- Setting `Value` changes the size automatically: a positive value gives a pill of `max(18, 10 + digits×7)` × 16, otherwise a 10×10 dot; do not fix Size manually any more.
+- Setting `Value` changes the size automatically: a positive value gives a pill measured from the digits plus 4 DIP on each side (18×16 at minimum), otherwise a 10×10 dot; the constructor and the setter run through the same arithmetic, so do not fix Size manually any more.
 - The numeric text is drawn centered with the inverted color (`Palette.TextFillInverse`).
 
 ## FluentStepBar

@@ -925,8 +925,8 @@ namespace WinformUi.Demo
             row3.Controls.Add(infoBadge);
             row3.Controls.Add(plusBadge);
             row3.Controls.Add(minusBadge);
-            row3.Controls.Add(new FluentBadge { Content = "NEW", Appearance = ControlAppearance.Success, Size = new Size(52, 22), Margin = new Padding(0, 8, 12, 0) });
-            row3.Controls.Add(new FluentBadge { Content = "限时", Appearance = ControlAppearance.Danger, Size = new Size(52, 22), Margin = new Padding(0, 8, 0, 0) });
+            row3.Controls.Add(new FluentBadge { Content = "NEW", Appearance = ControlAppearance.Success, Margin = new Padding(0, 8, 12, 0) });
+            row3.Controls.Add(new FluentBadge { Content = "限时", Appearance = ControlAppearance.Danger, Margin = new Padding(0, 8, 0, 0) });
 
             var s4 = AddSection("Snackbar / Toast", "窗口底部 Snackbar;右上角堆叠 Toast");
             var row4 = s4.AddRow();
