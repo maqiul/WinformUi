@@ -13,7 +13,7 @@
   可绑 DataTable / DataSet / BindingSource / 对象列表;设计器智能标记与原生 ComboBox 同款:
   "使用数据绑定项"勾选切换绑定 / 未绑定模式,未绑定模式提供"编辑项..."字符串集合编辑器,
   绑定模式提供"选择数据源"下拉与成员字段(.NET Framework 与 .NET 进程外设计器均支持)
-- 工具箱清单收录 105 项,按「按钮 / 基础 / 输入 / 日期时间 / 集合 / 导航 / 容器 / 反馈 / 展示 / 菜单」
+- 工具箱清单收录 110 项,按「按钮 / 基础 / 输入 / 日期时间 / 集合 / 导航 / 容器 / 反馈 / 展示 / 菜单」
   分十个分类挂进 Visual Studio 工具箱;属性网格按 Data / Appearance / Layout / Behavior / Fluent 归类,
   集合类属性提供与设计器同款的集合编辑器
 - 附带 Gallery 演示程序,覆盖全部控件与两种主题
@@ -27,12 +27,12 @@
 | --- | --- | --- |
 | [控件·按钮与基础](docs/controls-buttons.md) | Button / Toggle / Hyperlink / Split / DropDown / Label / Separator / Rating / ButtonGroup / ProgressButton / Shield / GotoTop / Tag | [en](docs/en/controls-buttons.md) |
 | [控件·输入](docs/controls-inputs.md) | TextBox / PasswordBox / NumberBox / AutoSuggestBox / CheckBox / RadioButton / ToggleSwitch / Slider / ComboBox / SearchBar / CheckComboBox / PinBox / RangeSlider / TimeBar | [en](docs/en/controls-inputs.md) |
-| [控件·日期时间颜色](docs/controls-datetime.md) | Calendar / CalendarDatePicker / DatePicker / TimePicker / ColorPicker / Clock / FlipClock / CalendarWithClock | [en](docs/en/controls-datetime.md) |
-| [控件·集合](docs/controls-collections.md) | ListBox / ListView / TreeView / DataGridView / Transfer / Pagination / PropertyGrid | [en](docs/en/controls-collections.md) |
+| [控件·日期时间颜色](docs/controls-datetime.md) | Calendar / CalendarDatePicker / DatePicker / DateTimePicker / TimePicker / ColorPicker / Clock / FlipClock / CalendarWithClock | [en](docs/en/controls-datetime.md) |
+| [控件·集合](docs/controls-collections.md) | ListBox / ListView / TreeView / DataGridView / Transfer / Pagination / PropertyGrid / Timeline | [en](docs/en/controls-collections.md) |
 | [控件·导航与容器](docs/controls-navigation.md) | NavigationView / TabControl / BreadcrumbBar / StatusBar / Card / Expander / ScrollViewer | [en](docs/en/controls-navigation.md) |
-| [控件·小组件](docs/controls-widgets.md) | Icon / PictureBox / CodeBlock / RichTextBox / ScrollBar / ToolStrip / NotifyIcon / Toast / Carousel / CoverFlow / CoverView / GifImage / CompareSlider / ChatBubble | [en](docs/en/controls-widgets.md) |
+| [控件·小组件](docs/controls-widgets.md) | Icon / PictureBox / CodeBlock / RichTextBox / ScrollBar / ToolStrip / NotifyIcon / Toast / Carousel / CoverFlow / CoverView / GifImage / CompareSlider / ChatBubble / Sparkline | [en](docs/en/controls-widgets.md) |
 | [控件·布局与窗口](docs/controls-layouts.md) | TabView / GridView / TreeGrid / WrapPanel / UniformGrid / FlexPanel / RelativePanel / CirclePanel / HoneycombPanel / WaterfallPanel / ElementGroup / TitleBar / ClientAreaBorder | [en](docs/en/controls-layouts.md) |
-| [控件·进度与反馈](docs/controls-feedback.md) | ProgressBar / ProgressRing / InfoBar / Badge / Snackbar / LoadingScreen / StepBar / TaskbarProgress | [en](docs/en/controls-feedback.md) |
+| [控件·进度与反馈](docs/controls-feedback.md) | ProgressBar / ProgressRing / InfoBar / Badge / Snackbar / LoadingScreen / StepBar / TaskbarProgress / EmptyState / Skeleton | [en](docs/en/controls-feedback.md) |
 | [控件·对话框与弹出](docs/controls-dialogs.md) | MessageBox / ContentDialog / Flyout / PopupForm / Drawer / ToolTip | [en](docs/en/controls-dialogs.md) |
 | [控件·菜单](docs/controls-menus.md) | MenuStrip / ContextMenuStrip / Ribbon / Fluent 渲染器 | [en](docs/en/controls-menus.md) |
 | [窗口](docs/window.md) | FluentWindow、Mica/Acrylic/Tabbed 背景与回退 | [en](docs/en/window.md) |
@@ -204,12 +204,12 @@ Color text = ApplicationThemeManager.Palette.TextFillPrimary;
 | 按钮 | `FluentButton`(`Appearance` 九种外观、`Icon`)、`FluentToggleButton`、`FluentHyperlinkButton`、`FluentSplitButton`、`FluentDropDownButton`、`FluentButtonGroup`(单选 / 多选成组)、`FluentProgressButton`(按钮内嵌进度)、`FluentGotoTop`(滚动回顶按钮)、`FluentShield`、`FluentTag`、`FluentTagContainer` |
 | 基础 | `FluentLabel`、`FluentSeparator`、`FluentAnchor`、`FluentIcon`、`FluentPictureBox`、`FluentScrollBar`、`FluentCodeBlock` |
 | 输入 | `FluentTextBox`、`FluentRichTextBox`、`FluentMaskedTextBox`、`FluentPasswordBox`、`FluentNumberBox`、`FluentAutoSuggestBox`、`FluentCheckBox`、`FluentRadioButton`、`FluentToggleSwitch`、`FluentSlider`、`FluentComboBox`、`FluentDropDownList`、`FluentRatingControl`、`FluentThumbRate`、`FluentSearchBar`、`FluentCheckComboBox`、`FluentPinBox`、`FluentRangeSlider`(双拇指区间)、`FluentTimeBar` |
-| 日期 / 时间 / 颜色 | `FluentCalendar`、`FluentCalendarDatePicker`、`FluentDatePicker`、`FluentTimePicker`、`FluentColorPicker`、`FluentClock`、`FluentFlipClock`、`FluentCalendarWithClock` |
-| 集合 | `FluentListBox`、`FluentCheckedListBox`、`FluentListView`、`FluentTreeView`、`FluentDataGridView`、`FluentGridView`、`FluentTreeGrid`、`FluentTransfer`、`FluentPagination`、`FluentPropertyGrid` |
+| 日期 / 时间 / 颜色 | `FluentCalendar`、`FluentCalendarDatePicker`、`FluentDatePicker`、`FluentDateTimePicker`、`FluentTimePicker`、`FluentColorPicker`、`FluentClock`、`FluentFlipClock`、`FluentCalendarWithClock` |
+| 集合 | `FluentListBox`、`FluentCheckedListBox`、`FluentListView`、`FluentTreeView`、`FluentDataGridView`、`FluentGridView`、`FluentTreeGrid`、`FluentTransfer`、`FluentPagination`、`FluentPropertyGrid`、`FluentTimeline`(状态节点 + 竖轴) |
 | 布局面板 | `FluentWrapPanel`、`FluentUniformGrid`、`FluentFlexPanel`(方向 / 对齐 / 换行)、`FluentRelativePanel`(链式相对约束)、`FluentCirclePanel`、`FluentHoneycombPanel`、`FluentWaterfallPanel`、`FluentElementGroup`、`FluentTransitioningContentControl`、`FluentWatermark` |
-| 展示 / 媒体 | `FluentCarousel`、`FluentCoverFlow`、`FluentCoverView`、`FluentGifImage`、`FluentCompareSlider`、`FluentPreviewSlider`、`FluentChatBubble` |
+| 展示 / 媒体 | `FluentCarousel`、`FluentCoverFlow`、`FluentCoverView`、`FluentGifImage`、`FluentCompareSlider`、`FluentPreviewSlider`、`FluentChatBubble`、`FluentSparkline`(迷你折线 / 面积 / 柱状) |
 | 导航 / 容器 | `FluentNavigationView`、`FluentPage`、`FluentFrame`、`FluentTabControl`、`FluentTabPage`、`FluentTabView`、`FluentBreadcrumbBar`、`FluentStatusBar`、`FluentStatusStrip`、`FluentSplitContainer`、`FluentCard`、`FluentCardAction`、`FluentCardColor`、`FluentExpander`、`FluentCardExpander`、`FluentScrollViewer`、`FluentTitleBar`、`FluentClientAreaBorder` |
-| 进度 / 反馈 | `FluentProgressBar`、`FluentProgressRing`、`FluentArc`、`FluentInfoBar`、`FluentBadge`、`FluentInfoBadge`、`FluentSnackbar`、`FluentLoadingScreen`、`FluentErrorProvider`、`FluentStepBar`、`FluentToast`、`FluentNotifyIcon`、`FluentTaskbarProgress`(组件) |
+| 进度 / 反馈 | `FluentProgressBar`、`FluentProgressRing`、`FluentArc`、`FluentInfoBar`、`FluentBadge`、`FluentInfoBadge`、`FluentSnackbar`、`FluentLoadingScreen`、`FluentErrorProvider`、`FluentStepBar`、`FluentToast`、`FluentNotifyIcon`、`FluentTaskbarProgress`(组件)、`FluentEmptyState`(空态占位)、`FluentSkeleton`(骨架屏) |
 | 对话框 / 弹出 | `FluentMessageBox`、`FluentContentDialog`、`FluentFlyout`、`FluentPopupForm`、`FluentDrawer`、`FluentToolTip` |
 | 菜单 / 命令区 | `FluentMenuStrip`、`FluentToolStrip`、`FluentContextMenuStrip`、`FluentRibbon`;原生 `ToolStrip` / `MenuStrip` 可换用 `FluentToolStripRenderer` + `FluentColorTable` |
 
@@ -242,6 +242,36 @@ Gallery 左侧导航覆盖全部控件分类,Settings 页可切换浅色 / 深�
 自定义强调色、切换窗口背景类型,所有页面两种主题均经过验证。
 
 ## 版本说明
+
+### 1.9.0
+
+一次功能同步:新增五个控件,外加三处**只有抓真屏才会暴露**的渲染缺陷。
+
+- **`FluentTimeline` 垂直时间线**:状态节点串在共享竖轴上,竖轴按条目逐段裁开绘制、相邻段无缝相接,
+  最后一条自行收线;每条记录可逐条覆盖节点直径、列间距与接线开关,`ContentHeight` 留出的内容带交给
+  `ItemPainting` 由宿主自绘(给出的是文本带,不是整行)。`ItemClick` 只在左键命中记录时触发,悬停以
+  手型光标表达而不是高亮色;`AutoHeight` 只抬高不收窄。
+- **`FluentSparkline` 迷你趋势图**:折线 / 面积 / 柱状三种画法,`ItemsSource` 收任意序列、配
+  `ValuePath` 点号路径从对象上取数;读不出有限数值的条目只跳过自己,一行坏数据撕不破折线。纵轴默认
+  跟着数据走,钉住 `Minimum` / `Maximum` 后同一列里的若干条曲线才彼此可比(超出钉住范围的点不钳制,
+  映射到绘图区外由盒子裁掉);`AutoTrendColor` 按首末涨跌取绿 / 红 / 主色。
+- **`FluentEmptyState` 空态占位**:大图标或位图 + 标题 + 折行说明 + 一排操作,子控件本身就是操作行,
+  整组按每个子控件**实际占据**的盒子居中(WinForms 的 `AutoSize` 只增不减,按首选宽度居中会看着偏);
+  留空的那一段整行收起,禁用时位图也走 alpha 颜色矩阵一起变暗。
+- **`FluentSkeleton` 骨架屏**:Lines / Block / Circle 三种轮廓加高光扫过;扫光只在控件可见、`Animate`
+  打开且系统「客户端区域动画」未关闭时才挂计时器,隐藏或加载完成后不耗一次重绘。高光带按整个控件
+  盒子映射,并排放的多个骨架是一道波穿过而不是各自闪烁。
+- **`FluentDateTimePicker` 日期时间输入框**:浮层改的是草稿——点日期、拨时分都不提交,只有确定才提交
+  且恰好触发一次 `DateTimeSelected`,取消或点到别处整份丢弃;`MinDate` / `MaxDate` 先折「天」再折
+  「时刻」,`MinuteIncrement` 只塑形分钟列而不重写你赋进去的值,Space / Enter / F4 / Down 打开,
+  Esc 关闭,关闭态下 Delete / Backspace 清空。
+- 三处抓屏才看得见的缺陷:`SymbolRegular` 码位被交给 Segoe 图标族绘制,结果是豆腐块 □(必须用内嵌的
+  Fluent System Icons 字体,三个调用点用错了族);时间线被赋高度 0 时整块空白——自增高原先挂在绘制帧上,
+  而零高度盒子根本没有可画的帧,现在挂在集合与属性的变更时机;待处理节点用的半透明近白填充叠在白卡片上
+  差值不到 3,肉眼与像素都看不见,改为 alt 填充加 1px 细环。
+- 工具箱清单由 105 项增至 110 项;Gallery 在日期时间 / 集合 / 进度 / 小组件四页补齐五个控件的可交互
+  演示;新增 `sync25` harness 按渲染像素判定 63 条(先对未修复的库跑出红,修完转绿);中英手册各新增
+  五章并逐对校验标题数、表格行数与条目数一致;九个目标框架 Release 构建 0 警告 0 错误。
 
 ### 1.8.1
 
@@ -426,6 +456,48 @@ FluentWrapPanel / FluentUniformGrid / FluentGridView / FluentTreeGrid / FluentTi
 Gallery 补充小组件与布局页,工具箱清单与中英文参考手册同步。
 
 ## Release notes
+
+### 1.9.0
+
+A capability sync: five new controls, plus three defects that only a screenshot of the running Gallery
+exposes.
+
+- **`FluentTimeline`, a vertical event trail.** State nodes sit on a shared spine that is cut per entry,
+  so neighbours join without a seam and the last entry closes its own line; an entry may override the
+  node size, the column gap and the connector one at a time, and the band reserved by `ContentHeight` is
+  handed to the host through `ItemPainting` (the rectangle passed is the text column, not the whole row).
+  `ItemClick` fires only on a left press that lands on an entry, hover is carried by a hand cursor rather
+  than a highlight colour, and `AutoHeight` only ever grows.
+- **`FluentSparkline`, a mini trend plot.** Line, area or columns from any enumerable through
+  `ItemsSource`, with a dotted `ValuePath` reading the number off each entry; an entry that yields no
+  finite number is skipped on its own, so one bad row never tears the line. The axis follows the data
+  until `Minimum` and `Maximum` pin it — which is what makes several sparklines in one column comparable,
+  since points outside a pinned range are mapped outside the plot and clipped rather than clamped — and
+  `AutoTrendColor` reads green / red / accent off last versus first.
+- **`FluentEmptyState`, an empty-state placeholder.** A large glyph or bitmap, a title, a wrapped
+  description and an action row that is simply the child controls, centered as a group on the box each
+  child *really* occupies rather than its preferred size, because WinForms `AutoSize` only grows; a
+  segment left empty collapses its whole row, and a disabled placeholder dims a bitmap through an alpha
+  color matrix along with the text.
+- **`FluentSkeleton`, a skeleton screen.** Lines, block or circle silhouettes with a highlight sweep that
+  runs only while the control is visible, `Animate` is on and the operating system allows client-area
+  animation, so a hidden or finished placeholder costs no repaints. The band is mapped to the whole
+  control box, so skeletons placed side by side ride one wave instead of each flickering alone.
+- **`FluentDateTimePicker`, a date and time field.** The flyout edits a draft: picking a day or spinning a
+  column commits nothing, OK commits and raises `DateTimeSelected` exactly once, and cancelling or
+  dismissing drops the draft whole. `MinDate` / `MaxDate` fold the day before the time of day,
+  `MinuteIncrement` shapes only the columns and never rewrites a value you assign, Space / Enter / F4 /
+  Down open the flyout, Esc drops it, and Delete / Backspace clear while it is shut.
+- Three fixes that pixel assertions missed but a screenshot did not: `SymbolRegular` codepoints handed to
+  the Segoe icon family came out as tofu boxes (the embedded Fluent System Icons font is the one that
+  carries them, and three call sites used the wrong family); a timeline handed a height of zero stayed
+  blank because its self-sizing hung off a paint frame an empty box never receives, so the growth now
+  runs at collection and property change time; and a pending timeline node used a translucent near-white
+  fill that is invisible on a card, so it carries an alt fill with a hairline ring instead.
+- The toolbox manifest grows from 105 to 110 items; the Gallery demos all five on the date-time,
+  collections, progress and widgets pages; a new `sync25` harness grades 63 rendered-pixel assertions and
+  was red against the unfixed library before it went green; the Chinese manual gains five chapters with
+  its English mirror held in structural parity; the Release build is clean on all nine target frameworks.
 
 ### 1.8.1
 

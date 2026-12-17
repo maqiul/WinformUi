@@ -1,6 +1,6 @@
 # Date, Time and Color Controls Reference
 
-This document covers the eight date/time/color related controls in WinformUi: `FluentCalendar`, `FluentCalendarDatePicker`, `FluentDatePicker`, `FluentTimePicker`, `FluentClock`, `FluentFlipClock`, `FluentCalendarWithClock`, `FluentColorPicker`. All of them live in the namespace `WinformUi.Controls` and re-skin automatically with the theme (light/dark/accent color) driven by `ApplicationThemeManager`. Properties, events and default values all follow the sources; the example snippets can be dropped straight into form or page code (you need to import namespaces such as `System`, `System.Drawing`, `System.Windows.Forms`, `WinformUi.Controls`, `WinformUi.Theming` yourself).
+This document covers the nine date/time/color related controls in WinformUi: `FluentCalendar`, `FluentCalendarDatePicker`, `FluentDatePicker`, `FluentTimePicker`, `FluentClock`, `FluentFlipClock`, `FluentCalendarWithClock`, `FluentColorPicker`, `FluentDateTimePicker`. All of them live in the namespace `WinformUi.Controls` and re-skin automatically with the theme (light/dark/accent color) driven by `ApplicationThemeManager`. Properties, events and default values all follow the sources; the example snippets can be dropped straight into form or page code (you need to import namespaces such as `System`, `System.Drawing`, `System.Windows.Forms`, `WinformUi.Controls`, `WinformUi.Theming` yourself).
 
 ## FluentCalendar
 
@@ -378,3 +378,70 @@ Controls.Add(state);
 - The hex input box accepts `#RRGGBB` or `RRGGBB` (6 digits) and commits on losing focus or when Enter is pressed; invalid input reverts to the current color's text.
 - During dragging, ColorChanged fires at a high rate, so apply your own throttling if the handler does significant work.
 - Even when the control is squeezed to a tiny size, the spectrum and value rectangles keep at least 1 pixel of width and height: the divisions that map the pointer to hue, saturation, and brightness always have a real denominator, so painting cannot fail on a zero-width rectangle.
+
+## FluentDateTimePicker
+
+A date-and-time field: the shell shows the value through a format string, with a calendar glyph on the right, and clicking opens a flyout carrying a month calendar on the left, hour/minute (optionally second) spin columns on the right, and a confirm row underneath. It is the compact form that drops into a form row, unlike `FluentCalendarWithClock`, which is a panel you embed whole.
+
+### Properties
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| SelectedDateTime | DateTime? | null | The picked date and time; null means nothing was picked and the placeholder shows. Assignments are first folded into [MinDate, MaxDate], and a value that is unchanged after folding returns early and raises nothing. This is the control's default property, but it is hidden from the property browser and not designer-serialized — set it in code. |
+| PlaceholderText | string | "Pick a date and time" | Text shown while no value is picked; marked localizable, and null is treated as an empty string. |
+| DateFormat | string | "g" | Format string the value is rendered with; "g" is the current culture's short date plus short time, and formatting uses the current culture. Assigning null or an empty string falls back to "g". |
+| MinDate | DateTime? | null | Earliest pickable date and time; null leaves the lower end open. Setting it re-folds the current value on the spot (raising an event only if the value actually moved). |
+| MaxDate | DateTime? | null | Latest pickable date and time; null leaves the upper end open. With a crossed range (MinDate later than MaxDate) values fold to MaxDate. |
+| ShowSeconds | bool | false | Whether the flyout carries a seconds column; while off there is no such column and the committed value has its seconds zeroed. |
+| MinuteIncrement | int | 1 | Step between the minutes column entries, 15 for example gives 00 / 15 / 30 / 45; assignments clamp into [1, 60]. |
+| ConfirmText | string | "OK" | Caption of the commit button, marked localizable; null is treated as an empty string. |
+| CancelText | string | "Cancel" | Caption of the dismiss button, marked localizable; null is treated as an empty string. |
+
+### Events
+
+| Event | Description |
+| --- | --- |
+| DateTimeSelected | Raised whenever the value changes: committing the draft with OK, assigning SelectedDateTime in code, calling Clear(), and MinDate/MaxDate tightening that folds the picked value back into range. Cancelling or dismissing the flyout raises nothing, and neither does an assignment that leaves the value unchanged. |
+
+### Example
+
+```csharp
+var picked = new FluentDateTimePicker { Width = 240, DateFormat = "yyyy-MM-dd HH:mm" };
+picked.MinDate = DateTime.Today;
+picked.MaxDate = DateTime.Today.AddDays(30);
+picked.MinuteIncrement = 5;
+picked.PlaceholderText = "Pick a date and time";
+
+var state = new FluentLabel { Text = "Nothing picked", AutoSize = true };
+picked.DateTimeSelected += (s, e) => state.Text = picked.SelectedDateTime.HasValue
+    ? picked.SelectedDateTime.Value.ToString("F") : "Nothing picked";
+
+// Assigning in code raises DateTimeSelected too; an out-of-range value is folded in immediately
+picked.SelectedDateTime = DateTime.Today.AddHours(14);
+
+var open = new FluentButton { Text = "Open", AutoSize = true };
+open.Click += (s, e) => picked.OpenDropDown();
+var clear = new FluentButton { Text = "Clear", AutoSize = true };
+clear.Click += (s, e) => picked.Clear();
+
+Controls.Add(picked);
+Controls.Add(state);
+Controls.Add(open);
+Controls.Add(clear);
+```
+
+### Notes
+
+- Default size 240×32 with TabStop = true; the flyout puts a 280×292 `FluentCalendar` on the left and 56-wide, 236-tall columns for hour/minute (three of them with seconds) on the right, giving a client area of roughly 408×338, or 468×338 with the seconds column. The flyout is hosted by an internal `FluentPopupForm` that closes when the control is disposed, and it is placed under the anchor, flipped above when there is no room and clamped into the work area either way.
+- The flyout edits a draft: clicking a day or spinning a column only moves the draft while the field keeps showing the old value. Only OK commits it; Cancel, Esc, or clicking away so the flyout loses activation drops the draft and raises nothing at all.
+- OK does nothing but assign the draft to SelectedDateTime, so one commit raises exactly one DateTimeSelected — and when the draft ends up equal to the value already held (opening the flyout and pressing OK without touching anything, say), the assignment is swallowed and no event fires.
+- Folding into the range works on the day first and the time-of-day second: a value past the ceiling day is moved onto MaxDate's day keeping its time, and is pinned to MaxDate itself only when the time is still too late; a value before the floor day is moved onto MinDate's day under the same rule and keeps its time as long as it is not earlier than MinDate's. So a distant date carrying an in-range clock time comes back as that day at that time instead of being snapped onto an endpoint. A crossed range, with MinDate later than MaxDate, always folds to MaxDate.
+- Changing MinDate/MaxDate re-folds the picked value immediately: tightening the range under a value that is now out of bounds moves it to the nearest end and raises DateTimeSelected. The bounds only constrain the result — the flyout still lets you navigate to out-of-range months and click out-of-range days, which then get folded back.
+- A flyout is fixed once it is open: the column contents, whether a seconds column exists, and both button captions are all built inside OpenDropDown, so changing ShowSeconds, MinuteIncrement, ConfirmText or CancelText while it is showing only takes effect the next time it opens.
+- MinuteIncrement shapes the minutes column only, it never rewrites a value you assign: with a step of 15 the picked value can still be at :37, the column then highlights the largest slot at or below it (30), and the draft keeps :37 until you actually click one of the slots.
+- Opening the flyout with nothing picked seeds the draft from DateTime.Now, rounding the minute down onto the current step and dropping the seconds when the seconds column is off, so the highlighted entry is genuinely a selectable combination; with a value already picked, the draft starts from that value and is folded into the range the same way.
+- After every click and step the draft is written back into the flyout, so a day or time the range moved displays where it actually landed rather than on the cell you clicked.
+- The hour column is always 00–23 on a 24-hour clock and the seconds column 00–59, with the digits formatted using the current culture; with ShowSeconds off the committed value always carries zero seconds, so turn the column on if seconds matter.
+- Keyboard: Space, Enter, F4 and Down open the flyout, Esc closes it and discards the draft, and while it is closed Delete or Backspace clears the value — the same path as calling Clear(), which assigns null and therefore also raises DateTimeSelected. OpenDropDown() itself is a no-op while the flyout is already open or while Enabled is false.
+- The field is not a text box, so there is no typing path and the value can only come from the flyout; the right-hand 28 pixels are reserved for the glyph, which is drawn from the Fluent System Icons font embedded in the library (SymbolRegular.CalendarClock24) and needs no system font installed, and the focus border is suppressed while the flyout is open.
+- The text is rendered with DateFormat under the current culture and trimmed with an ellipsis, so a long pattern in a narrow field gets clipped. Assigning null or an empty DateFormat falls back to the default "g" rather than throwing, though a syntactically invalid custom pattern is not validated at assignment — it only surfaces when the value is rendered.

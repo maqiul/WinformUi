@@ -51,6 +51,7 @@
       <Item Type="WinformUi.Controls.FluentClock" />
       <Item Type="WinformUi.Controls.FluentFlipClock" />
       <Item Type="WinformUi.Controls.FluentCalendarWithClock" />
+      <Item Type="WinformUi.Controls.FluentDateTimePicker" />
       <Item Type="WinformUi.Controls.FluentColorPicker" />
     </ToolboxItems>
     <ToolboxItems UIFramework="WinForms" VSCategory="WinformUi 集合">
@@ -61,6 +62,7 @@
       <Item Type="WinformUi.Controls.FluentDataGridView" />
       <Item Type="WinformUi.Controls.FluentGridView" />
       <Item Type="WinformUi.Controls.FluentTreeGrid" />
+      <Item Type="WinformUi.Controls.FluentTimeline" />
     </ToolboxItems>
     <ToolboxItems UIFramework="WinForms" VSCategory="WinformUi 导航">
       <Item Type="WinformUi.Controls.FluentNavigationView" />
@@ -107,6 +109,8 @@
       <Item Type="WinformUi.Controls.FluentLoadingScreen" />
       <Item Type="WinformUi.Controls.FluentShield" />
       <Item Type="WinformUi.Controls.FluentTaskbarProgress" />
+      <Item Type="WinformUi.Controls.FluentEmptyState" />
+      <Item Type="WinformUi.Controls.FluentSkeleton" />
     </ToolboxItems>
     <ToolboxItems UIFramework="WinForms" VSCategory="WinformUi 展示">
       <Item Type="WinformUi.Controls.FluentCarousel" />
@@ -118,6 +122,7 @@
       <Item Type="WinformUi.Controls.FluentChatBubble" />
       <Item Type="WinformUi.Controls.FluentTag" />
       <Item Type="WinformUi.Controls.FluentTagContainer" />
+      <Item Type="WinformUi.Controls.FluentSparkline" />
     </ToolboxItems>
     <ToolboxItems UIFramework="WinForms" VSCategory="WinformUi 菜单">
       <Item Type="WinformUi.Controls.FluentMenuStrip" />

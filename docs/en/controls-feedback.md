@@ -1,6 +1,6 @@
 # Feedback and Progress Controls
 
-This chapter introduces the controls WinformUi uses to communicate status and results to the user: `FluentProgressBar`, `FluentProgressRing`, `FluentInfoBar`, `FluentBadge`, `FluentInfoBadge`, `FluentStepBar`, `FluentSnackbar`, `FluentErrorProvider`, `FluentLoadingScreen` and `FluentTaskbarProgress`. All types live in the `WinformUi.Controls` namespace and their colors follow the current `ApplicationThemeManager` theme automatically. The example code omits the `using` lines; when using it, import the `System`, `System.Drawing`, `System.Windows.Forms`, `WinformUi.Controls`, `WinformUi.Theming`, etc. namespaces.
+This chapter introduces the controls WinformUi uses to communicate status and results to the user: `FluentProgressBar`, `FluentProgressRing`, `FluentInfoBar`, `FluentBadge`, `FluentInfoBadge`, `FluentStepBar`, `FluentSnackbar`, `FluentErrorProvider`, `FluentLoadingScreen`, `FluentTaskbarProgress`, `FluentEmptyState` and `FluentSkeleton`. All types live in the `WinformUi.Controls` namespace and their colors follow the current `ApplicationThemeManager` theme automatically. The example code omits the `using` lines; when using it, import the `System`, `System.Drawing`, `System.Windows.Forms`, `WinformUi.Controls`, `WinformUi.Theming`, etc. namespaces.
 
 ## FluentProgressBar
 
@@ -660,3 +660,142 @@ _taskbar.State = TaskbarProgressState.Indeterminate;
 - Posting progress to a form that is closing no longer throws: the race where the form disappears
   between the handle check and the cross-thread marshal simply drops that one update, leaving later
   writes unaffected.
+
+## FluentEmptyState
+
+A Fluent empty-state placeholder: one large glyph (or a picture) with a title, a description and a row of actions, which stands in for the blank area of an empty list, grid or search result.
+
+### Properties
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| Title | string | "" | Head line, drawn bold at 13.5pt in the primary text color; `null` becomes the empty string, and an empty title collapses the whole row. |
+| Description | string | "" | Quieter body line under the title, body size, secondary text color, wrapped once it passes TextMaxWidth; empty collapses the whole row. |
+| Glyph | SymbolRegular | Box24 | Icon glyph drawn for the picture, taken from the built-in icon font; ignored while `Image` carries a bitmap. |
+| GlyphSize | int | 48 | Side of the glyph/picture square in DIP, clamped into [1, MaxGlyphSize=512]. |
+| Image | Image | null | Bitmap that replaces the glyph, scaled inside the GlyphSize square at its own proportion and centered; null falls back to the glyph. |
+| TextMaxWidth | int | 320 | Widest the title and description may run, in DIP, clamped into [1, MaxTextWidth=4096]. |
+
+### Events/Methods
+
+No public events of its own. The only public method is the overridden `GetPreferredSize`, which returns the height the whole block needs at the current width; the public constants `MaxGlyphSize` (512) and `MaxTextWidth` (4096) are the clamp ceilings. The class is marked `[DefaultProperty("Title")]`.
+
+### Example
+
+```csharp
+// Empty ticket queue: drop the action buttons in and they center as a group under the text
+var empty = new FluentEmptyState
+{
+    Size = new Size(320, 200),
+    Title = "No tickets yet",
+    Description = "Nothing matches this filter. Widen the date range, or create the first ticket for the queue."
+};
+var create = new FluentButton { Text = "Create ticket", AutoSize = true, Appearance = ControlAppearance.Primary };
+var reset = new FluentButton { Text = "Clear filters", AutoSize = true };
+create.Click += (s, e) => { /* TODO: create the ticket */ };
+reset.Click += (s, e) => { /* TODO: clear the filters */ };
+empty.Controls.Add(create);
+empty.Controls.Add(reset);
+Controls.Add(empty);
+
+// A lighter hint with only a glyph and a title: leave Controls empty and the action row collapses
+var hint = new FluentEmptyState
+{
+    Size = new Size(200, 150),
+    Glyph = SymbolRegular.Search24,
+    GlyphSize = 40,
+    Title = "No results"
+};
+```
+
+### Notes
+
+- The control derives from `Panel` and its child controls ARE the action row: `Controls.Add` the buttons directly and they get centered as one group under the text, 8 DIP apart (DPI-scaled), no extra `FlowLayoutPanel` to arrange by hand.
+- Hidden children take no slot: a button with `Visible = false` leaves no empty gap in the row, and the remaining buttons re-center as a group around their own widths.
+- Any segment left empty collapses its whole row: an empty or `null` title/description normalizes away and claims no height, so glyph-plus-title or even glyph-only is a complete look; with no visible children the action row takes no height either.
+- `Image` and `Glyph` are mutually exclusive: while a bitmap is set the glyph is never drawn and the two never stack; the bitmap keeps its own aspect ratio, fits inside the `GlyphSize` square and centers, so mismatched proportions leave letterboxing.
+- `GetPreferredSize` returns the height the whole block (picture, both text lines, action row) actually needs at the current width, so in a Docked or AutoSize container you can simply let the control pick its own height.
+- The whole block is vertically centered inside the control the same way the picture is, so a placeholder given more room than it needs does not cling to the top edge; when the content is taller than `Height`, the layout grows `Height` to what is needed.
+- Action centering sizes each child from the box it REALLY occupies rather than from `GetPreferredSize`: WinForms `AutoSize` is GrowOnly, so a button that started at the default 75 px keeps that width even when its text would fit in 64 — centering on the preferred size would look visibly off-center.
+- If an `AutoSize` child resizes itself while being placed, the re-entrant request is remembered and settled in a second arranging pass, so the child does not lose its placement.
+- When disabled, the text and glyph fade through an alpha path (alpha 115 blended over the background) and a bitmap goes through an alpha color matrix, so the picture dims along with the words instead of staying fully lit.
+- The glyph is drawn from the library's embedded Fluent System Icons font, so no system font install is needed anywhere; the constructor presets 320×180 and `TabStop = false`, so the placeholder itself never takes focus.
+
+## FluentSkeleton
+
+A Fluent skeleton placeholder: it draws the grey outline of the area the content will occupy and sweeps a highlight across it, so the layout reads as "content is coming here" instead of a spinning loader.
+
+### Properties
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| Shape | FluentSkeletonShape | Lines | Which silhouette is drawn; the three values are covered in the FluentSkeletonShape section below. |
+| Lines | int | 3 | How many text bars the Lines silhouette draws, clamped into [1, MaxLines=64]; ignored by Block and Circle. |
+| RowHeight | double | 14 | Thickness of one text bar in DIP, clamped into [4, MaxLength=512]. |
+| RowGap | double | 10 | Gap between rows in DIP, clamped into [0, MaxLength=512]; it is also the avatar-to-text gutter. |
+| CornerRadius | double | 4 | Corner radius of the bars and the block in DIP, clamped into [0, MaxLength=512]. |
+| ShowAvatar | bool | true | Whether the Lines silhouette draws the avatar disc at the left. |
+| AvatarSize | double | 40 | Diameter of the avatar disc in DIP, clamped into [8, MaxLength=512]. |
+| Animate | bool | true | Whether the highlight sweeps; off leaves a static silhouette. |
+| ShimmerPhase | double | — | Read-only position of the highlight (0 just off the left edge, 1 just off the right), driven by the internal timer; pinned at 0 while the timer is parked. |
+
+### Events/Methods
+
+No public events or methods of its own. The public surface is the overridden `GetPreferredSize`, the read-only `ShimmerPhase`, and the public constants `ShimmerSeconds` (1.6 seconds per sweep), `MaxLines` (64) and `MaxLength` (512). The class is marked `[DefaultProperty("Shape")]`.
+
+### Example
+
+```csharp
+// Three silhouettes side by side: a row, a picture block, an avatar disc
+var rowSkeleton = new FluentSkeleton { Size = new Size(240, 64) };
+var blockSkeleton = new FluentSkeleton
+{
+    Shape = FluentSkeletonShape.Block,
+    CornerRadius = 10,
+    Size = new Size(120, 84)
+};
+var avatarSkeleton = new FluentSkeleton
+{
+    Shape = FluentSkeletonShape.Circle,
+    Size = new Size(64, 64)
+};
+
+// A list row with no avatar, just two text bars
+var textSkeleton = new FluentSkeleton
+{
+    Lines = 2,
+    ShowAvatar = false,
+    Size = new Size(200, 44)
+};
+
+// When loading finishes, swap the placeholder for real content: hiding it stops the timer at once
+var loadButton = new FluentButton { Text = "Finish loading", AutoSize = true };
+loadButton.Click += (s, e) =>
+{
+    rowSkeleton.Visible = false;
+    loadedCard.Visible = true;
+};
+```
+
+### Notes
+
+- The silhouette color is the subtle tertiary fill token (`SubtleFillTertiary`) blended over the parent surface: in the light theme that sits only about 18 luminance units from the shell, deliberately quiet — the sweeping highlight, not the grey block, is what makes it read as loading.
+- The sweep is a timer advancing `ShimmerPhase` with a `ShimmerSeconds` = 1.6 s period, and the phase is computed from the UTC clock, so several skeletons on one page march in sync.
+- The timer runs only while all four conditions hold: the control is visible, its handle exists, `Animate` is on, and the OS "client area animation" setting (SPI_GETCLIENTAREAANIMATION) is enabled. A hidden or already-replaced skeleton costs no repaints, and users who switched animations off get a static silhouette.
+- The highlight band is mapped across the WHOLE control box instead of each shape separately, so several skeletons side by side show one wave crossing them rather than each flickering on its own; its peak alpha is capped at 90, so no theme can make it glare.
+- In the Lines silhouette the last text bar is intentionally only 2/3 as wide as the others so the block reads as a paragraph that has not finished; with a single row there is no shortening and it spans the full track.
+- `RowGap` pulls double duty as the gutter between the avatar disc and the text bars; setting it to 0 does not let them touch — a 4 DIP (DPI-scaled) minimum gutter is kept.
+- The bars' corner radius is capped at half the row height, however large `CornerRadius` is: a fat row becomes a capsule, never a bulge outside its own band; the Block shape's radius is not capped this way.
+- The clamps all have their own floors: `Lines` into [1, 64], `RowHeight` into [4, 512], `RowGap` and `CornerRadius` into [0, 512], `AvatarSize` into [8, 512]; a NaN falls back to that property's default and infinities clamp to the bound.
+- `GetPreferredSize`: Lines wants 240 DIP wide and exactly the height the row stack needs (never less than the avatar disc); Block and Circle both want 120×120; the constructor presets 240×64.
+- Disabled switches the fill token from the tertiary one to `SubtleFillDisabled`; the row stack and the avatar disc are vertically centered inside the control, so extra height does not leave the silhouette clinging to the top.
+
+## FluentSkeletonShape
+
+The enum `FluentSkeleton.Shape` takes (defined in `WinformUi.Controls`), deciding which silhouette the placeholder draws:
+
+| Value | Meaning |
+| --- | --- |
+| Lines | An avatar disc at the left plus a few text bars, for a list row or a paragraph. |
+| Block | One rounded rectangle, for a card, a picture or a whole content block. |
+| Circle | A plain disc, for an avatar or an icon slot. |

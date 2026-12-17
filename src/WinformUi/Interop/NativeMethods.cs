@@ -117,6 +117,26 @@ namespace WinformUi.Interop
 
         /// <summary>System backdrop (Mica/Acrylic) requires Windows 11 22H2 (build 22621).</summary>
         public static bool SupportsSystemBackdrop => OsVersion.Major >= 10 && OsVersion.Build >= 22621;
+
+        public const int SPI_GETCLIENTAREAANIMATION = 0x100B;
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SystemParametersInfo(int action, uint param, ref bool v, uint flags);
+
+        /// <summary>Whether the shell is set to animate controls; off means sweep animations should stay still.</summary>
+        public static bool ClientAreaAnimation
+        {
+            get
+            {
+                bool enabled = true;
+                if (!SystemParametersInfo(SPI_GETCLIENTAREAANIMATION, 0u, ref enabled, 0u))
+                {
+                    return true;
+                }
+
+                return enabled;
+            }
+        }
     }
 
     internal static class DwmApi

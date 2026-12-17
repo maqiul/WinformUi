@@ -1,6 +1,6 @@
 # 日期、时间与颜色控件参考
 
-本文档覆盖 WinformUi 中日期/时间/颜色相关的八个控件:`FluentCalendar`、`FluentCalendarDatePicker`、`FluentDatePicker`、`FluentTimePicker`、`FluentClock`、`FluentFlipClock`、`FluentCalendarWithClock`、`FluentColorPicker`。全部位于命名空间 `WinformUi.Controls`,随 `ApplicationThemeManager` 的主题(浅色/深色/强调色)自动换肤。属性、事件与默认值均以源码为准,示例片段可直接放入窗体或页面代码中(需自行引入 `System`、`System.Drawing`、`System.Windows.Forms`、`WinformUi.Controls`、`WinformUi.Theming` 等命名空间)。
+本文档覆盖 WinformUi 中日期/时间/颜色相关的九个控件:`FluentCalendar`、`FluentCalendarDatePicker`、`FluentDatePicker`、`FluentTimePicker`、`FluentClock`、`FluentFlipClock`、`FluentCalendarWithClock`、`FluentColorPicker`、`FluentDateTimePicker`。全部位于命名空间 `WinformUi.Controls`,随 `ApplicationThemeManager` 的主题(浅色/深色/强调色)自动换肤。属性、事件与默认值均以源码为准,示例片段可直接放入窗体或页面代码中(需自行引入 `System`、`System.Drawing`、`System.Windows.Forms`、`WinformUi.Controls`、`WinformUi.Theming` 等命名空间)。
 
 ## FluentCalendar
 
@@ -378,3 +378,70 @@ Controls.Add(state);
 - 十六进制输入框接受 `#RRGGBB` 或 `RRGGBB`(6 位),在失去焦点或按回车时提交;非法输入会回退为当前颜色文本。
 - 拖动过程中 ColorChanged 会高频触发,若处理逻辑较重建议自行节流。
 - 控件被压到极窄极矮时,光谱与明度矩形仍保有至少 1 像素的宽高:把指针位置换算成色相/饱和度/明度的除法永远有真实的分母,绘制不会在零宽矩形上失败。
+
+## FluentDateTimePicker
+
+日期加时间输入框:外壳按格式串显示当前值,右侧一枚日历图标;点击弹出浮层,左边是月历,右边是时/分(可选秒)步进列,底部是确定与取消两个按钮。它是能直接放进表单行的紧凑形态,与需要整块内嵌的 `FluentCalendarWithClock` 形态不同。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| SelectedDateTime | DateTime? | null | 已选的日期与时间,为空表示没选过、显示占位文本。赋值会先折进 [MinDate, MaxDate],折回后与当前值相同则直接返回、不发事件。属性的默认成员,但在属性面板中隐藏且不参与设计器序列化,只能在代码里设。 |
+| PlaceholderText | string | "Pick a date and time" | 未选值时显示的占位文本,标记为可本地化;赋 null 按空串处理。 |
+| DateFormat | string | "g" | 渲染值用的格式串,"g" 即当前文化的短日期加短时间,按当前文化格式化。赋 null 或空串自动回到 "g"。 |
+| MinDate | DateTime? | null | 最早可选的日期与时间;为空表示下端开放。赋值当场就把已选值折进新范围(值真变了才发事件)。 |
+| MaxDate | DateTime? | null | 最晚可选的日期与时间;为空表示上端开放。区间交叉(MinDate 晚于 MaxDate)时值一律折到 MaxDate。 |
+| ShowSeconds | bool | false | 浮层是否带秒列;关闭时既没有秒列,提交出去的值秒也归零。 |
+| MinuteIncrement | int | 1 | 分钟列的档位间隔,例如 15 得到 00 / 15 / 30 / 45;赋值夹到 [1, 60]。 |
+| ConfirmText | string | "OK" | 提交按钮的标题,可本地化;赋 null 按空串处理。 |
+| CancelText | string | "Cancel" | 放弃按钮的标题,可本地化;赋 null 按空串处理。 |
+
+### 事件
+
+| 事件 | 说明 |
+| --- | --- |
+| DateTimeSelected | 值发生变化时触发:点确定提交草稿、代码赋 SelectedDateTime、调用 Clear(),以及 MinDate/MaxDate 收紧把已选值折回区间。取消或点别处关掉浮层不触发;折回后值没变也不触发。 |
+
+### 示例
+
+```csharp
+var picked = new FluentDateTimePicker { Width = 240, DateFormat = "yyyy-MM-dd HH:mm" };
+picked.MinDate = DateTime.Today;
+picked.MaxDate = DateTime.Today.AddDays(30);
+picked.MinuteIncrement = 5;
+picked.PlaceholderText = "选择日期时间";
+
+var state = new FluentLabel { Text = "未选择", AutoSize = true };
+picked.DateTimeSelected += (s, e) => state.Text = picked.SelectedDateTime.HasValue
+    ? picked.SelectedDateTime.Value.ToString("F") : "未选择";
+
+// 代码赋值同样触发 DateTimeSelected;越界的值会被当场折进区间
+picked.SelectedDateTime = DateTime.Today.AddHours(14);
+
+var open = new FluentButton { Text = "打开", AutoSize = true };
+open.Click += (s, e) => picked.OpenDropDown();
+var clear = new FluentButton { Text = "清空", AutoSize = true };
+clear.Click += (s, e) => picked.Clear();
+
+Controls.Add(picked);
+Controls.Add(state);
+Controls.Add(open);
+Controls.Add(clear);
+```
+
+### 备注
+
+- 默认尺寸 240×32,TabStop=true;浮层左侧是一张 280×292 的 `FluentCalendar`,右侧是每列 56 宽、236 高的时/分两列(开秒后三列),客户区约 408×338,带秒列约 468×338。浮层由内部 `FluentPopupForm` 承载,控件 Dispose 时自动关闭,位置贴锚点下方、放不下时翻到上方并整体收进工作区。
+- 浮层改的是草稿:点一天、拨一列都只挪草稿,字段仍旧显示旧值。只有点确定才提交;点取消、按 Esc、或点到别处让浮层失焦关闭,草稿整个丢弃,一个事件都不发。
+- 确定做的事就是把草稿赋给 SelectedDateTime,所以一次提交恰好触发一次 DateTimeSelected;草稿最终与当前值相同(例如打开后什么都没动就点确定)时,赋值被提前吞掉,不触发。
+- 折进区间的顺序是先折"天"再折"时刻":越过上界的值先被挪到 MaxDate 那一天并保留原时刻,只有时刻仍晚于 MaxDate 时才贴到 MaxDate 本身;越过下界的值同理先落到 MinDate 那天,时刻不低于 MinDate 就原样保留。于是一个远处的日期配上区间内的时刻,折回来仍是那天那个时刻,而不是被钉死在区间端点上。MinDate 晚于 MaxDate 的交叉区间一律折到 MaxDate。
+- MinDate/MaxDate 一改就重算已选值:区间在你脚下收紧时,越界值当场被折回端点并触发 DateTimeSelected。这两个边界只约束提交的结果,浮层里的月份照样能翻出区间、区外的日期照样能点,只是点完会被折回来。
+- 浮层一旦打开就定型了:列的取值、有没有秒列、确定与取消的标题都在 OpenDropDown 里一次建好,浮层开着时改 ShowSeconds、MinuteIncrement、ConfirmText、CancelText 都只影响下一次打开。
+- MinuteIncrement 只塑形分钟列,不会重写你赋进去的值:档位设成 15 之后 SelectedDateTime 依然可以是 :37,此时列上高亮的是不大于它的最近一档(30),草稿也继续带着 37,直到你去点分钟列的某一格。
+- 没选过值时打开浮层,草稿以 DateTime.Now 起头,分钟向下对齐到档位、秒在关闭秒列时归零,保证列上高亮的那一格确实是可选的组合;已经有值时草稿从该值起头,同样做一次折区间。
+- 每次点选与步进之后草稿会被回写到浮层上:区间挪动过的结果按它真正落下的位置显示日历高亮和列选中,而不是停在你点下去的那一格。
+- 小时列固定 00–23(24 小时制),秒列 00–59,列内文字按当前文化格式化;ShowSeconds=false 时提交出去的值秒恒为 0,想要真实秒请开秒列。
+- 键盘:Space、Enter、F4、Down 打开浮层,Esc 关闭并丢弃草稿,浮层没打开时 Delete 或 Backspace 清空当前值——等价于调用 Clear(),走的都是赋 null 这条路,同样触发 DateTimeSelected。OpenDropDown() 在浮层已开或 Enabled=false 时是空操作。
+- 字段本身不是文本框,没有键盘输入通路,值只能从浮层里选出来;右侧 28 像素留给图标,图标取自库内嵌的 Fluent System Icons 字体(SymbolRegular.CalendarClock24),不依赖系统装了什么字体,浮层打开期间字段不再描焦点框。
+- 显示文本按当前文化用 DateFormat 渲染,超宽时以省略号截断:格式串给得长、控件又窄,值就会被裁。DateFormat 赋 null 或空串退回默认 "g" 而非抛异常,但语法本身不合法的自定义格式串不会在赋值时被校验,问题要等到渲染值的那一刻才暴露。

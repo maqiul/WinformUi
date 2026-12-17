@@ -1,6 +1,6 @@
 # Widgets Reference
 
-This document covers fifteen widgets in WinformUi: the eight basic widgets — `FluentIcon` (symbol/image icon renderer), `FluentPictureBox` (rounded-corner picture box), `FluentCodeBlock` (syntax-highlighted code block), `FluentRichTextBox` (Fluent rich-text editing/read-only box), `FluentScrollBar` (thin dynamic scrollbar), `FluentToolStrip` (themed toolbar), `FluentNotifyIcon` (tray icon component), and `FluentToast` (in-app floating notification) — plus seven media/presentation controls: `FluentGifImage` (animated image host), `FluentCompareSlider` (before/after comparison slider), `FluentPreviewSlider` (scrub slider with frame preview), `FluentCarousel` (slide show), `FluentCoverFlow` (cover flow), `FluentCoverView` (cover gallery), and `FluentChatBubble` (chat bubble). All live in the `WinformUi.Controls` namespace; theme colors automatically reskin with the current palette of `ApplicationThemeManager`. Every control that subscribes to theme changes establishes the subscription when its handle is created and releases it in `Dispose`. Properties, events, and default values are all taken from the source code; the example snippets below omit `using` lines and can be dropped directly into form or page code.
+This document covers sixteen widgets in WinformUi: the eight basic widgets — `FluentIcon` (symbol/image icon renderer), `FluentPictureBox` (rounded-corner picture box), `FluentCodeBlock` (syntax-highlighted code block), `FluentRichTextBox` (Fluent rich-text editing/read-only box), `FluentScrollBar` (thin dynamic scrollbar), `FluentToolStrip` (themed toolbar), `FluentNotifyIcon` (tray icon component), and `FluentToast` (in-app floating notification) — plus eight media/presentation controls: `FluentGifImage` (animated image host), `FluentCompareSlider` (before/after comparison slider), `FluentPreviewSlider` (scrub slider with frame preview), `FluentCarousel` (slide show), `FluentCoverFlow` (cover flow), `FluentCoverView` (cover gallery), `FluentChatBubble` (chat bubble), and `FluentSparkline` (sparkline). All live in the `WinformUi.Controls` namespace; theme colors automatically reskin with the current palette of `ApplicationThemeManager`. Every control that subscribes to theme changes establishes the subscription when its handle is created and releases it in `Dispose`. Properties, events, and default values are all taken from the source code; the example snippets below omit `using` lines and can be dropped directly into form or page code.
 
 ## FluentIcon
 
@@ -966,3 +966,100 @@ Controls.Add(withImage);
 - Text is measured with `TextRenderer` word-breaking; the picture is drawn by plain aspect scaling with no independent corner clipping. Setting `Image` back to null shrinks and stops drawing it automatically.
 - The control does not own the `Image`; the caller disposes it. Theme reskinning is handled by the base-class subscription.
 - Assigning `Placement` its current value returns immediately — no relayout, no repaint, no size change; a real change re-measures the content for the new orientation and refreshes the control, so property blocks that re-apply every value are safe.
+
+## FluentSparkline
+
+A sparkline: a run of numbers drawn as a line, an area, or columns, small enough to sit in a table cell or the corner of a stat card, where it answers a single question — where is this series heading. The vertical axis follows the data by default; pin it and the sparklines in one column finally become comparable.
+
+### Properties
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| Kind | FluentSparklineKind | Line | How the series is plotted: a line reads direction, an area reads magnitude, columns read a discrete comparison. |
+| ItemsSource | IEnumerable | null | The numeric series, or the objects a `ValuePath` reads numbers off. DefaultProperty; Browsable=false, so the designer does not serialize it. |
+| ValuePath | string | "" | Dotted property path to the numeric member of each entry (for example `Metrics.Load`); left empty, the entry itself has to be the number. |
+| Minimum | double | NaN | Lower axis bound; NaN (the default) lets the data decide, and assigning NaN or an infinity returns it to automatic. Browsable=false. |
+| Maximum | double | NaN | Upper axis bound, same rules as `Minimum`. Browsable=false. |
+| StrokeColor | Color | Color.Empty | Line color and column fill; Empty takes the trend color, which is the accent, or the up/down color when `AutoTrendColor` is on. |
+| FillColor | Color | Color.Empty | Used by the area plot only; Empty washes the line color out to roughly 18 percent opacity and fills down to the bottom of the plot. |
+| AutoTrendColor | bool | false | Colors the line by the first-to-last delta: rising green, falling red, flat accent; an explicit `StrokeColor` wins over it. |
+| StrokeThickness | float | 2 | Line width in DIP, clamped to [0.5, 24]; NaN restores 2. The column plot only feels the insets the width costs it. |
+| ColumnGap | float | 2 | Gap between columns in DIP, clamped to [0, 64]; NaN restores 2. |
+| CornerRadius | float | 1.5 | Column corner radius in DIP, clamped to [0, 16], and further capped at half the bar width. |
+| HighlightLast | bool | true | The line and area plots ring the last point — the "now"; the column plot draws no dot, yet still pays the inset reserved for it. |
+| PointCount | int | — | Read-only; how many points were actually plotted, excluding entries that yielded no finite value. |
+
+`FluentSparklineKind` enum:
+
+| Member | Description |
+| --- | --- |
+| Line | A single polyline: the least space, reads the direction. |
+| Area | The polyline filled down to the baseline: reads the magnitude. |
+| Column | One bar per point: reads a discrete comparison, with bars growing up and down from the zero line. |
+
+Public constants (all in DIP): `MaxPointCount = 4096`, `MinStrokeThickness = 0.5f`, `MaxStrokeThickness = 24f`, `MaxColumnGap = 64f`, `MaxCornerRadius = 16f`. The control cannot take focus, and its default and preferred size are both 160×40.
+
+### Methods
+
+| Method | Description |
+| --- | --- |
+| GetPreferredSize(Size) | Overridden to always return 160×40, independent of series length or content; place and size the control through a layout container or an explicit `Size`. |
+
+### Example
+
+```csharp
+// Corner of a stat card: plain numbers in, color follows the trend
+var readings = new List<double> { 12, 18, 9, 24, 21, 30, 27, 35, 33, 41 };
+var card = new FluentSparkline
+{
+    Kind = FluentSparklineKind.Area,
+    ItemsSource = readings,
+    AutoTrendColor = true,
+    Size = new Size(180, 48),
+    Location = new Point(12, 12)
+};
+
+// A table column: the entries are objects, so ValuePath names the numeric member and pinned bounds make the row comparable
+var rows = new[]
+{
+    new { Name = "web-01", Load = 10.4 },
+    new { Name = "web-02", Load = 22.8 },
+    new { Name = "web-03", Load = 18.1 },
+    new { Name = "web-04", Load = 31.6 },
+    new { Name = "web-05", Load = 27.3 }
+};
+var cell = new FluentSparkline
+{
+    Kind = FluentSparklineKind.Column,
+    ItemsSource = rows,
+    ValuePath = "Load",
+    Minimum = 0,
+    Maximum = 100,
+    ColumnGap = 1f,
+    HighlightLast = false,
+    Size = new Size(120, 32),
+    Location = new Point(12, 72)
+};
+
+// Appending live: swap in an observable collection so adds and removes repaint
+var live = new System.Collections.ObjectModel.ObservableCollection<double>(readings);
+card.ItemsSource = live;
+
+Controls.Add(card);
+Controls.Add(cell);
+```
+
+### Notes
+
+- Reading a number goes through one shared `TryToDouble` path: a `double` is taken as is, a string is parsed as an invariant-culture float, and everything else goes through `Convert.ToDouble`; an entry that yields no finite number (null, a non-numeric string, NaN, ±infinity) is skipped on its own and never drags its neighbours with it, so one bad row cannot tear the line.
+- `ValuePath` walks public instance properties segment by segment: a missing member, an unreadable one, or a getter that throws makes that single entry unreadable and it is skipped silently — the exception never reaches the caller.
+- Beyond `MaxPointCount` (4096) entries the series is capped at the first 4096 finite values and the rest of the source is not enumerated; `PointCount` therefore saturates at 4096.
+- When you pin the bounds with `Maximum <= Minimum` — or when the series is simply flat — the control opens one grid of room around the center line instead of dividing by zero, and the plot lands dead center vertically. Zero entries paint nothing; a single entry paints at the horizontal center.
+- Values outside pinned bounds are not clamped: they are mapped linearly outside the plot area and then clipped by the control box. That is exactly what keeps a column of sparklines comparable, and the price is a spike that can get its top cut off.
+- Column bars are measured from the zero line, which is where 0 falls on the axis inside the plot (clamped to an edge when it falls outside), so a series that crosses zero draws bars in both directions. Bar width = (plot width − gap × (n−1)) / n with a 1-pixel floor, so a squeezed control or a dense series still paints a hairline row instead of throwing; bar corner radius is additionally capped at half the bar width.
+- The `HighlightLast` dot has a radius of 1.6 × line width, and the plot insets reserve that whole radius (they drop back to half a width when the highlight is off), so the ring is never bitten off at the box edge. Line caps and joins are round.
+- The area fill defaults to the line color blended over the parent at about 46/255 (≈18 percent) opacity; an explicit `FillColor` is blended over the parent the same way, and the filled region always closes to the bottom of the plot rather than to the zero line.
+- Only an observable source shows its edits: replacing `ItemsSource` repaints immediately, while mutating a `List<T>` in place does not — re-assign it or call `Invalidate()`. A source implementing `INotifyCollectionChanged` is subscribed while it stays assigned and unsubscribed in `Dispose`.
+- Stroke width, column gap, corner radius, and insets are all recorded in DIP and multiplied by the control's DPI at paint time, so the proportions on a high-DPI screen match 96 DPI exactly.
+- Where the colors come from: with an empty `StrokeColor` the plot takes `Palette.SystemAccentColorPrimary`; with `AutoTrendColor` on, a last value above the first takes `Palette.SystemFillSuccess`, below takes `Palette.SystemFillCritical`, and equal keeps the accent.
+- The constructor sets `TabStop = false` and clears `ControlStyles.Selectable`, so the control never joins the Tab order or handles keys; theme reskinning is handled by the base-class subscription, and the control exposes no events of its own.

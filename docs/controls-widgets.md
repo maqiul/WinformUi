@@ -1,6 +1,6 @@
 # 小组件参考
 
-本文档覆盖 WinformUi 中的十五个小组件:八个基础小组件——`FluentIcon`(符号/图片图标呈现器)、`FluentPictureBox`(圆角图片框)、`FluentCodeBlock`(语法高亮代码块)、`FluentRichTextBox`(Fluent 富文本编辑/只读框)、`FluentScrollBar`(细长动态滚动条)、`FluentToolStrip`(主题化工具栏)、`FluentNotifyIcon`(托盘图标组件)与 `FluentToast`(应用内浮动通知);以及七个媒体/展示类控件——`FluentGifImage`(动图容器)、`FluentCompareSlider`(前后对比滑块)、`FluentPreviewSlider`(拖动预览滑块)、`FluentCarousel`(轮播)、`FluentCoverFlow`(封面流)、`FluentCoverView`(封面墙)与 `FluentChatBubble`(聊天气泡)。全部位于命名空间 `WinformUi.Controls`,主题色随 `ApplicationThemeManager` 的当前调色板自动换肤;凡订阅主题的控件均在句柄创建时建立订阅、在 `Dispose` 中释放。属性、事件与默认值均以源码为准,以下示例片段均省略 `using` 行,可直接放入窗体或页面代码中。
+本文档覆盖 WinformUi 中的十六个小组件:八个基础小组件——`FluentIcon`(符号/图片图标呈现器)、`FluentPictureBox`(圆角图片框)、`FluentCodeBlock`(语法高亮代码块)、`FluentRichTextBox`(Fluent 富文本编辑/只读框)、`FluentScrollBar`(细长动态滚动条)、`FluentToolStrip`(主题化工具栏)、`FluentNotifyIcon`(托盘图标组件)与 `FluentToast`(应用内浮动通知);以及八个媒体/展示类控件——`FluentGifImage`(动图容器)、`FluentCompareSlider`(前后对比滑块)、`FluentPreviewSlider`(拖动预览滑块)、`FluentCarousel`(轮播)、`FluentCoverFlow`(封面流)、`FluentCoverView`(封面墙)、`FluentChatBubble`(聊天气泡)与 `FluentSparkline`(迷你趋势图)。全部位于命名空间 `WinformUi.Controls`,主题色随 `ApplicationThemeManager` 的当前调色板自动换肤;凡订阅主题的控件均在句柄创建时建立订阅、在 `Dispose` 中释放。属性、事件与默认值均以源码为准,以下示例片段均省略 `using` 行,可直接放入窗体或页面代码中。
 
 ## FluentIcon
 
@@ -966,3 +966,100 @@ Controls.Add(withImage);
 - 文本用 `TextRenderer` 断词测量;图片直接等比缩放绘制,没有独立圆角;把 `Image` 置回 null 会自动收缩尺寸并停止绘制。
 - 控件不拥有 `Image`,赋入的图片由调用方释放;主题换肤由基类订阅负责。
 - `Placement` 赋成当前值时直接返回,不重排、不重绘、尺寸也不动;朝向真正改变时会按新方向重新测量内容并刷新尺寸,批量刷新属性的代码可以放心重复赋值。
+
+## FluentSparkline
+
+迷你趋势图:把一串数字画成折线、面积或柱子,小得能塞进表格单元或状态卡的角落,只回答一个问题——这条曲线在往哪走。纵轴默认跟着数据走,钉住上下界后同一列里的若干条曲线才彼此可比。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Kind | FluentSparklineKind | Line | 画法:折线看方向、面积看体量、柱子看离散对比。 |
+| ItemsSource | IEnumerable | null | 数值序列,或配合 `ValuePath` 取数的对象序列。DefaultProperty;标记 Browsable=false,设计器不序列化。 |
+| ValuePath | string | "" | 从每个条目上取数值的点号属性路径(如 `Metrics.Load`);留空表示条目本身就是数值。 |
+| Minimum | double | NaN | 纵轴下界;NaN(默认)由数据最值决定,赋 NaN/无穷即回到自动。Browsable=false。 |
+| Maximum | double | NaN | 纵轴上界,规则同 `Minimum`。Browsable=false。 |
+| StrokeColor | Color | Color.Empty | 折线颜色与柱子填充;Empty 取趋势色,即主色,或在 `AutoTrendColor` 开启时按涨跌取色。 |
+| FillColor | Color | Color.Empty | 仅面积画法使用;Empty 把线色稀释成约 18% 不透明度的底色铺到绘图区底边。 |
+| AutoTrendColor | bool | false | 按首末差取线色:升=成功绿、降=危险红、平=主色;显式 `StrokeColor` 优先于它。 |
+| StrokeThickness | float | 2 | 线宽(DIP),钳制 [0.5, 24],赋 NaN 回落 2;柱子画法只受它带来的内缩留白影响。 |
+| ColumnGap | float | 2 | 柱间距(DIP),钳制 [0, 64],赋 NaN 回落 2。 |
+| CornerRadius | float | 1.5 | 柱子圆角半径(DIP),钳制 [0, 16],实际还会被半根柱宽截断。 |
+| HighlightLast | bool | true | 折线与面积画法在末点(也就是"现在")画强调圆点,柱子画法不画点但仍按圆点半径预留内缩。 |
+| PointCount | int | — | 只读;真正画出来的点数,读不出有限数值的条目不计入。 |
+
+`FluentSparklineKind` 枚举:
+
+| 成员 | 说明 |
+| --- | --- |
+| Line | 单条折线:占位最小,读方向。 |
+| Area | 折线向下填充到基线:读体量。 |
+| Column | 每点一根柱子:读离散对比,柱子以 0 基线为准上下生长。 |
+
+公开常量(均为 DIP):`MaxPointCount = 4096`、`MinStrokeThickness = 0.5f`、`MaxStrokeThickness = 24f`、`MaxColumnGap = 64f`、`MaxCornerRadius = 16f`。控件不可聚焦,默认尺寸与首选尺寸同为 160×40。
+
+### 方法
+
+| 方法 | 说明 |
+| --- | --- |
+| GetPreferredSize(Size) | 重写为恒返回 160×40,不随序列长度或内容变化;摆布位置与大小请交给布局容器或显式 `Size`。 |
+
+### 示例
+
+```csharp
+// 状态卡角落:序列直接给数值,颜色随涨跌
+var readings = new List<double> { 12, 18, 9, 24, 21, 30, 27, 35, 33, 41 };
+var card = new FluentSparkline
+{
+    Kind = FluentSparklineKind.Area,
+    ItemsSource = readings,
+    AutoTrendColor = true,
+    Size = new Size(180, 48),
+    Location = new Point(12, 12)
+};
+
+// 表格里的一列:条目是对象,用 ValuePath 指出数值成员,并钉住同一根轴以便横向比较
+var rows = new[]
+{
+    new { Name = "web-01", Load = 10.4 },
+    new { Name = "web-02", Load = 22.8 },
+    new { Name = "web-03", Load = 18.1 },
+    new { Name = "web-04", Load = 31.6 },
+    new { Name = "web-05", Load = 27.3 }
+};
+var cell = new FluentSparkline
+{
+    Kind = FluentSparklineKind.Column,
+    ItemsSource = rows,
+    ValuePath = "Load",
+    Minimum = 0,
+    Maximum = 100,
+    ColumnGap = 1f,
+    HighlightLast = false,
+    Size = new Size(120, 32),
+    Location = new Point(12, 72)
+};
+
+// 实时追加:换成可观察集合,增删元素即重绘
+var live = new System.Collections.ObjectModel.ObservableCollection<double>(readings);
+card.ItemsSource = live;
+
+Controls.Add(card);
+Controls.Add(cell);
+```
+
+### 备注
+
+- 取数走统一的 `TryToDouble`:`double` 直接用,字符串按不变文化(invariant)浮点解析,其余类型走 `Convert.ToDouble`;凡读不出有限数值的条目(null、非数字字符串、NaN、±∞)只跳过它自己,不会牵连同行的其他点,所以一行坏数据撕不破折线。
+- `ValuePath` 逐段查找公共实例属性:任一段不存在、不可读或 getter 抛异常,本条目就当作取不到值被静默跳过,异常不会传到调用方。
+- 条目多于 `MaxPointCount`(4096)时只取前 4096 个有限数值,之后的条目不再遍历;`PointCount` 因此封顶在 4096。
+- 钉轴时若 `Maximum <= Minimum`(或序列本身是平线),控件绕中线撑开一格空间来画,而不是除零;此时曲线落在垂直正中。0 个条目直接不画,1 个条目画在水平正中。
+- 超出钉住范围的数值不会被钳制:它们被线性映射到绘图区之外,再由控件边界裁掉。这正是让一列 sparkline 彼此可比的机制,代价是尖峰可能被削顶。
+- 柱状画法从 0 基线量起,基线是轴上 0 在绘图区内落点(越界则贴到边),因此跨零序列会朝上下两个方向长柱;柱宽 = (绘图区宽 − 柱间距 ×(n−1))/n 且最小保底 1 像素,所以控件被压得再窄、序列再密,也只是画成发丝宽的一排,不会抛异常。柱圆角还会再被半根柱宽截断。
+- `HighlightLast` 的圆点半径为 1.6×线宽,绘图区的内缩按整个半径预留(关掉后回落到半线宽),圆点因此不会被盒子边缘咬掉。折线端点与拐角都是圆帽、圆角连接。
+- 面积画法的填充默认是把线色以约 46/255(≈18%)不透明度混到父背景上;`FillColor` 显式赋值后同样先与父背景混合再铺,区域始终闭合到绘图区底边而不是 0 线。
+- 集合变化只有可观察源才看得见:替换 `ItemsSource` 立即重绘;原地改 `List<T>` 的内容不会触发重绘,得重新赋一次或自行 `Invalidate()`。实现 `INotifyCollectionChanged` 的源在赋值期间被订阅,`Dispose` 时退订。
+- 线宽、柱间距、圆角、内缩全部按 DIP 记录、绘制时乘控件 DPI 缩放,高分屏下比例关系与 96 DPI 完全一致。
+- 配色来源:`StrokeColor` 为空时取 `Palette.SystemAccentColorPrimary`,`AutoTrendColor` 开启后末值高于首值取 `Palette.SystemFillSuccess`、低于取 `Palette.SystemFillCritical`、相等仍取主色。
+- 构造时 `TabStop = false` 并关闭 `ControlStyles.Selectable`,不参与 Tab 与键盘;主题换肤由基类订阅负责,控件本身不暴露任何事件。

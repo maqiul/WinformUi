@@ -115,6 +115,41 @@ namespace WinformUi.Gallery
             };
             codeRow.Controls.Add(code);
             codeRow.Controls.Add(xaml);
+
+            AddSection("FluentSparkline");
+            AddDescription("A tiny plot that fits a table cell or a stat card: line, area or columns, with the last point ringed.");
+            var sparkRow = AddRow();
+            var readings = new List<object> { 12, 18, 9, 24, 21, 30, 27, 35, 33, 41 };
+            sparkRow.Controls.Add(WithMargin(new FluentSparkline { Kind = FluentSparklineKind.Line, ItemsSource = readings, Size = new Size(180, 48) }, 12));
+            sparkRow.Controls.Add(WithMargin(new FluentSparkline { Kind = FluentSparklineKind.Area, ItemsSource = readings, Size = new Size(180, 48) }, 12));
+            sparkRow.Controls.Add(WithMargin(new FluentSparkline { Kind = FluentSparklineKind.Column, ItemsSource = readings, Size = new Size(180, 48) }, 12));
+
+            var sparkRow2 = AddRow();
+            var falling = new List<object> { 40, 36, 38, 29, 25, 22, 18, 12 };
+            sparkRow2.Controls.Add(WithMargin(new FluentSparkline { ItemsSource = falling, AutoTrendColor = true, Size = new Size(180, 48) }, 12));
+            sparkRow2.Controls.Add(WithMargin(new FluentSparkline
+            {
+                ItemsSource = readings,
+                Minimum = 0,
+                Maximum = 100,
+                StrokeThickness = 3f,
+                HighlightLast = true,
+                StrokeColor = Color.MediumSeaGreen,
+                Size = new Size(180, 48)
+            }, 12));
+            // Observable, because the sparkline only redraws on a change it is told about.
+            var liveSource = new System.Collections.ObjectModel.ObservableCollection<object> { 6, 9, 7, 12, 10, 14 };
+            var live = new FluentSparkline { Kind = FluentSparklineKind.Area, ItemsSource = liveSource, Size = new Size(180, 48) };
+            sparkRow2.Controls.Add(WithMargin(live));
+            var liveState = WithMargin(new FluentLabel { Text = "Points: 6", AutoSize = true });
+            var grow = new Timer { Interval = 900 };
+            grow.Tick += (s, e) =>
+            {
+                liveSource.Add((liveSource.Count * 7 % 30) + 4);
+                liveState.Text = "Points: " + liveSource.Count + " / drawn " + live.PointCount;
+            };
+            grow.Start();
+            sparkRow2.Controls.Add(liveState);
         }
 
         private static Bitmap MakeSwatch(Color color)

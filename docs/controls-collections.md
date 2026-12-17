@@ -1,6 +1,6 @@
 # 集合与数据控件参考
 
-本文档覆盖 WinformUi 中集合/数据展示相关的八个控件:`FluentListBox`、`FluentCheckedListBox`、`FluentListView`、`FluentTreeView`(含节点类 `FluentTreeNode`)、`FluentDataGridView`,以及双列互选的 `FluentTransfer`、页码导航条 `FluentPagination` 和反射式属性编辑网格 `FluentPropertyGrid`。全部位于命名空间 `WinformUi.Controls`,随 `ApplicationThemeManager` 的主题自动换肤。属性、事件与默认值均以源码为准,示例片段可直接放入窗体或页面代码中(需自行引入 `System`、`System.Drawing`、`System.Windows.Forms`、`WinformUi.Controls`、`WinformUi.Theming` 等命名空间)。
+本文档覆盖 WinformUi 中集合/数据展示相关的九个控件:`FluentListBox`、`FluentCheckedListBox`、`FluentListView`、`FluentTreeView`(含节点类 `FluentTreeNode`)、`FluentDataGridView`,以及双列互选的 `FluentTransfer`、页码导航条 `FluentPagination`、反射式属性编辑网格 `FluentPropertyGrid` 和垂直时间线 `FluentTimeline`(含条目类 `FluentTimelineItem`)。全部位于命名空间 `WinformUi.Controls`,随 `ApplicationThemeManager` 的主题自动换肤。属性、事件与默认值均以源码为准,示例片段可直接放入窗体或页面代码中(需自行引入 `System`、`System.Drawing`、`System.Windows.Forms`、`WinformUi.Controls`、`WinformUi.Theming` 等命名空间)。
 
 ## FluentListBox
 
@@ -782,3 +782,166 @@ grid.SelectProperty("ZoomPercent");
 - `IsReadOnly = true` 与属性自身的 `[ReadOnly(true)]` 走同一道写入门禁:值列不弹编辑器、bool 行的名称列点击与空格键也不再原地翻转,行文本按禁用色绘制,可放心用作全局锁编辑。
 - 网格数据不会随对象变化自动刷新,改完对象要调 Reload();更换 SelectedObject 也不会触发 PropertyChanged。
 - 重建行表后选中跟随属性本身而不是它原来所在的行号:折叠或展开类别、在 Categorized 与 Alphabetical 之间切换都不会丢掉选中,也不会错位到别的行;会抛异常的 getter/setter 在 bool 原地翻转与编辑提交两条路径上都被接住,数值编辑器转换失败按无效编辑处理(编辑器保持打开、旧值不变)而不是抛出;复选框与下拉编辑器在失去焦点时同样提交。
+
+## FluentTimelineState
+
+`FluentTimelineItem.State` 的取值,决定节点圆点的配色、描环与图形颜色。
+
+| 值 | 说明 |
+| --- | --- |
+| Default | 尚未开始的常规事件:浅灰软底圆点,外圈 1 像素细描边、图形取次要文本色,保证在白色卡片上也不会隐形 |
+| Current | 进行中的步骤:强调色圆点,外罩一圈更浅的强调色光晕环(约 3 DIP),图形反白 |
+| Done | 已完成:绿色成功色圆点,白色图形 |
+| Failed | 被驳回或失败:红色警示色圆点,白色图形 |
+
+## FluentConnectorMode
+
+控制单个条目节点下方的连线段是否绘制。
+
+| 值 | 说明 |
+| --- | --- |
+| Inherit | 交给所属时间线的 `ShowConnector` 开关决定(条目默认值) |
+| Show | 无视时间线设置,始终绘制本条目下方的连线段 |
+| Hide | 无论时间线怎么设置,本条目下方都不接线 |
+
+无论取何值,最后一条记录下方永远不接线:它是链条的终点。
+
+## FluentTimelineItem
+
+时间线的单条记录:脊线上的一个状态节点,右侧依次是时间戳、标题、正文,末尾可选一块宿主自绘的内容带。普通类,不是控件;所有字符串属性的 null 赋值一律按空串处理。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Header | string | "" | 条目的主行文本,如 Manager approved;以加粗大字号绘制,空串隐藏该行 |
+| Label | string | "" | 标题上方的小字时间戳或阶段标记(Caption 小字、三级文本色);空串隐藏 |
+| Description | string | "" | 标题下方的正文,按文本列宽度自动换行;空串隐藏 |
+| State | FluentTimelineState | Default | 节点状态,决定圆点配色,见 FluentTimelineState |
+| Icon | SymbolRegular | SymbolRegular.Empty | 节点内绘制的图形;Empty 时圆点保持素面;图形按节点直径的约 55% 取号,与图标字体自身的点字号无关 |
+| NodeSize | int | 0 | 本条目节点直径(DIP);0 表示跟随时间线的 NodeSize,其余值钳进 [6,64] |
+| ColumnGap | float | NaN | 节点列与文本列的间距(DIP);NaN 跟随时间线,数值钳进 [0,512];属性窗格中不显示 |
+| Connector | FluentConnectorMode | Inherit | 本条目下方连线段的显隐,见 FluentConnectorMode |
+| ContentHeight | int | 0 | 正文下方预留给宿主自绘内容带的高度(DIP),钳进 [0,4096];0 表示没有内容带,ItemPainting 也不会为该条目触发 |
+| Tag | object | null | 任意附加数据;赋值不触发重绘 |
+| Text | string | "" | 条目的文本句柄,供以字符串挂数据的宿主使用;赋值不触发重绘 |
+
+构造函数:`FluentTimelineItem(string header)`、`FluentTimelineItem(string label, string header)`、`FluentTimelineItem(string label, string header, string description)`。
+
+### 备注
+
+- 已挂进时间线的条目,改 Header/Label/Description/State/Icon/NodeSize/ColumnGap/Connector/ContentHeight 任意一项都会让所属时间线立即重绘,不需要任何手工刷新调用;从集合移除后条目与控件脱钩,再改属性不再牵动界面。
+- 同一条目不能同时属于两个时间线:把已被别家占用的条目 Add/Insert 或经索引器放进另一条时间线会抛 ArgumentException;条目离开时间线(Remove、Clear、被替换)后归属清空,可以再次放进任何时间线。
+- Tag 与 Text 是纯数据槽,写入既不重绘也不参与布局;其余属性的 setter 在新值与当前值相等时直接返回,不做多余失效。
+
+## FluentTimeline
+
+垂直时间线:审批链、操作日志、发货跟踪这类少量有序事件。每条记录把状态节点串在共享竖线上,右侧是时间戳、标题与正文,还可为单条记录留出一块宿主自绘的内容带。默认尺寸 420×240,不接收焦点;默认属性是 Items,默认事件是 ItemClick,Items 以内容形式随窗体序列化。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Items | FluentTimelineItemCollection | 空集合 | 自上而下的条目集合;集合的增删替换清空都会立即重绘,条目自身改动同样上报 |
+| NodeSize | int | 14 | 节点直径(DIP),钳进 [6,64];条目可用自身 NodeSize 逐条覆盖 |
+| ColumnGap | float | 12 | 节点列与文本列的间距(DIP),钳进 [0,512];传 NaN 回落默认值 12;条目可用自身 ColumnGap 覆盖 |
+| ItemGap | int | 16 | 每条记录下方留出的空隙(DIP),钳进 [0,512];连线照常穿过这段空隙 |
+| ShowConnector | bool | true | 是否绘制贯穿的竖线;关闭后每条记录只剩自己的节点,条目可用 Connector 逐条豁免 |
+| AutoHeight | bool | false | 打开后控件只会变高,把高度抬到条目所需的 RequiredHeight;关闭时超出的列表保持裁切 |
+| HoveredIndex | int | -1 | 只读。指针所在记录的条目索引;不在任何记录上或指针离开控件后为 -1 |
+| RequiredHeight | int | 随内容 | 只读。当前宽度下全部条目所需的总高度(像素),读取会按需重建布局缓存 |
+
+公开常量(均为 DIP 上限):`MaxNodeSize = 64`、`MaxColumnGap = 512`、`MaxItemGap = 512`、`MaxContentHeight = 4096`。
+
+### 事件
+
+| 事件 | 说明 |
+| --- | --- |
+| ItemClick | 左键在一条记录上按下时触发,携带条目与索引;点在空白处、右键或中键都不触发 |
+| ItemPainting | 只为设置了 ContentHeight 的条目触发,宿主向该条目的内容带自绘,每个绘制帧各一次 |
+
+#### FluentTimelineItemEventArgs
+
+| 成员 | 类型 | 说明 |
+| --- | --- | --- |
+| Item | FluentTimelineItem | 被按下的条目 |
+| Index | int | 它在 Items 中的位置 |
+
+#### FluentTimelineItemPaintEventArgs
+
+| 成员 | 类型 | 说明 |
+| --- | --- | --- |
+| Item | FluentTimelineItem | 正在绘制内容带的条目 |
+| ContentBounds | Rectangle | 内容带的位置与大小,时间线客户区坐标 |
+
+FluentTimelineItemPaintEventArgs 派生自 PaintEventArgs,Graphics 与 Clip 直接可用;Clip 矩形是整条记录的行带(0, Top, 控件宽, 行高),ContentBounds 只是行带内文本列的那块内容带。
+
+### 方法
+
+| 方法 | 说明 |
+| --- | --- |
+| `FluentTimelineItem ItemAt(Point point)` | 按客户区坐标定位条目;只按 Y 是否落进记录的 Top..Bottom 判定,整行宽度都算命中;没有命中返回 null |
+| `Size GetPreferredSize(Size proposedSize)` | 重写自基类;宽度取 proposedSize(不大于 0 时回退 420),高度为当前宽度下条目所需的总高 |
+
+### 示例
+
+```csharp
+var timeline = new FluentTimeline { Size = new Size(430, 0), AutoHeight = true };
+timeline.Items.Add(new FluentTimelineItem("2026-12-17 09:10", "Order submitted", "Customer placed WO-2481 from the portal.")
+{
+    State = FluentTimelineState.Done,
+    Icon = SymbolRegular.Checkmark24
+});
+timeline.Items.Add(new FluentTimelineItem("2026-12-17 09:42", "Manager approved", "Dept. review passed without changes.")
+{
+    State = FluentTimelineState.Done,
+    Icon = SymbolRegular.CheckboxChecked24
+});
+timeline.Items.Add(new FluentTimelineItem("2026-12-17 11:05", "Warehouse picking", "Picking slips printed for two lines.")
+{
+    State = FluentTimelineState.Current,
+    Icon = SymbolRegular.Box24
+});
+timeline.Items.Add(new FluentTimelineItem("2026-12-17 11:20", "Address check failed", "The courier rejected the postal code.")
+{
+    State = FluentTimelineState.Failed,
+    Icon = SymbolRegular.DismissCircle24
+});
+timeline.Items.Add(new FluentTimelineItem("Pending", "Handed to the carrier")
+{
+    State = FluentTimelineState.Default
+});
+var state = new FluentLabel { Text = "Click an item", AutoSize = true, MaximumSize = new Size(260, 0) };
+timeline.ItemClick += (s, e) => state.Text = e.Item.Header;
+
+// 紧凑时间线:无脊线、小节点,直接用 Add 快捷重载建条目
+var compact = new FluentTimeline
+{
+    Size = new Size(430, 0),
+    AutoHeight = true,
+    ShowConnector = false,
+    NodeSize = 10
+};
+compact.Items.Add("Step 1", "Draft", "Written by the operator.");
+compact.Items.Add("Step 2", "Review", "Two reviewers signed off.");
+compact.Items.Add("Step 3", "Publish", null);
+
+Controls.Add(timeline);
+Controls.Add(state);
+Controls.Add(compact);
+```
+
+### 备注
+
+- 竖线按条目逐段裁开绘制:每段从本条目节点下方 2 DIP 起、画到本条目底边,相邻段无缝相接;ItemGap 是线照常穿过的空间,最后一条自行收线不向下接。线宽 2 DIP,颜色为分隔色叠在当前父背景上,深浅主题都跟着走。
+- ItemPainting 给出的 ContentBounds 是条目的文本带(其左侧的节点列不在带内),不是整条记录;事件里覆盖整行记录的矩形是绘制带的 Clip,两者别混用。
+- ItemClick 只在左键按下且 ItemAt 命中记录(Top..Bottom 行区间)时触发;悬停时指针经过记录会变成手型、滑出记录恢复默认——控件没有悬停高亮色,悬停状态全部体现在光标上。
+- AutoHeight 只会把控件抬高,从不收窄:条目变少或文字变矮后高度保持已长出的值。抬升发生在集合增删、条目改动、属性变化与布局时机,不是坐等绘制帧——即便控件被赋了高度 0 也照样长出来,因为零高度的盒子根本没有可画的帧。
+- ShowConnector 的结果被烘进布局缓存:每条记录是否接线在排布时定死,切换开关会强制重建布局,即使没有任何文本变化也能正确重绘。
+- 所有尺寸都以 96 DPI 为基准按控件 DPI 缩放;三段文本用 TextRenderer 按 WordBreak 量高,条目高度随控件宽度变化——改宽度、换字体、改 Padding 或主题切换都会触发布局重建,而布局只在测量输入真正变了的时候才重算。
+- Items 是自报修改的 Collection&lt;FluentTimelineItem&gt;:Add/Insert/索引器赋值/Remove/Clear 都会立刻重绘宿主;另有 Add(label, header, description) 快捷重载,建好条目放进集合并返回它。没有 AddRange 之类 List&lt;T&gt; 批量成员。
+- 往集合里放 null 抛 ArgumentNullException;放一条已属于另一时间线的条目抛 ArgumentException。条目一旦离开集合,对它属性的修改不再影响任何控件。
+- Enabled=false 时整块淡化:节点填充、描环、图形与全部文本一起走 alpha 115 的淡出路径,不是只灰文字。
+- 节点内图形按节点盒子换算字号绘制;Default 状态的软灰点在白卡片上靠 1 像素细描边兜底不会隐形,Current 的光晕环宽约 3 DIP 且随 DPI 缩放。
+- 文本三行的字号与颜色固定:Label 用 Caption、Header 用缓存表里的 13.5 磅加粗字体(约 18 DIP)、Description 用 Body;Label/Description 为空串时整行隐藏,不保留占位高度。
+- 超出控件高度的记录既不滚动也不绘制,要么开 AutoHeight,要么自己保证高度够。

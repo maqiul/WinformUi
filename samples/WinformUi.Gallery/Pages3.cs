@@ -100,6 +100,59 @@ namespace WinformUi.Gallery
             grid.Rows.Add("Modern Webcam", "Accessory", "$99", "87");
             grid.Rows.Add("USB-C Dock", "Accessory", "$199", "42");
             gridRow.Controls.Add(WithMargin(grid));
+
+            AddSection("Timeline");
+            AddDescription("Approval trail, operation log, shipment track: one item per event with a state node on the spine.");
+            var timelineRow = AddRow();
+            var timeline = new FluentTimeline { Size = new Size(430, 0), AutoHeight = true, Margin = new Padding(0, 0, 16, 8) };
+            timeline.Items.Add(new FluentTimelineItem("2026-12-17 09:10", "Order submitted", "Customer placed WO-2481 from the portal.")
+            {
+                State = FluentTimelineState.Done,
+                Icon = SymbolRegular.Checkmark24
+            });
+            timeline.Items.Add(new FluentTimelineItem("2026-12-17 09:42", "Manager approved", "Dept. review passed without changes.")
+            {
+                State = FluentTimelineState.Done,
+                Icon = SymbolRegular.CheckboxChecked24
+            });
+            timeline.Items.Add(new FluentTimelineItem("2026-12-17 11:05", "Warehouse picking", "Picking slips printed for two lines.")
+            {
+                State = FluentTimelineState.Current,
+                Icon = SymbolRegular.Box24
+            });
+            timeline.Items.Add(new FluentTimelineItem("2026-12-17 11:20", "Address check failed", "The courier rejected the postal code.")
+            {
+                State = FluentTimelineState.Failed,
+                Icon = SymbolRegular.DismissCircle24
+            });
+            timeline.Items.Add(new FluentTimelineItem("Pending", "Handed to the carrier", null)
+            {
+                State = FluentTimelineState.Default
+            });
+            var timelineState = WithMargin(new FluentLabel { Text = "Click an item", AutoSize = true, MaximumSize = new Size(260, 0) });
+            timeline.ItemClick += (s, e) => timelineState.Text = e.Item == null ? "Click an item" : e.Item.Header;
+            timelineRow.Controls.Add(timeline);
+            timelineRow.Controls.Add(timelineState);
+
+            var timelineRow2 = AddRow();
+            var compactTimeline = new FluentTimeline
+            {
+                Size = new Size(430, 0),
+                AutoHeight = true,
+                ShowConnector = false,
+                NodeSize = 10,
+                Margin = new Padding(0, 0, 16, 8)
+            };
+            compactTimeline.Items.Add("Step 1", "Draft", "Written by the operator.");
+            compactTimeline.Items.Add("Step 2", "Review", "Two reviewers signed off.");
+            compactTimeline.Items.Add("Step 3", "Publish", null);
+            timelineRow2.Controls.Add(compactTimeline);
+            timelineRow2.Controls.Add(WithMargin(new FluentLabel
+            {
+                Text = "Nodes without the spine, sized down.",
+                AutoSize = true,
+                MaximumSize = new Size(220, 0)
+            }));
         }
     }
 

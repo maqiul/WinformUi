@@ -733,4 +733,599 @@ namespace WinformUi.Controls
             base.Dispose(disposing);
         }
     }
+
+    /// <summary>
+    /// Date-and-time field: a shell showing the value in a format string, with a flyout that carries a
+    /// month calendar beside hour / minute (/ second) columns and a confirm row.
+    /// <para>
+    /// The flyout works on a draft: picking a day or a time only moves the draft, and the field keeps
+    /// the old value until OK commits it, so closing the flyout by clicking away discards the change.
+    /// Unlike <see cref="FluentCalendarWithClock"/>, which is a panel you embed, this is the compact
+    /// form you drop into a form row.
+    /// </para>
+    /// </summary>
+    [ToolboxItem(true)]
+    [DefaultEvent("DateTimeSelected")]
+    [DefaultProperty("SelectedDateTime")]
+    public class FluentDateTimePicker : Control
+    {
+        private const int CalendarWidth = 280;
+        private const int CalendarHeight = 292;
+        private const int ColumnWidth = 56;
+        private const int ColumnGap = 4;
+        private const int ListHeight = 236;
+        private const int FooterGap = 8;
+        private const int ButtonWidth = 78;
+        private const int ButtonHeight = 30;
+        private const int ButtonGap = 8;
+        private const int Pad = 4;
+        private const int GlyphSize = 16;
+        private const int TextLeftIndent = 12;
+        private const int GlyphRightInset = 28;
+
+        private ThemeSubscription _themeSubscription;
+        private FluentPopupForm _popup;
+        private FluentCalendar _calendar;
+        private FluentDropDownList _hourList;
+        private FluentDropDownList _minuteList;
+        private FluentDropDownList _secondList;
+        private DateTime? _selectedDateTime;
+        private DateTime _draft;
+        private bool _syncing;
+        private bool _hovered;
+        private string _placeholderText = "Pick a date and time";
+        private string _dateFormat = "g";
+        private string _confirmText = "OK";
+        private string _cancelText = "Cancel";
+        private DateTime? _minDate;
+        private DateTime? _maxDate;
+        private int _minuteIncrement = 1;
+        private bool _showSeconds;
+
+        /// <summary>Raised when the value changes, whether by OK, by code, or by <see cref="Clear"/>.</summary>
+        public event EventHandler DateTimeSelected;
+
+        protected override void OnPaintBackground(PaintEventArgs e) => ControlHelper.PaintFullBackground(this, e.Graphics);
+
+        public FluentDateTimePicker()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+            Font = FluentTypography.Body;
+            Size = new Size(240, 32);
+            Cursor = Cursors.Hand;
+            TabStop = true;
+        }
+
+        /// <summary>The picked date and time; null means nothing picked. Writes are folded into the allowed range.</summary>
+        [Browsable(false)]
+        [DefaultValue(null)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public DateTime? SelectedDateTime
+        {
+            get { return _selectedDateTime; }
+            set
+            {
+                DateTime? folded = value.HasValue ? ClampToRange(value.Value) : (DateTime?)null;
+                if (folded == _selectedDateTime)
+                {
+                    return;
+                }
+
+                _selectedDateTime = folded;
+                OnDateTimeSelected(EventArgs.Empty);
+                Invalidate();
+            }
+        }
+
+        /// <summary>Text shown while nothing is picked.</summary>
+        [DefaultValue("Pick a date and time")]
+        [Category("Fluent")]
+        [Localizable(true)]
+        [Description("Text shown while nothing is picked.")]
+        public string PlaceholderText
+        {
+            get { return _placeholderText; }
+            set
+            {
+                _placeholderText = value ?? string.Empty;
+                Invalidate();
+            }
+        }
+
+        /// <summary>The format string the value is rendered with, defaulting to the current culture's short date plus short time.</summary>
+        [DefaultValue("g")]
+        [Category("Fluent")]
+        [Description("Format string used to show the value.")]
+        public string DateFormat
+        {
+            get { return _dateFormat; }
+            set
+            {
+                _dateFormat = string.IsNullOrEmpty(value) ? "g" : value;
+                Invalidate();
+            }
+        }
+
+        /// <summary>Earliest pickable date and time; null leaves the lower end open.</summary>
+        [DefaultValue(null)]
+        [Category("Fluent")]
+        [Description("Earliest pickable date and time.")]
+        public DateTime? MinDate
+        {
+            get { return _minDate; }
+            set
+            {
+                _minDate = value;
+                FoldIntoRange();
+            }
+        }
+
+        /// <summary>Latest pickable date and time; null leaves the upper end open. A range that crosses folds to the upper end.</summary>
+        [DefaultValue(null)]
+        [Category("Fluent")]
+        [Description("Latest pickable date and time.")]
+        public DateTime? MaxDate
+        {
+            get { return _maxDate; }
+            set
+            {
+                _maxDate = value;
+                FoldIntoRange();
+            }
+        }
+
+        /// <summary>Whether the flyout carries a seconds column; off zeroes the seconds on commit.</summary>
+        [DefaultValue(false)]
+        [Category("Fluent")]
+        [Description("Whether the flyout shows a seconds column.")]
+        public bool ShowSeconds
+        {
+            get { return _showSeconds; }
+            set
+            {
+                if (_showSeconds == value)
+                {
+                    return;
+                }
+
+                _showSeconds = value;
+                Invalidate();
+            }
+        }
+
+        /// <summary>Step between the minutes column entries, for example 15 for 00 / 15 / 30 / 45, clamped into [1, 60].</summary>
+        [DefaultValue(1)]
+        [Category("Fluent")]
+        [Description("Step between the minutes column entries.")]
+        public int MinuteIncrement
+        {
+            get { return _minuteIncrement; }
+            set { _minuteIncrement = Math.Max(1, Math.Min(value, 60)); }
+        }
+
+        /// <summary>Caption of the commit button.</summary>
+        [DefaultValue("OK")]
+        [Category("Fluent")]
+        [Localizable(true)]
+        [Description("Caption of the commit button.")]
+        public string ConfirmText
+        {
+            get { return _confirmText; }
+            set
+            {
+                _confirmText = value ?? string.Empty;
+                Invalidate();
+            }
+        }
+
+        /// <summary>Caption of the dismiss button.</summary>
+        [DefaultValue("Cancel")]
+        [Category("Fluent")]
+        [Localizable(true)]
+        [Description("Caption of the dismiss button.")]
+        public string CancelText
+        {
+            get { return _cancelText; }
+            set
+            {
+                _cancelText = value ?? string.Empty;
+                Invalidate();
+            }
+        }
+
+        protected FluentPalette Palette => ApplicationThemeManager.Palette;
+
+        protected virtual void OnDateTimeSelected(EventArgs e)
+        {
+            DateTimeSelected?.Invoke(this, e);
+        }
+
+        /// <summary>Drops the value and shows the placeholder again.</summary>
+        public void Clear()
+        {
+            SelectedDateTime = null;
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            if (_themeSubscription == null)
+            {
+                _themeSubscription = new ThemeSubscription(this, () => Invalidate());
+            }
+        }
+
+        /// <summary>Folds the picked value into a range that moved underneath it.</summary>
+        private void FoldIntoRange()
+        {
+            if (_selectedDateTime.HasValue && ClampToRange(_selectedDateTime.Value) != _selectedDateTime.Value)
+            {
+                SelectedDateTime = _selectedDateTime.Value;
+            }
+
+            Invalidate();
+        }
+
+        /// <summary>Folds a value into the allowed range: the day moves first, then the time of day.</summary>
+        private DateTime ClampToRange(DateTime value)
+        {
+            DateTime result = value;
+            if (_minDate.HasValue && result.Date < _minDate.Value.Date)
+            {
+                result = WithTime(_minDate.Value.Date, result.TimeOfDay);
+            }
+
+            if (_maxDate.HasValue && result.Date > _maxDate.Value.Date)
+            {
+                result = WithTime(_maxDate.Value.Date, result.TimeOfDay);
+            }
+
+            if (_minDate.HasValue && result < _minDate.Value)
+            {
+                result = _minDate.Value;
+            }
+
+            if (_maxDate.HasValue && result > _maxDate.Value)
+            {
+                result = _maxDate.Value;
+            }
+
+            return result;
+        }
+
+        /// <summary>A day plus a time of day, kept inside <see cref="DateTime.MaxValue"/>.</summary>
+        private static DateTime WithTime(DateTime day, TimeSpan time)
+        {
+            TimeSpan room = DateTime.MaxValue - day;
+            return day.Add(time > room ? room : time);
+        }
+
+        /// <summary>The minutes column is stepped, so a minute is located at the slot that starts at or before it.</summary>
+        private int MinuteIndexOf(int minute)
+        {
+            int increment = MinuteIncrement;
+            int index = minute / increment;
+            int last = (59 + increment) / increment - 1;
+            return index > last ? last : index;
+        }
+
+        private int MinuteAt(int index)
+        {
+            return index * MinuteIncrement;
+        }
+
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            base.OnMouseEnter(e);
+            _hovered = true;
+            Invalidate();
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            _hovered = false;
+            Invalidate();
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button == MouseButtons.Left && Enabled)
+            {
+                if (!Focused) Focus();
+                OpenDropDown();
+            }
+        }
+
+        protected override bool IsInputKey(Keys keyData)
+        {
+            return (keyData & Keys.KeyCode) == Keys.Space || (keyData & Keys.KeyCode) == Keys.F4
+                || (keyData & Keys.KeyCode) == Keys.Down || base.IsInputKey(keyData);
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (_popup == null && SelectedDateTime.HasValue && (e.KeyCode == Keys.Delete || e.KeyCode == Keys.Back))
+            {
+                Clear();
+                e.Handled = true;
+                return;
+            }
+
+            if (e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter || e.KeyCode == Keys.F4 || e.KeyCode == Keys.Down)
+            {
+                OpenDropDown();
+                e.Handled = true;
+            }
+            else if (e.KeyCode == Keys.Escape)
+            {
+                _popup?.Close();
+                e.Handled = true;
+            }
+        }
+
+        /// <summary>
+        /// Opens the flyout. The draft starts from the picked value, or from now while nothing is
+        /// picked, lined up with the minutes step so the columns show a selectable combination.
+        /// </summary>
+        public void OpenDropDown()
+        {
+            if (_popup != null || !Enabled)
+            {
+                return;
+            }
+
+            DateTime seed = _selectedDateTime ?? DateTime.Now;
+            int minute = MinuteIndexOf(seed.Minute) * MinuteIncrement;
+            _draft = ClampToRange(new DateTime(seed.Year, seed.Month, seed.Day, seed.Hour, minute,
+                _showSeconds ? seed.Second : 0));
+
+            _popup = new FluentPopupForm();
+            _calendar = new FluentCalendar
+            {
+                SelectedDate = _draft.Date,
+                Bounds = new Rectangle(Pad, Pad, CalendarWidth, CalendarHeight)
+            };
+            _calendar.DateSelected += OnDraftCalendarSelected;
+
+            _hourList = BuildColumn(HourItems(), _draft.Hour, Pad);
+            _minuteList = BuildColumn(MinuteItems(), MinuteIndexOf(_draft.Minute), Pad + ColumnWidth + ColumnGap);
+            _hourList.ItemClicked += OnDraftColumnClicked;
+            _minuteList.ItemClicked += OnDraftColumnClicked;
+
+            int columnsWidth = 2 * ColumnWidth + ColumnGap;
+            if (_showSeconds)
+            {
+                _secondList = BuildColumn(SecondItems(), _draft.Second, Pad + 2 * (ColumnWidth + ColumnGap));
+                _secondList.ItemClicked += OnDraftColumnClicked;
+                columnsWidth = 3 * ColumnWidth + 2 * ColumnGap;
+            }
+
+            var confirm = new FluentButton
+            {
+                Appearance = ControlAppearance.Primary,
+                Text = _confirmText,
+                Bounds = new Rectangle(Pad, Pad + CalendarHeight + FooterGap, ButtonWidth, ButtonHeight)
+            };
+            confirm.Click += OnConfirmClick;
+
+            var cancel = new FluentButton
+            {
+                Appearance = ControlAppearance.Secondary,
+                Text = _cancelText,
+                Bounds = new Rectangle(Pad + ButtonWidth + ButtonGap, Pad + CalendarHeight + FooterGap, ButtonWidth, ButtonHeight)
+            };
+            cancel.Click += OnCancelClick;
+
+            var parts = new List<Control> { _calendar, _hourList, _minuteList, confirm, cancel };
+            if (_secondList != null)
+            {
+                parts.Add(_secondList);
+            }
+
+            _popup.ClientSize = new Size(Pad * 2 + CalendarWidth + ColumnGap + columnsWidth,
+                Pad * 2 + CalendarHeight + FooterGap + ButtonHeight);
+            _popup.Controls.AddRange(parts.ToArray());
+            _popup.FormClosed += (s, e) => OnDropDownClosed();
+            _popup.ShowBelow(this, _popup.Height, _popup.ClientSize.Width);
+            Invalidate();
+        }
+
+        private FluentDropDownList BuildColumn(List<object> items, int selectedIndex, int x)
+        {
+            var list = new FluentDropDownList
+            {
+                Items = items,
+                Bounds = new Rectangle(x, Pad, ColumnWidth, ListHeight)
+            };
+
+            // Set after the bounds: the list scrolls the selection into view only once it knows its height.
+            list.SelectedIndex = Math.Max(0, Math.Min(selectedIndex, items.Count - 1));
+            return list;
+        }
+
+        private static List<object> HourItems()
+        {
+            var items = new List<object>();
+            for (int h = 0; h < 24; h++)
+            {
+                items.Add(h.ToString("00", CultureInfo.CurrentCulture));
+            }
+
+            return items;
+        }
+
+        private List<object> MinuteItems()
+        {
+            var items = new List<object>();
+            for (int m = 0; m < 60; m += MinuteIncrement)
+            {
+                items.Add(m.ToString("00", CultureInfo.CurrentCulture));
+            }
+
+            return items;
+        }
+
+        private static List<object> SecondItems()
+        {
+            var items = new List<object>();
+            for (int s = 0; s < 60; s++)
+            {
+                items.Add(s.ToString("00", CultureInfo.CurrentCulture));
+            }
+
+            return items;
+        }
+
+        private void OnDraftCalendarSelected(object sender, EventArgs e)
+        {
+            if (_syncing || _calendar == null)
+            {
+                return;
+            }
+
+            DateTime? picked = _calendar.SelectedDate;
+            if (!picked.HasValue)
+            {
+                return;
+            }
+
+            _draft = ClampToRange(WithTime(picked.Value.Date, _draft.TimeOfDay));
+            ReflectDraft();
+        }
+
+        private void OnDraftColumnClicked(object sender, EventArgs e)
+        {
+            if (_syncing)
+            {
+                return;
+            }
+
+            int hour = PickedIndex(_hourList, _draft.Hour);
+            int minute = MinuteAt(PickedIndex(_minuteList, MinuteIndexOf(_draft.Minute)));
+            int second = _secondList == null ? 0 : PickedIndex(_secondList, _draft.Second);
+            _draft = ClampToRange(WithTime(_draft.Date, new TimeSpan(hour, minute, second)));
+            ReflectDraft();
+        }
+
+        private static int PickedIndex(FluentDropDownList list, int fallback)
+        {
+            if (list == null || list.SelectedIndex < 0)
+            {
+                return fallback;
+            }
+
+            return list.SelectedIndex;
+        }
+
+        /// <summary>
+        /// Writes the draft back into the calendar and the columns, so a draft the range moved shows
+        /// where it actually landed rather than where it was clicked.
+        /// </summary>
+        private void ReflectDraft()
+        {
+            _syncing = true;
+            try
+            {
+                if (_calendar != null)
+                {
+                    _calendar.SelectedDate = _draft.Date;
+                }
+
+                if (_hourList != null)
+                {
+                    _hourList.SelectedIndex = _draft.Hour;
+                }
+
+                if (_minuteList != null)
+                {
+                    _minuteList.SelectedIndex = MinuteIndexOf(_draft.Minute);
+                }
+
+                if (_secondList != null)
+                {
+                    _secondList.SelectedIndex = _draft.Second;
+                }
+            }
+            finally
+            {
+                _syncing = false;
+            }
+        }
+
+        private void OnConfirmClick(object sender, EventArgs e)
+        {
+            SelectedDateTime = _draft;
+            _popup?.Close();
+        }
+
+        private void OnCancelClick(object sender, EventArgs e)
+        {
+            _popup?.Close();
+        }
+
+        /// <summary>Drops the references to the flyout parts so the next open builds them again.</summary>
+        private void OnDropDownClosed()
+        {
+            _popup = null;
+            _calendar = null;
+            _hourList = null;
+            _minuteList = null;
+            _secondList = null;
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            ControlHelper.PaintFullBackground(this, e.Graphics);
+            Graphics g = e.Graphics;
+            FluentGraphics.SetupGraphics(g);
+
+            Color fill = !Enabled
+                ? ControlHelper.BlendOverParent(this, Palette.ControlFillDisabled)
+                : (_hovered || _popup != null
+                    ? ControlHelper.BlendOverParent(this, Palette.ControlFillSecondary)
+                    : ControlHelper.BlendOverParent(this, Palette.ControlFillDefault));
+
+            var bounds = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
+            using (var brush = new SolidBrush(fill))
+            {
+                FluentGraphics.FillRoundedRect(g, brush, bounds, FluentGraphics.ControlCornerRadius);
+            }
+
+            FluentGraphics.DrawElevationBorder(g, bounds, FluentGraphics.ControlCornerRadius, Palette);
+
+            bool picked = _selectedDateTime.HasValue;
+            string text = picked ? _selectedDateTime.Value.ToString(DateFormat, CultureInfo.CurrentCulture) : _placeholderText;
+            Color textColor = !Enabled ? Palette.TextFillDisabled : (picked ? Palette.TextFillPrimary : Palette.TextPlaceholder);
+            using (var format = new StringFormat { LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter })
+            {
+                FluentGraphics.DrawText(g, text, Font, textColor,
+                    new RectangleF(TextLeftIndent, 0, Math.Max(1f, Width - TextLeftIndent - GlyphRightInset), Height), format);
+            }
+
+            Color glyphColor = Enabled ? Palette.TextFillSecondary : Palette.TextFillDisabled;
+            FluentGraphics.DrawGlyph(g, FluentGraphics.Glyph((int)SymbolRegular.CalendarClock24), FluentTypography.IconRegular(11f), glyphColor,
+                new RectangleF(Width - GlyphRightInset, (Height - GlyphSize) / 2f, GlyphSize, GlyphSize));
+
+            if (Focused && ShowFocusCues && _popup == null)
+            {
+                FluentGraphics.DrawFocusVisual(g, new RectangleF(1.5f, 1.5f, Width - 3f, Height - 3f), FluentGraphics.ControlCornerRadius, Palette);
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _popup?.Close();
+                _themeSubscription?.Dispose();
+                _themeSubscription = null;
+            }
+
+            base.Dispose(disposing);
+        }
+    }
 }

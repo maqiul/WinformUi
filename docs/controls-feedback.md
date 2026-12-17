@@ -1,6 +1,6 @@
 # 反馈与进度控件
 
-本篇介绍 WinformUi 中用于向用户传达状态与结果的控件:`FluentProgressBar`、`FluentProgressRing`、`FluentInfoBar`、`FluentBadge`、`FluentInfoBadge`、`FluentStepBar`、`FluentSnackbar`、`FluentErrorProvider`、`FluentLoadingScreen`、`FluentTaskbarProgress`。所有类型位于命名空间 `WinformUi.Controls`,配色随 `ApplicationThemeManager` 当前主题自动切换。示例代码省略 `using` 行,使用时请引入 `System`、`System.Drawing`、`System.Windows.Forms`、`WinformUi.Controls`、`WinformUi.Theming` 等命名空间。
+本篇介绍 WinformUi 中用于向用户传达状态与结果的控件:`FluentProgressBar`、`FluentProgressRing`、`FluentInfoBar`、`FluentBadge`、`FluentInfoBadge`、`FluentStepBar`、`FluentSnackbar`、`FluentErrorProvider`、`FluentLoadingScreen`、`FluentTaskbarProgress`、`FluentEmptyState`、`FluentSkeleton`。所有类型位于命名空间 `WinformUi.Controls`,配色随 `ApplicationThemeManager` 当前主题自动切换。示例代码省略 `using` 行,使用时请引入 `System`、`System.Drawing`、`System.Windows.Forms`、`WinformUi.Controls`、`WinformUi.Theming` 等命名空间。
 
 ## FluentProgressBar
 
@@ -646,3 +646,141 @@ _taskbar.State = TaskbarProgressState.Indeterminate;
 - 窗体关闭时会自动清除该按钮上的进度,无需手动 `Reset()`。
 - 向正在关闭的窗体投递进度不再抛异常:句柄检查与跨线程封送之间窗体恰好关掉的那次更新会被静默丢弃,不影响其余进度写入。
 
+## FluentEmptyState
+
+Fluent 空状态占位:用一个大图标(或一张图)加标题、说明和一排操作,替代空列表、空表格、无搜索结果时留下的空白区域。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Title | string | "" | 标题行,13.5 磅粗体、主文本色;赋 `null` 等同空串,为空时整行收起。 |
+| Description | string | "" | 标题下方的说明行,正文字号、次级文本色,超过 TextMaxWidth 自动折行;为空时整行收起。 |
+| Glyph | SymbolRegular | Box24 | 绘制的图标字形,取自内置图标字体;`Image` 挂着位图时不生效。 |
+| GlyphSize | int | 48 | 图标/图片方块的边长(DIP),钳制到 [1, MaxGlyphSize=512]。 |
+| Image | Image | null | 替代图标显示的位图,按原比例缩放进 GlyphSize 方块居中;置 null 回到字形。 |
+| TextMaxWidth | int | 320 | 标题与说明允许的最宽行宽(DIP),钳制到 [1, MaxTextWidth=4096]。 |
+
+### 事件/方法
+
+无自己声明的公开事件。公开方法只有重写的 `GetPreferredSize`,返回当前宽度下整个块需要的高度;另有公开常量 `MaxGlyphSize`(512)与 `MaxTextWidth`(4096)给出两处钳制的上限。类上标注 `[DefaultProperty("Title")]`。
+
+### 示例
+
+```csharp
+// 空工单队列:操作按钮直接放进子控件,它们会被整组居中到文字下方
+var empty = new FluentEmptyState
+{
+    Size = new Size(320, 200),
+    Title = "暂无工单",
+    Description = "当前筛选条件下没有任何工单。可以放宽日期范围,或者为这个队列创建第一条工单。"
+};
+var create = new FluentButton { Text = "创建工单", AutoSize = true, Appearance = ControlAppearance.Primary };
+var reset = new FluentButton { Text = "清除筛选", AutoSize = true };
+create.Click += (s, e) => { /* TODO: 创建工单 */ };
+reset.Click += (s, e) => { /* TODO: 清除筛选条件 */ };
+empty.Controls.Add(create);
+empty.Controls.Add(reset);
+Controls.Add(empty);
+
+// 只要图标 + 标题的轻量提示:Controls 留空,操作行整行收起
+var hint = new FluentEmptyState
+{
+    Size = new Size(200, 150),
+    Glyph = SymbolRegular.Search24,
+    GlyphSize = 40,
+    Title = "没有找到结果"
+};
+```
+
+### 备注
+
+- 控件继承 `Panel`:子控件就是操作行。把按钮直接 `Controls.Add` 进来即可,它们会被整组水平居中排在文字下方、相间 8 DIP(随 DPI 缩放),不需要再套一层 `FlowLayoutPanel` 自己排。
+- 不可见的子控件不占位:按钮 `Visible = false` 后操作行不会给它留下空槽,其余按钮按剩余宽度重新成组居中。
+- 任何一段留空都会收起整行:标题、说明赋空串或 `null` 归一为空,不占高度,只有图标加标题、甚至只有图标都是完整形态;没有可见子控件时操作行同样不占高度。
+- `Image` 与 `Glyph` 互斥:位图在场时字形完全不画,两者永不叠放;位图按自身比例缩放进 `GlyphSize` 的方块并居中,比例不合时上下或左右留白。
+- `GetPreferredSize` 返回当前宽度下整个块(图标、两行文字、操作行)实际需要的高度,配合 Dock 或 AutoSize 容器时让控件自己定高即可。
+- 整块内容像图标一样在控件内垂直居中:给占位框的空间比内容需要的大时,它不会贴着顶边;内容比 `Height` 高时,布局会把 `Height` 自动长到需要的值。
+- 操作行居中按子控件**实际占据**的盒子量宽,而不是 `GetPreferredSize`:WinForms 的 `AutoSize` 是 GrowOnly,设计器里按默认 75px 建好的按钮即使文字 64px 就装得下也仍占 75px——按首选宽度居中会看着偏。
+- 摆放过程中 `AutoSize` 子控件若在被定位时又自改尺寸,请求会被记下来并补一轮二次定位,不会因重入而丢位。
+- 禁用态下文字与图标按 alpha 115 淡出并与背景合成;位图走 alpha 颜色矩阵,所以图片也会跟着变暗,不是只有文字变灰。
+- 图标绘制用的是库内嵌的 Fluent System Icons 字体,任何机器上都无需安装系统字体;构造函数默认尺寸 320×180,`TabStop = false`,占位块本身不接收焦点。
+
+## FluentSkeleton
+
+Fluent 骨架占位:画出内容到达前那块区域将占据的灰色轮廓,并让一道高光缓缓扫过,让界面读作"内容有料要来了"而不是干转一个加载圈。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Shape | FluentSkeletonShape | Lines | 绘制的轮廓形状,三个取值见下文 FluentSkeletonShape 一节。 |
+| Lines | int | 3 | Lines 轮廓画几行文字条,钳制到 [1, MaxLines=64];对 Block、Circle 无效。 |
+| RowHeight | double | 14 | 单行文字条的厚度(DIP),钳制到 [4, MaxLength=512]。 |
+| RowGap | double | 10 | 行间距(DIP),钳制到 [0, MaxLength=512];同时充当头像与文字条之间的槽宽。 |
+| CornerRadius | double | 4 | 文字条与块状的圆角(DIP),钳制到 [0, MaxLength=512]。 |
+| ShowAvatar | bool | true | Lines 轮廓是否在左侧画头像圆盘。 |
+| AvatarSize | double | 40 | 头像圆盘直径(DIP),钳制到 [8, MaxLength=512]。 |
+| Animate | bool | true | 高光是否扫动;置 false 留下静态轮廓。 |
+| ShimmerPhase | double | — | 只读,高光当前位置(0 刚出错位左侧,1 刚扫出右侧),由内部定时器驱动;定时器停摆时恒为 0。 |
+
+### 事件/方法
+
+无自己声明的公开事件或方法。公开成员为重写的 `GetPreferredSize`、只读属性 `ShimmerPhase`,以及公开常量 `ShimmerSeconds`(1.6,一次扫描的秒数)、`MaxLines`(64)、`MaxLength`(512)。类上标注 `[DefaultProperty("Shape")]`。
+
+### 示例
+
+```csharp
+// 一排三种轮廓:行骨架、图片块、头像圆
+var rowSkeleton = new FluentSkeleton { Size = new Size(240, 64) };
+var blockSkeleton = new FluentSkeleton
+{
+    Shape = FluentSkeletonShape.Block,
+    CornerRadius = 10,
+    Size = new Size(120, 84)
+};
+var avatarSkeleton = new FluentSkeleton
+{
+    Shape = FluentSkeletonShape.Circle,
+    Size = new Size(64, 64)
+};
+
+// 没有头像、只要两行文字的列表行
+var textSkeleton = new FluentSkeleton
+{
+    Lines = 2,
+    ShowAvatar = false,
+    Size = new Size(200, 44)
+};
+
+// 加载完成时把占位换成真内容:隐藏的那一刻定时器就停,不再产生重绘
+var loadButton = new FluentButton { Text = "加载完成", AutoSize = true };
+loadButton.Click += (s, e) =>
+{
+    rowSkeleton.Visible = false;
+    loadedCard.Visible = true;
+};
+```
+
+### 备注
+
+- 轮廓色取三级微妙填充令牌 `SubtleFillTertiary` 再与父表面混合后画出:浅色主题下它离壳底色只有约 18 个亮度单位,是刻意压低的——撑起"正在加载"语义的是那道扫过的高光,不是灰块本身。
+- 扫描是定时器对 `ShimmerPhase` 的推进,周期 `ShimmerSeconds` = 1.6 秒,按 UTC 时刻算相位,所以同一窗体里的多个骨架天然同步。
+- 定时器只在四个条件同时成立时才跑:控件可见、句柄已创建、`Animate` 为 true、系统的"客户端区动画"开关(SPI_GETCLIENTAREAANIMATION)开着。隐藏或已换真内容的骨架不花一次重绘;关了动画偏好的用户看到静态轮廓。
+- 高光亮带映射到**整个控件盒子**而不是每块轮廓各自铺一条:并排放几个骨架时看到的是同一道波横扫过去,而不是各闪各的;亮带峰值 alpha 封顶 90,任何主题都不会晃眼。
+- Lines 轮廓的最后一行故意只画其余行 2/3 的宽度,让块读起来像一段还没写完的段落;只有一行时不会缩短,占满整行。
+- `RowGap` 一词两用:既是行间距,也是头像圆盘到文字条的横向槽宽;设成 0 也不会让两者贴死,仍留 4 DIP(随 DPI 缩放)的最小间隔。
+- 文字条的圆角被行高的一半封顶,`CornerRadius` 给再大也只会画成胶囊,不会鼓出行外;块状(Block)的圆角不受此限制。
+- 尺寸钳制各有下限:`Lines` 到 [1, 64],`RowHeight` 到 [4, 512],`RowGap`、`CornerRadius` 到 [0, 512],`AvatarSize` 到 [8, 512];喂 NaN 回落到该属性的默认值,正负无穷钳到边界。
+- `GetPreferredSize`:Lines 给 240 DIP 宽、行栈实际需要的高(不低于头像圆盘)的高度;Block 与 Circle 一律给 120×120;构造函数默认 240×64。
+- 禁用态把填充令牌从三级色换成 `SubtleFillDisabled`;行栈在控件高度内垂直居中,头像圆盘同样居中,给再多空间也不会缩在顶部。
+
+## FluentSkeletonShape
+
+`FluentSkeleton.Shape` 使用的枚举(定义于 `WinformUi.Controls`),决定占位画出哪种轮廓:
+
+| 值 | 说明 |
+| --- | --- |
+| Lines | 左侧一个头像圆盘加右侧几条文字横条,适合列表行与段落。 |
+| Block | 一个圆角矩形,适合卡片、图片或整块内容。 |
+| Circle | 一个圆盘,适合头像或图标位。 |

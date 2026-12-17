@@ -1,6 +1,6 @@
 # Collection and Data Controls Reference
 
-This document covers the eight collection/data-display controls in WinformUi: `FluentListBox`, `FluentCheckedListBox`, `FluentListView`, `FluentTreeView` (including the node class `FluentTreeNode`), `FluentDataGridView`, the two-column picker `FluentTransfer`, the page selector strip `FluentPagination` and the reflective property editor `FluentPropertyGrid`. All of them live in the `WinformUi.Controls` namespace and automatically reskin with the theme of `ApplicationThemeManager`. Properties, events and default values all follow the source code; the example snippets can be placed directly in form or page code (you need to import namespaces such as `System`, `System.Drawing`, `System.Windows.Forms`, `WinformUi.Controls`, `WinformUi.Theming`).
+This document covers the nine collection/data-display controls in WinformUi: `FluentListBox`, `FluentCheckedListBox`, `FluentListView`, `FluentTreeView` (including the node class `FluentTreeNode`), `FluentDataGridView`, the two-column picker `FluentTransfer`, the page selector strip `FluentPagination`, the reflective property editor `FluentPropertyGrid` and the vertical timeline `FluentTimeline` (with its entry class `FluentTimelineItem`). All of them live in the `WinformUi.Controls` namespace and automatically reskin with the theme of `ApplicationThemeManager`. Properties, events and default values all follow the source code; the example snippets can be placed directly in form or page code (you need to import namespaces such as `System`, `System.Drawing`, `System.Windows.Forms`, `WinformUi.Controls`, `WinformUi.Theming`).
 
 ## FluentListBox
 
@@ -783,3 +783,165 @@ grid.SelectProperty("ZoomPercent");
 - The grid never refreshes on its own when the object changes — call Reload() after external edits; replacing SelectedObject does not raise PropertyChanged either.
 - After the row table is rebuilt the selection follows the property itself rather than the row number it used to sit on, so collapsing or expanding a category, or switching between Categorized and Alphabetical, neither loses the selection nor leaves it on some other row; getters and setters that throw are caught on both the in-place bool toggle and the editor commit path, and a numeric editor whose conversion fails is treated as an invalid edit (the editor stays open, the old value stands) instead of throwing; the check-box and drop-down editors commit when they lose focus as well.
 
+## FluentTimelineState
+
+The values of `FluentTimelineItem.State`; the state decides how the node is colored.
+
+| Value | Description |
+| --- | --- |
+| Default | A plain, not-yet-started event: a soft grey disc with a 1-pixel hairline ring and a secondary-tone glyph, so it stays readable on a white card |
+| Current | The step in progress: an accent-colored disc wearing a lighter accent halo ring (about 3 DIP), with the glyph knocked out in white |
+| Done | A finished step: a green success disc with a white glyph |
+| Failed | A rejected or failed step: a red critical disc with a white glyph |
+
+## FluentConnectorMode
+
+Decides whether the connector segment below a single item's node is drawn.
+
+| Value | Description |
+| --- | --- |
+| Inherit | Defers to the owning timeline's `ShowConnector` switch (the item default) |
+| Show | Always draws the segment below this item, whatever the timeline says |
+| Hide | Never draws the segment below this item |
+
+Whatever the value, the last entry never carries a segment downward: it ends the chain.
+
+## FluentTimelineItem
+
+One entry of a timeline: a state node on the spine, then a timestamp, a header, a description, and an optional band the owner paints into. A plain class, not a control; every string property turns a null assignment into an empty string.
+
+### Properties
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| Header | string | "" | The main line of the entry, e.g. Manager approved; drawn in the large bold face, an empty string hides the line |
+| Label | string | "" | The small timestamp or stage tag above the header (Caption size, tertiary text color); an empty string hides it |
+| Description | string | "" | The body text under the header, wrapped to the width of the text column; an empty string hides it |
+| State | FluentTimelineState | Default | The node state, which decides the disc color; see FluentTimelineState |
+| Icon | SymbolRegular | SymbolRegular.Empty | The glyph drawn inside the node; Empty leaves the dot plain; the glyph is sized at roughly 55% of the node diameter, independent of the icon font's point size |
+| NodeSize | int | 0 | This entry's node diameter in DIP; 0 follows the timeline's NodeSize, any other value is clamped into [6,64] |
+| ColumnGap | float | NaN | Gap between the node column and the text column in DIP; NaN follows the timeline, a number is clamped into [0,512]; hidden from the property grid |
+| Connector | FluentConnectorMode | Inherit | Whether this entry draws the connector below it; see FluentConnectorMode |
+| ContentHeight | int | 0 | Height in DIP reserved under the description for the owner to paint into, clamped into [0,4096]; 0 leaves the band out and ItemPainting never fires for this entry |
+| Tag | object | null | Arbitrary attached data; assigning it does not repaint |
+| Text | string | "" | A text handle for hosts that key their own data off a string; assigning it does not repaint |
+
+Constructors: `FluentTimelineItem(string header)`, `FluentTimelineItem(string label, string header)`, `FluentTimelineItem(string label, string header, string description)`.
+
+### Notes
+
+- Editing Header/Label/Description/State/Icon/NodeSize/ColumnGap/Connector/ContentHeight on an item that is already in a timeline repaints the owning timeline immediately, with no manual refresh call of any kind; once an item is removed from the collection it detaches from the control and further edits touch nothing.
+- One item cannot live in two timelines at once: Add, Insert or indexer-assigning an item that another timeline already owns throws ArgumentException; when an item leaves a timeline (Remove, Clear, replaced) its ownership is cleared and it can be placed into any timeline again.
+- Tag and Text are plain data slots: writing them neither repaints nor takes part in layout; every other setter returns straight away when the new value equals the current one, without invalidating anything.
+
+## FluentTimeline
+
+Vertical timeline: the few ordered events of an approval chain, an operation log or a shipment. Each entry puts a state node on a shared spine with a timestamp, a header and a description beside it, and can reserve a custom band for the owner to paint into. The control starts at 420x240 and never takes focus; its default property is Items, its default event is ItemClick, and Items serializes with the form as content.
+
+### Properties
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| Items | FluentTimelineItemCollection | empty collection | The entries, top to bottom; add/remove/replace/clear on the collection repaints immediately, and edits to an item itself report the same way |
+| NodeSize | int | 14 | Node diameter in DIP, clamped into [6,64]; an item may override it per entry |
+| ColumnGap | float | 12 | Gap between the node column and the text column in DIP, clamped into [0,512]; passing NaN falls back to the default 12; an item may override it per entry |
+| ItemGap | int | 16 | Space left under each entry in DIP, clamped into [0,512]; the connector runs straight through it |
+| ShowConnector | bool | true | Draws the spine through the entries; off leaves each entry with only its node, and an item may exempt itself through Connector |
+| AutoHeight | bool | false | When on, the control only ever grows, lifting its height to the RequiredHeight the entries need; when off, a clipped list stays clipped |
+| HoveredIndex | int | -1 | Read-only. The index of the entry under the pointer; -1 when the pointer is on no entry or has left the control |
+| RequiredHeight | int | depends on content | Read-only. The total height in pixels the entries need at the current width; reading it rebuilds the layout cache when necessary |
+
+Public constants (all DIP upper bounds): `MaxNodeSize = 64`, `MaxColumnGap = 512`, `MaxItemGap = 512`, `MaxContentHeight = 4096`.
+
+### Events
+
+| Event | Description |
+| --- | --- |
+| ItemClick | Fires when the left button is pressed on an entry, carrying the item and its index; clicks on empty space and right/middle presses do not fire it |
+| ItemPainting | Fires only for entries with a nonzero ContentHeight; the owner paints into that entry's band, once per entry per paint frame |
+
+#### FluentTimelineItemEventArgs
+
+| Member | Type | Description |
+| --- | --- | --- |
+| Item | FluentTimelineItem | The entry that was pressed |
+| Index | int | Its position in Items |
+
+#### FluentTimelineItemPaintEventArgs
+
+| Member | Type | Description |
+| --- | --- | --- |
+| Item | FluentTimelineItem | The entry whose band is being painted |
+| ContentBounds | Rectangle | Where the custom band sits, in timeline client coordinates |
+
+FluentTimelineItemPaintEventArgs derives from PaintEventArgs, so Graphics and Clip are available directly; the Clip rectangle is the full entry row (0, Top, control width, row height), while ContentBounds is only the text-column band inside that row.
+
+### Methods
+
+| Method | Description |
+| --- | --- |
+| `FluentTimelineItem ItemAt(Point point)` | Locates the entry at a client point; the hit test only checks whether Y falls in the entry's Top..Bottom band, so the whole row width counts; returns null on a miss |
+| `Size GetPreferredSize(Size proposedSize)` | Overrides the base; the width comes from proposedSize (falling back to 420 when it is not positive), the height is what the entries need at that width |
+
+### Example
+
+```csharp
+var timeline = new FluentTimeline { Size = new Size(430, 0), AutoHeight = true };
+timeline.Items.Add(new FluentTimelineItem("2026-12-17 09:10", "Order submitted", "Customer placed WO-2481 from the portal.")
+{
+    State = FluentTimelineState.Done,
+    Icon = SymbolRegular.Checkmark24
+});
+timeline.Items.Add(new FluentTimelineItem("2026-12-17 09:42", "Manager approved", "Dept. review passed without changes.")
+{
+    State = FluentTimelineState.Done,
+    Icon = SymbolRegular.CheckboxChecked24
+});
+timeline.Items.Add(new FluentTimelineItem("2026-12-17 11:05", "Warehouse picking", "Picking slips printed for two lines.")
+{
+    State = FluentTimelineState.Current,
+    Icon = SymbolRegular.Box24
+});
+timeline.Items.Add(new FluentTimelineItem("2026-12-17 11:20", "Address check failed", "The courier rejected the postal code.")
+{
+    State = FluentTimelineState.Failed,
+    Icon = SymbolRegular.DismissCircle24
+});
+timeline.Items.Add(new FluentTimelineItem("Pending", "Handed to the carrier")
+{
+    State = FluentTimelineState.Default
+});
+var state = new FluentLabel { Text = "Click an item", AutoSize = true, MaximumSize = new Size(260, 0) };
+timeline.ItemClick += (s, e) => state.Text = e.Item.Header;
+
+// Compact timeline: no spine, smaller nodes, built with the Add shortcut
+var compact = new FluentTimeline
+{
+    Size = new Size(430, 0),
+    AutoHeight = true,
+    ShowConnector = false,
+    NodeSize = 10
+};
+compact.Items.Add("Step 1", "Draft", "Written by the operator.");
+compact.Items.Add("Step 2", "Review", "Two reviewers signed off.");
+compact.Items.Add("Step 3", "Publish", null);
+
+Controls.Add(timeline);
+Controls.Add(state);
+Controls.Add(compact);
+```
+
+### Notes
+
+- The spine is cut per entry rather than drawn once: every stretch starts 2 DIP below its own node and ends at that entry's bottom edge, so neighbours join without a seam; the ItemGap between entries is space the line still runs through, and the last entry stops its own line. The 2-DIP-wide stroke is the divider color blended over the current parent background, so it follows light and dark themes.
+- The ContentBounds handed to ItemPainting is the text band of the entry (the node column to its left is not inside it), not the whole entry row; the rectangle covering the full row is the paint band's Clip, so do not mix the two up.
+- ItemClick fires only on a left-button press that lands on an entry via ItemAt's Top..Bottom band; over an entry the pointer turns into a hand and back to default elsewhere - the control has no hover highlight color, the hover state is spent entirely on the cursor.
+- AutoHeight only ever grows the box, never shrinks it: after entries are removed or the text gets shorter, the height stays at what was already grown to. The growth happens at mutation and layout time - collection edits, item edits, property changes - not only during a paint frame, so even a control handed a height of 0 still lifts itself, because an empty box would never get a frame to wait for.
+- The ShowConnector decision is baked into the cached layout: whether each entry carries a connector is fixed when the layout is built, and flipping the switch forces a rebuild, so the repaint stays correct even when no text changed.
+- Everything is scaled from 96 DPI through the control's DPI scale; the three text lines are measured with TextRenderer using word-breaking, so the entry height follows the width you give the control - changing the width, the font, the Padding or the theme invalidates the layout, which is rebuilt only when a measurement input actually changed.
+- Items is a self-notifying Collection&lt;FluentTimelineItem&gt;: Add/Insert/indexer assignment/Remove/Clear all repaint the owner immediately, and there is an Add(label, header, description) shortcut that builds the entry, puts it in the collection and returns it. List&lt;T&gt;-style batch members such as AddRange are not available.
+- Putting a null item into the collection throws ArgumentNullException; putting an item that another timeline already owns throws ArgumentException. Once an item leaves the collection, editing its properties affects no control at all.
+- With Enabled=false the whole block fades: node fill, ring, glyph and every text line go through the alpha-115 fade path together, not just the text.
+- The node glyph is sized off the box it has to fit rather than the icon font's own point size; the soft grey disc of a Default node keeps a 1-pixel hairline so it never vanishes on a white card, and the Current halo ring is about 3 DIP wide and DPI-scaled.
+- The three text lines have fixed sizes and colors: Label uses Caption, Header uses the cached 13.5-point bold font (about 18 DIP), Description uses Body; an empty Label or Description hides the whole line instead of leaving placeholder height.
+- Entries that no longer fit inside the control are neither scrolled nor painted: either turn on AutoHeight or make sure the height is enough yourself.
