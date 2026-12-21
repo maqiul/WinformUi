@@ -1,4 +1,4 @@
-# 导航与容器控件参考
+﻿# 导航与容器控件参考
 
 本文档覆盖 WinformUi 中导航与容器相关的控件:`FluentNavigationView`(含 `NavigationViewItem`、`FluentPage`、`FluentFrame`)、`FluentTabControl`/`FluentTabPage`、`FluentBreadcrumbBar`、`FluentStatusBar`/`FluentStatusStrip`、`FluentSplitContainer`、`FluentCard`/`FluentCardAction`/`FluentCardColor`、`FluentExpander`/`FluentCardExpander`、`FluentScrollViewer`。全部位于命名空间 `WinformUi.Controls`,随 `ApplicationThemeManager` 的主题自动换肤。属性、事件与默认值均以源码为准,示例片段可直接放入窗体代码中(需自行引入 `System`、`System.Drawing`、`System.Windows.Forms`、`WinformUi.Controls`、`WinformUi.Theming` 等命名空间)。
 
@@ -255,6 +255,7 @@ navigation.Frame.GoBack();
 - 点击汉堡按钮切换 IsPaneOpen;底部项与主菜单项共用同一选中态(同一时刻只有一个 SelectedItem)。
 - 页面由内部 FluentFrame 按"类型 + Tag 参数"缓存,默认 `CacheSize = 10`。页面类需为 Control 派生:未设置 `navigation.Frame.PageFactory` 时必须具有公共无参构造(通常继承 FluentPage)。
 - `MenuItems` 与 `FooterMenuItems` 都是 `FluentNavigationItemCollection`(继承 `Collection<NavigationViewItem>`):`Add`/`Insert`/索引赋值/`Remove`/`Clear` 之后面板立刻重绘。移除当前选中项、或 `Clear()` 掉真正装着选中项的那个集合,会让 `SelectedItem` 变回 null 并触发一次 `SelectionChanged`;清空另一个集合不影响选中。集合没有 `AddRange`,批量添加用 `foreach` 逐个 `Add`。
+- 菜单项总高超过面板时,菜单区自己滚动:滚轮只推动菜单区,页脚项与汉堡按钮固定在原位;条目命中测试、选中竖条与悬停高亮都按当前滚动偏移换算,布局在尺寸或条目变化后重算一次并把偏移夹回范围。
 - 强调色竖条会跟随框架自行到达的页面:`Frame.GoBack`、`Frame.GoForward` 或直接 `Frame.Navigate(...)` 之后,按"目标页面类型相同、且条目 `Tag` 等于本次导航参数"挑选条目,没有精确命中时退而取同页面类型且 `Tag` 为 null 的条目;都匹配不到就保持当前选中不变——详情页挂在父条目下正是这种情况。由 `SelectItem` 发起的导航不参与这次同步,调用方点名的条目优先,即使另一个条目指向同一页面同一参数。
 
 
@@ -320,6 +321,7 @@ Controls.Add(tabs);
 - 标签头高 36 像素,宽度按文本实测;内容控件由控件统一布局到标签头下方,AddTab 会把内容的 Dock 重置为 None,无需自行停靠。
 - 绘制时内容控件的 BackColor 会被同步为内容表面色,以兼容系统背景合成;标签头不支持关闭按钮或拖拽排序。
 - `TabPages` 的增删改都会立刻生效:`Remove`/`RemoveAt` 只释放该页内容控件(从本控件移出,不 Dispose);移除选中的那页会把选中移到后一页(已是最后一页时取剩余页的最后一页),并触发一次 SelectedIndexChanged;移除前面的页则索引同步下移、选中的仍是同一页;`Clear()` 卸下全部内容控件并把 SelectedIndex 置为 -1。
+- 键盘:标签条参与 Tab 顺序,焦点落在它上面时 ←/→/↑/↓ 循环切换页面,Home 跳到第一页、End 跳到最后一页;获得或失去焦点都会立刻重绘,选中页标签头的焦点框因此总能跟上键盘,不用等一次无关的刷新才显形。
 
 ## FluentBreadcrumbBar
 
@@ -868,6 +870,7 @@ Controls.Add(expander);
 
 - 默认尺寸 300×48(仅头部);头部高固定 48 像素,点击头部任意位置切换展开。
 - 展开时控件高度自动调整为"头部 + 内容高度",内容高度取各子控件 Bottom 加下边距的最大值,因此子控件需自行指定 Location/尺寸。
+- 往内容区增删子控件、或子控件自己改变尺寸(AutoSize、布局回流)之后,内容区会自动重排并按新的内容高度重算展开尺寸,不必再手动调用某个刷新方法。
 - 禁用(Enabled = false)时头部不响应点击,文本与图标使用禁用色。
 
 ## FluentCardExpander
@@ -949,4 +952,5 @@ scroll.ScrollOffset = 200;
 - 仅支持垂直滚动;内容宽度自动设为视口宽(需要滚动条时右侧预留 14 像素),高度决定可滚动范围。
 - 滚动条常态宽 6 像素、悬停或拖动时 10 像素;支持滚轮、拖动滑块、点击轨道翻页(每次一页视口高度)。
 - 控件背景刻意保持不透明以避免透明模拟导致的兄弟控件残影;主题切换与更换父容器时自动刷新背景。
-- 拖动滑块时会捕获鼠标,指针拖出控件边界仍继续滚动;捕获被抢走(Alt+Tab、模态框弹出)时自动结束本次拖拽,不会卡在拖动态。视口或内容变小后偏移自动夹回可滚动范围,内容控件自身尺寸变化也会自动重排并修正偏移。
+- 滚动时只重绘新进入视口的窄带和右侧滚动条区域,不再整块 Invalidate:长内容里连续滚轮不会每格重画所有子控件。
+- 拖动滑块时会捕获鼠标,指针拖出控件边界仍继续滚动;- 拖动滑块时会捕获鼠标,指针拖出控件边界仍继续滚动;捕获被抢走(Alt+Tab、模态框弹出)时自动结束本次拖拽,不会卡在拖动态。视口或内容变小后偏移自动夹回可滚动范围,内容控件自身尺寸变化也会自动重排并修正偏移。

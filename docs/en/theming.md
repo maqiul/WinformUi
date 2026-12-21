@@ -1,4 +1,4 @@
-# Theme System
+﻿# Theme System
 
 Themes in WinformUi are driven globally by `WinformUi.Theming.ApplicationThemeManager`:
 a WinUI-aligned Fluent palette (`FluentPalette`) plus system accent color derivation rules.
@@ -180,6 +180,61 @@ Painting helpers live in `WinformUi.Drawing.FluentGraphics`:
 border that is lighter on top and darker at the bottom), `DrawText` (GDI text with an alpha
 fix that avoids transparent holes under Mica), and `DrawGlyph` (icon glyph rendering, centred on the ink the symbol actually prints rather than
 on the font cell; measured once per glyph and size and cached).
+
+## Accessibility Support
+
+A self-drawn control has no native window semantics for the Windows accessibility
+API, so a screen reader announces it as an unnamed client area. The library hands
+every control a `FluentAccessibleObject` (in `WinformUi.Controls`) that reports a
+**role, a name and the interaction states**, so a reader can say "list", "tab item",
+"slider (checked)" instead of "pane".
+
+- **Role**: a control derived from `FluentControlBase` overrides a single property —
+  `protected override AccessibleRole DefaultAccessibleRole => AccessibleRole.List;`
+  A control built directly on `Control` / `Panel` overrides
+  `CreateAccessibilityInstance()` and returns `new FluentAccessibleObject(this, role)`.
+  A role the host picks in the property grid always wins over the library default;
+  set it back to `AccessibleRole.Default` to fall through to the declared role.
+- **Name**: taken from `AccessibleName`, then the control's `Text`, then a fallback the
+  control supplies. Controls whose value lives in `Text` — text box, password box,
+  masked and rich text — use `FluentEditableAccessibleObject`, which skips the `Text`
+  step so a password is never read back as a label.
+- **States**: `Enabled = false` reports `Unavailable` and a focusable control reports
+  `Focusable`. Semantics only the control knows — a check mark, an indeterminate box,
+  a busy ring, a read-only field, an expanded drop-down — are published by implementing
+  `IFluentAccessibleState.AccessibleStateExtras` explicitly, which keeps the member out
+  of the control's own list.
+
+| Control | Announced role | Extra states |
+| --- | --- | --- |
+| FluentListBox / FluentCheckedListBox / FluentDropDownList | List | — |
+| FluentListView / FluentGridView | Table | — |
+| FluentTreeView / FluentTreeGrid / FluentNavigationView | Outline | — |
+| FluentComboBox / FluentCheckComboBox / the date and time pickers | ComboBox | Expanded while dropped down |
+| FluentTabControl / FluentTabView / FluentRibbon / FluentPagination | PageTabList | — |
+| FluentTabViewPage | PageTab | Selectable |
+| FluentCard / FluentCardAction / FluentExpander / FluentButtonGroup / FluentStepBar / FluentTransfer | Grouping | Expander reports Expanded / Collapsed |
+| FluentScrollViewer / FluentDrawer / FluentFrame / the card container panels | Pane | — |
+| FluentInfoBar / FluentSnackbar | Alert | — |
+| FluentBadge / FluentInfoBadge / FluentChatBubble / FluentShield | StaticText | — |
+| FluentClock / FluentFlipClock | Clock | — |
+| FluentSparkline | Chart | — |
+| FluentTitleBar | TitleBar | — |
+| FluentSeparator | Separator | — |
+| FluentIcon / FluentPictureBox / FluentGifImage / FluentSkeleton / FluentLoadingScreen | Graphic | Busy for the progress ones |
+
+Decorative controls (icons, pictures, skeletons) report `Graphic` rather than dropping
+out of the tree; a host that wants one silenced entirely sets `AccessibleRole` to
+`AccessibleRole.None`. MSAA has no Calendar or Grid role, so the day grid announces as
+`Pane` and the pickers as `ComboBox`.
+
+`ControlHelper.Scale(Control, int)` / `ScaleF(Control, float)` convert a 96-DIP size to
+device pixels on the monitor the control sits on, and `FluentControlBase.Scale` /
+`ScaleF` are the instance form of the same call; a control that does not derive from the
+base class uses the helpers instead of rewriting the DPI arithmetic.
+`FluentGraphics.CachedBrush(Color)` / `CachedPen(Color[, float])` reuse a pen or brush of
+the same color and swap automatically when the theme changes, so no theme subscription is
+needed to keep them correct.
 
 ## Window Background and Theme Integration
 

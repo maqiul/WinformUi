@@ -1,4 +1,4 @@
-# 集合与数据控件参考
+﻿# 集合与数据控件参考
 
 本文档覆盖 WinformUi 中集合/数据展示相关的九个控件:`FluentListBox`、`FluentCheckedListBox`、`FluentListView`、`FluentTreeView`(含节点类 `FluentTreeNode`)、`FluentDataGridView`,以及双列互选的 `FluentTransfer`、页码导航条 `FluentPagination`、反射式属性编辑网格 `FluentPropertyGrid` 和垂直时间线 `FluentTimeline`(含条目类 `FluentTimelineItem`)。全部位于命名空间 `WinformUi.Controls`,随 `ApplicationThemeManager` 的主题自动换肤。属性、事件与默认值均以源码为准,示例片段可直接放入窗体或页面代码中(需自行引入 `System`、`System.Drawing`、`System.Windows.Forms`、`WinformUi.Controls`、`WinformUi.Theming` 等命名空间)。
 
@@ -21,7 +21,7 @@ Fluent 风格列表框:32 像素行高、微妙悬停高亮、选中行左侧强
 | SelectedIndex | int | -1 | 当前单选/焦点行索引;赋值会清空多选集合并滚动到该行,触发 SelectedIndexChanged。 |
 | SelectedItem | object | null | 当前选中项;赋值等价于按 IndexOf 设置 SelectedIndex。 |
 | SelectedIndices | IEnumerable&lt;int&gt; | 空集合 | 只读,当前所有被选中的行索引(多选时包含 Ctrl 点选的行)。 |
-| ItemHeight | int | 32 | 只读虚属性,行高;派生类可重写(如 FluentListView 详情模式为 30)。 |
+| ItemHeight | int | 32 | 只读虚属性,行高,按 DPI 缩放(96 下 32 像素,192 下 64);派生类可重写(如 FluentListView 详情模式为 30,同样随 DPI 缩放)。 |
 
 ### 事件
 
@@ -74,12 +74,13 @@ Controls.Add(bound);
 
 ### 备注
 
-- 默认尺寸 220×160;键盘 Up/Down 移动选择,Home/End 跳到首/末行;设置 SelectedIndex 会自动滚动确保可见。
+- 默认尺寸 220×160;键盘 Up/Down 移动选择,Home/End 跳到首/末行;设置 SelectedIndex 会自动滚动确保可见。获焦与失焦都会重绘,焦点框不会留在已经失去焦点的列表上。
 - 滚动仅靠鼠标滚轮,不绘制滚动条;自定义行绘制可重写受保护的 `PaintItem(Graphics, int, RectangleF)`。
 - 数据绑定经 BindingContext/CurrencyManager 解析:绑定后默认选中第 0 项;同一数据源的多个列表控件选中位置互相同步;IBindingList/BindingSource 的增删实时刷新并钳制选择——列表变短把当前选中挤出范围时,清理走 SelectedIndex 属性,宿主会收到一次 SelectedIndexChanged;DataSource = null 恢复未绑定 Items。FluentListView 继承全部绑定能力。
 - 绑定列表收缩到选中项之外、或换一份数据源导致选中项被丢弃时,`SelectedIndexChanged` 照常触发(索引通过属性回落),宿主不会拿着一个已经不存在的行;条目减少、控件放大或改变尺寸都会把滚动偏移夹回内容范围,视图不会停在空白处。
 - 自带的 `Items` 是 `FluentItemList`:`Add`/`Insert`/`Remove`/`RemoveAt`/`RemoveRange`/`Clear`、索引器赋值与 `AddRange` 这类批量方法都会上报控件,整批只上报一次,批量填充只重绘一次;列表缩短时越界的选择索引被剔除,越界的当前选中经公开的 SelectedIndex 属性清空并触发一次事件,滚动偏移同时夹回内容范围。选择按索引记账,中间删掉一项后高亮留在原位置而不是跟着条目走,与原生 ListBox 一致。把外部列表赋给 `Items` 时该列表的修改无法被感知,改完调用公开方法 `RefreshItems()` 重读列表并做同样的校对。
 - 滚轮滚动之后,悬停高亮指向光标下那一行:滚轮把行从静止的指针下面推过去,高亮跟着行走,不会留在原来的行号上。
+- 悬停高亮换行时只重绘进出的两行,不是整表:长列表上来回晃鼠标不再每帧走完所有可见行。
 - 设计器智能标记与原生 ComboBox 同款:选中控件点右上角小箭头,"使用数据绑定项"勾选切换两种模式。未勾选为"未绑定模式",提供"编辑项..."打开字符串集合编辑器(Items 可在设计器编辑并随窗体序列化);勾选为"绑定模式",提供"选择数据源"下拉(列出本窗体上的 BindingSource/DataSet 等数据组件,.NET Framework 与 .NET 6/8/10 进程外设计器均支持)及 DataMember/DisplayMember/ValueMember 直填项;取消勾选清掉 DataSource 并恢复未绑定 Items。.NET Framework 项目绑定模式另含"添加项目数据源..."打开数据源窗口,.NET 项目请用 VS 菜单"视图→其他窗口→数据源"新建。FluentListView 继承同款智能标记。
 
 ## FluentCheckedListBox
@@ -250,19 +251,19 @@ var bound = new FluentCheckedListBox
 bound.SetItemChecked(0, true);
 ```
 
-列表项绑定与 `FluentListBox` 相同,但**勾选状态不会自动绑定到数据对象的 bool 属性**。当前勾选字典只保存索引,需要业务代码自行维护。
+列表项绑定与 `FluentListBox` 相同,但**勾选状态不会自动绑定到数据对象的 bool 属性**,需要业务代码自己读写(通过 SetItemChecked / ItemCheck)。
 
 ### 绑定与动态列表限制
 
-这是使用时最重要的限制:
+勾选状态跟着数据对象走,但仍有这些边界:
 
-- 勾选状态以**索引**为键,不以数据对象为键。
-- 在列表中间插入、删除或重新排序时,已有索引对应的勾选状态不会自动迁移。
-- 列表缩短时,越界索引会被清理;仍在范围内的状态可能跟到另一项。
-- 整体替换 `Items` 或替换绑定列表实例会清空全部勾选状态。
-- `BindingList<T>` / `BindingSource` 的增删会刷新列表,但不会重建索引与数据对象的对应关系。
+- 每一行同时记住它当时对应的那个对象;在中间插入、删除或重排之后,状态跟着对象移动,不会把邻行的勾选落到你脚下。
+- 配对从上一次命中的位置往后找,所以重复条目各归各的:第二个 "A" 不会拿走第一个 "A" 的勾选。
+- 列表缩短时,被删那行的状态一起消失;配不到对象的新行以未勾选起头。
+- 整体替换 `Items`、换绑另一份列表实例都会重建全部行,勾选全部归零。
+- `BindingList<T>` / `BindingSource` 的增删触发一次重排;就地修改条目对象的内容(仍是同一引用)不影响归属,改完调用 `RefreshItems()` 重绘即可。
 
-动态列表如需保持勾选,建议用稳定 Id 自己保存状态,列表变化后重新应用:
+换一批数据(整体替换列表或改绑另一份数据源)之后如需保持勾选,用稳定 Id 自己保存状态,新列表就位后重新应用:
 
 ```csharp
 var checkedIds = new HashSet<int>();
@@ -280,7 +281,7 @@ list.ItemCheck += (s, e) =>
 };
 ```
 
-如果列表会重排,应在排序/插入前保存 Id,在列表稳定后按 Id 恢复,而不是长期依赖控件内部索引。
+只要还是同一份列表,排序与插入都不需要再保存 Id——状态按对象回到原位;上面这套只在换列表实例时才必要。
 
 ### 设计器使用
 
@@ -349,6 +350,8 @@ Controls.Add(boundView);
 
 ### 备注
 
+- 详情模式的表头高度与行高一起按 DPI 缩放,行高取 `Scale(30)`、表头取 `Scale(30)`;列表模式下沿用 FluentListBox 的 `Scale(32)`。
+- 往 `Columns` 里成批加列(AddRange)只在结束时重绘一次,单条增删改则每次都重绘。
 - 列宽为控件宽度平均分配,不支持拖动调整列宽或点击表头排序。
 - DetailsView = false 或未添加 Columns 时,绘制与交互和 FluentListBox 完全相同。
 
@@ -414,7 +417,7 @@ Controls.Add(state);
 
 ### 备注
 
-- 行高固定 30 像素,每层缩进 18 像素;点击行首箭头区域(约 18 像素宽)切换展开,点击其余区域选中节点。
+- 行高 30 像素、每层缩进 18 像素,两者都按 DPI 缩放;点击行首箭头区域(约 18 像素宽)切换展开,点击其余区域选中节点。获焦与失焦都会重绘焦点框,悬停换行只重绘进出的两行。
 - `RootNodes` 与每个节点的 `Nodes` 是专用集合类型 `FluentTreeViewNodeCollection`,派生自 `Collection<T>`:`Add`/`Insert`/`Remove`/`RemoveAt`/`Clear`、索引器与 `Count` 照旧可用,另提供 `AddRange(IEnumerable<T>)`(整批只重新展平一次);`Sort`、`BinarySearch` 等 `List<T>` 特有成员不再提供。
 - 绑定完成后仍可继续改树:增删根节点、增删任意层子节点、替换节点、切换 `IsExpanded`、改 `Text`/`Icon`,控件都会即时重绘;集合改动无需再调用 `Rebuild()`。已脱离树的节点(被移除或从未加入)改动不影响任何控件。
 - 键盘:Up/Down 在可见行间移动,Right 展开选中节点,Left 折叠;滚轮滚动,不绘制滚动条。
@@ -471,7 +474,7 @@ Controls.Add(grid);
 ### 备注
 
 - 换肤范围:背景/单元格/交替行/表头的底色与文本色、选中色、网格线色均由当前主题调色板计算,主题切换时自动重新应用;单元格内边距固定为左右 8 像素。
-- 单元格文本由控件用 GDI+ 自绘(重写 OnCellPainting),以兼容 Mica 等系统背景下的透明合成;自定义 CellPainting 事件处理时注意此默认绘制已被接管。
+- 单元格文本由控件用 GDI+ 自绘(重写 OnCellPainting),以兼容 Mica 等系统背景下的透明合成;自定义 CellPainting 事件处理时注意此默认绘制已被接管。接管只针对文本列:按钮、复选框、图像、链接与模板列一律先放行宿主事件、再交回原生绘制,复选框不会被画成一段文字。
 - 垂直/水平滚动条通过窗口子类化用 Fluent 样式重绘,内容首次溢出时才出现的滚动条也会被自动挂钩。
 - 原生滚动条子窗口在 `SetScrollInfo` 内部直接搬移通道,不给子类化窗口过程发 `WM_PAINT`(`RedrawWindow(RDW_UPDATENOW)` 对这种子窗口同样不投递),因此重绘必须走 `InvalidateRect` + `UpdateWindow`(1.4.1 修复滚动条残影的根因)。
 

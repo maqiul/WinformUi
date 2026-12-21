@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
@@ -57,12 +57,31 @@ namespace WinformUi.Controls
 
         protected int Scale(int value)
         {
-            return (int)Math.Round(value * DpiScale);
+            return ControlHelper.Scale(this, value);
         }
 
         protected float ScaleF(float value)
         {
-            return value * DpiScale;
+            return ControlHelper.ScaleF(this, value);
+        }
+
+        /// <summary>
+        /// Role announced for this control while the host leaves <see cref="Control.AccessibleRole"/>
+        /// at <see cref="AccessibleRole.Default"/>. A control drawn from scratch has no framework
+        /// default to inherit, so a derived control overrides this one property to describe itself.
+        /// </summary>
+        protected virtual AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.Default; }
+        }
+
+        /// <summary>
+        /// Returns the shared accessible object carrying this control's declared default role, so a
+        /// derived control is announced correctly by overriding <see cref="DefaultAccessibleRole"/> alone.
+        /// </summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, DefaultAccessibleRole);
         }
 
         [Browsable(false)]

@@ -1,4 +1,4 @@
-# Collection and Data Controls Reference
+﻿# Collection and Data Controls Reference
 
 This document covers the nine collection/data-display controls in WinformUi: `FluentListBox`, `FluentCheckedListBox`, `FluentListView`, `FluentTreeView` (including the node class `FluentTreeNode`), `FluentDataGridView`, the two-column picker `FluentTransfer`, the page selector strip `FluentPagination`, the reflective property editor `FluentPropertyGrid` and the vertical timeline `FluentTimeline` (with its entry class `FluentTimelineItem`). All of them live in the `WinformUi.Controls` namespace and automatically reskin with the theme of `ApplicationThemeManager`. Properties, events and default values all follow the source code; the example snippets can be placed directly in form or page code (you need to import namespaces such as `System`, `System.Drawing`, `System.Windows.Forms`, `WinformUi.Controls`, `WinformUi.Theming`).
 
@@ -21,7 +21,7 @@ Fluent-styled list box: 32-pixel row height, subtle hover highlight, an accent-c
 | SelectedIndex | int | -1 | Index of the current single-selection/focus row; assigning clears the multi-selection set, scrolls to that row and raises SelectedIndexChanged. |
 | SelectedItem | object | null | The currently selected item; assigning is equivalent to setting SelectedIndex via IndexOf. |
 | SelectedIndices | IEnumerable&lt;int&gt; | empty collection | Read-only; the indices of all currently selected rows (in multi selection this includes Ctrl-clicked rows). |
-| ItemHeight | int | 32 | Read-only virtual property, the row height; derived classes may override it (FluentListView detail mode uses 30). |
+| ItemHeight | int | 32 | Read-only virtual property, the row height, scaled with DPI (32 pixels at 96 DPI, 64 at 192); derived classes may override it (FluentListView detail mode uses 30, scaled the same way). |
 
 ### Events
 
@@ -74,12 +74,13 @@ Controls.Add(bound);
 
 ### Notes
 
-- Default size 220x160; the Up/Down keys move the selection, Home/End jump to the first/last row; setting SelectedIndex scrolls automatically to make the row visible.
+- Default size 220x160; the Up/Down keys move the selection, Home/End jump to the first/last row; setting SelectedIndex scrolls automatically to make the row visible. Gaining and losing focus both repaint, so the focus outline never stays on a list that no longer has focus.
 - Scrolling works only through the mouse wheel; no scroll bar is drawn. For custom row drawing, override the protected `PaintItem(Graphics, int, RectangleF)`.
 - Data binding is resolved through BindingContext/CurrencyManager: after binding, item 0 is selected by default; several list controls sharing the same data source keep their current-position in sync; additions and removals on an IBindingList/BindingSource refresh the list in real time and clamp the selection — when a shrinking list pushes the current selection out of range the clear goes through the SelectedIndex property, so the host hears a SelectedIndexChanged; `DataSource = null` restores the unbound Items. FluentListView inherits all binding capabilities.
 - When the bound list shrinks past the selected row, or swapping the data source discards the selected item, `SelectedIndexChanged` is still raised (the index is corrected through the property), so the host is never left holding a row that no longer exists; fewer items, a larger control, or any resize clamp the scroll offset back inside the content, so the view cannot end up stranded in blank space.
 - The built-in `Items` is a `FluentItemList`: `Add`/`Insert`/`Remove`/`RemoveAt`/`RemoveRange`/`Clear`, assigning through the indexer and batch methods such as `AddRange` all report back to the control, a whole batch reporting once, so filling the list in bulk repaints once. When the list shrinks, selected indices past the new count are dropped, a current selection that falls out of range is cleared through the public SelectedIndex property (raising the event once) and the scroll offset is clamped back inside the content. Selection is accounted for by index, so deleting a row in the middle leaves the highlight on the position rather than following the item — the same rule the native ListBox applies. Edits to an external list assigned to `Items` cannot be observed; call the public `RefreshItems()` afterwards to re-read the list and run the same reconciliation.
 - After a wheel scroll the hover highlight points at the row under the cursor: the rows slide past a pointer that never moved, and the highlight follows them instead of staying on the old row number.
+- Moving the hover highlight repaints only the row it leaves and the row it enters rather than the whole list, so waving the pointer over a long list no longer redraws every visible row per frame.
 - The designer smart tag matches the native ComboBox: select the control and click the small arrow at its top-right corner; the "Use Data Bound Items" checkbox switches between the two modes. Unchecked gives "unbound mode", offering "Edit Items..." which opens the string collection editor (Items can be edited in the designer and are serialized with the form); checked gives "bound mode", offering a "Choose Data Source" drop-down (listing the BindingSource/DataSet and other data components on this form; supported both by .NET Framework and by the out-of-process designer of .NET 6/8/10) plus direct DataMember/DisplayMember/ValueMember entries; unchecking again clears DataSource and restores the unbound Items. In .NET Framework projects, bound mode additionally offers "Add Project Data Source..." which opens the data source window; in .NET projects, create one via the VS menu "View → Other Windows → Data Sources". FluentListView inherits the same smart tag.
 
 ## FluentCheckedListBox
@@ -250,19 +251,19 @@ var bound = new FluentCheckedListBox
 bound.SetItemChecked(0, true);
 ```
 
-Item binding works exactly as in `FluentListBox`, but **the check states are not automatically bound to a bool property of the data object**. The internal check dictionary is keyed by index only, so business code must maintain this itself.
+Item binding works exactly as in `FluentListBox`, but **the check states are not automatically bound to a bool property of the data object**; business code reads and writes them itself through SetItemChecked and ItemCheck.
 
 ### Binding and Dynamic List Limitations
 
-These are the most important limitations in practice:
+Check states follow the data object, with these edges:
 
-- Check states are keyed by **index**, not by the data object.
-- Inserting, removing or reordering items in the middle of the list does not migrate the check states attached to the existing indices.
-- When the list shortens, out-of-range indices are cleaned up; states still within range may end up attached to a different item.
-- Replacing `Items` wholesale, or replacing the bound list instance, clears all check states.
-- Additions and removals on a `BindingList<T>` / `BindingSource` refresh the list but do not rebuild the correspondence between indices and data objects.
+- Each row remembers the object it pointed at, so inserting, removing or reordering items in the middle carries every state along with its item instead of dropping a neighbour's check onto the row under your cursor.
+- Matching resumes after the previous hit, so repeated entries keep their own state: the second "A" never inherits the first "A"'s check.
+- When the list shortens the state of the removed row goes with it; a row that matches no previously tracked object starts unchecked.
+- Assigning a new `Items` list, or rebinding to another list instance, rebuilds every row and clears all checks.
+- Additions and removals on a `BindingList<T>` / `BindingSource` trigger one realignment; mutating an item object in place keeps it the same object, so call `RefreshItems()` to repaint without moving any state.
 
-If a dynamic list must preserve its checks, keep the state under stable Ids yourself and reapply it after the list changes:
+If a fresh batch of data has to keep its checks — a new `Items` list or a different data source — keep the state under stable Ids yourself and reapply it once the list is in place:
 
 ```csharp
 var checkedIds = new HashSet<int>();
@@ -280,7 +281,7 @@ list.ItemCheck += (s, e) =>
 };
 ```
 
-If the list gets reordered, save the Ids before sorting/inserting and restore them by Id once the list is stable, rather than relying long-term on the control's internal indices.
+While the same list instance stays in place, sorting and inserting need no saved Ids at all: every state returns to its own item. The pattern above is only needed when the list instance is replaced.
 
 ### Designer Usage
 
@@ -349,6 +350,8 @@ Controls.Add(boundView);
 
 ### Notes
 
+- In details view the header band scales with DPI like the rows do: the row height is `Scale(30)` and the header `Scale(30)`; list mode keeps FluentListBox's `Scale(32)`.
+- Adding a batch of columns (AddRange) repaints once at the end, while a single add/remove/change repaints on the spot.
 - Column widths are an equal split of the control width; resizing columns by dragging and sorting by clicking a header are not supported.
 - With DetailsView = false, or when no Columns have been added, drawing and interaction are exactly the same as FluentListBox.
 
@@ -414,7 +417,7 @@ Controls.Add(state);
 
 ### Notes
 
-- The row height is fixed at 30 pixels and each indentation level is 18 pixels; clicking the chevron area at the start of a row (about 18 pixels wide) toggles expansion, clicking anywhere else selects the node.
+- The row height is 30 pixels and each indentation level is 18, both scaled with DPI; clicking the chevron area at the start of a row (about 18 pixels wide) toggles expansion, clicking anywhere else selects the node. Gaining and losing focus repaint the focus outline, and moving the hover highlight repaints only the two rows involved.
 - `RootNodes` and every node's `Nodes` are the dedicated collection type `FluentTreeViewNodeCollection`, derived from `Collection<T>`: `Add`/`Insert`/`Remove`/`RemoveAt`/`Clear`, the indexer and `Count` all keep working as before, and `AddRange(IEnumerable<T>)` is offered as well (one re-flatten for the whole batch); `List<T>`-only members such as `Sort` and `BinarySearch` are no longer offered.
 - The tree stays editable after binding: adding, removing or replacing root nodes, adding or removing children at any depth, toggling `IsExpanded`, and changing `Text`/`Icon` all repaint immediately, and collection edits no longer need a `Rebuild()` call. A node that has left the tree (removed, or never added) affects no control when you edit it.
 - Keyboard: Up/Down move between visible rows, Right expands the selected node, Left collapses it; the mouse wheel scrolls and no scroll bar is drawn.
@@ -471,7 +474,7 @@ Controls.Add(grid);
 ### Notes
 
 - Reskinning scope: the background/cell/alternating-row/header fill and text colors, the selection color and the grid-line colors are all computed from the current theme palette and reapplied automatically on a theme switch; the cell padding is fixed at 8 pixels on the left and right.
-- Cell text is drawn by the control itself with GDI+ (by overriding OnCellPainting) so that transparent composition works over system backdrops such as Mica; when you handle CellPainting yourself, note that this default painting has already been taken over.
+- Cell text is drawn by the control itself with GDI+ (by overriding OnCellPainting) so that transparent composition works over system backdrops such as Mica; when you handle CellPainting yourself, note that this default painting has already been taken over. The takeover covers text columns only: button, check-box, image, link and template columns are handed back to the native renderer after the host event runs, so a check box is never painted as a string.
 - The vertical/horizontal scroll bars are redrawn in the Fluent style via window subclassing; scroll bars that appear only when the content first overflows are hooked automatically as well.
 - A native scrollbar child window moves its thumb by blitting inside `SetScrollInfo` and never sends `WM_PAINT` to the subclassed window procedure (`RedrawWindow(RDW_UPDATENOW)` does not deliver one either), so repaints must go through `InvalidateRect` + `UpdateWindow` (the root cause of the scrollbar ghosting fixed in 1.4.1).
 

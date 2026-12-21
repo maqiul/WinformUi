@@ -1,4 +1,4 @@
-# 主题系统
+﻿# 主题系统
 
 WinformUi 的主题由 `WinformUi.Theming.ApplicationThemeManager` 全局驱动:
 一份与 WinUI 对齐的 Fluent 调色板(`FluentPalette`)+ 系统强调色派生规则。
@@ -166,6 +166,54 @@ public class MyPanel : Panel
 (控件圆角 `ControlCornerRadius`)、`DrawElevationBorder`(上浅下深的 Fluent
  elevation 描边)、`DrawText`(GDI 文本 + alpha 修复,Mica 下不留透明洞)、
 `DrawGlyph`(图标符号绘制,按符号实际落墨范围居中,而不是按字体单元格;每种字形与字号只量一次并缓存)。
+
+## 无障碍支持
+
+自绘控件在 Windows 的辅助功能接口里没有原生窗口语义，默认会被播报成一块“无名称的
+客户端区域”。本库统一用 `FluentAccessibleObject`（`WinformUi.Controls`）为控件补上
+**角色、名称与状态**，屏幕阅读器和讲述人因此能说出“列表”“选项卡”“滑块（已选中）”。
+
+- **角色**：继承 `FluentControlBase` 的控件只需覆写一个属性
+  `protected override AccessibleRole DefaultAccessibleRole => AccessibleRole.List;`；
+  直接建立在 `Control` / `Panel` 上的控件覆写
+  `CreateAccessibilityInstance()` 返回 `new FluentAccessibleObject(this, 角色)`。
+  宿主在属性面板里显式设置的 `AccessibleRole` 永远优先于库给的默认值，
+  改成 `AccessibleRole.Default` 才会回到库的声明。
+- **名称**：依次取 `AccessibleName`、控件的 `Text`、控件自己提供的后备名称。
+  文本框、密码框、富文本框一类“值写在 Text 里”的控件用
+  `FluentEditableAccessibleObject`，它跳过 `Text` 这一步，密码内容不会被当成标签读出来。
+- **状态**：`Enabled = false` 报 `Unavailable`，可 Tab 聚焦报 `Focusable`；
+  勾选、三态、忙碌、只读、展开/折叠这些只有控件自己知道的语义，通过显式实现
+  `IFluentAccessibleState.AccessibleStateExtras` 发布，成员以显式接口实现出现，
+  不会污染控件的属性列表。
+
+| 控件 | 播报角色 | 额外状态 |
+| --- | --- | --- |
+| FluentListBox / FluentCheckedListBox / FluentDropDownList | List | — |
+| FluentListView / FluentGridView | Table | — |
+| FluentTreeView / FluentTreeGrid / FluentNavigationView | Outline | — |
+| FluentComboBox / FluentCheckComboBox / 各日期时间选择器 | ComboBox | 弹出时 Expanded |
+| FluentTabControl / FluentTabView / FluentRibbon / FluentPagination | PageTabList | — |
+| FluentTabViewPage | PageTab | Selectable |
+| FluentCard / FluentCardAction / FluentExpander / FluentButtonGroup / FluentStepBar / FluentTransfer | Grouping | Expander 报 Expanded / Collapsed |
+| FluentScrollViewer / FluentDrawer / FluentFrame / FluentCard 容器面板 | Pane | — |
+| FluentInfoBar / FluentSnackbar | Alert | — |
+| FluentBadge / FluentInfoBadge / FluentChatBubble / FluentShield | StaticText | — |
+| FluentClock / FluentFlipClock | Clock | — |
+| FluentSparkline | Chart | — |
+| FluentTitleBar | TitleBar | — |
+| FluentSeparator | Separator | — |
+| FluentIcon / FluentPictureBox / FluentGifImage / FluentSkeleton / FluentLoadingScreen | Graphic | 进度类为 Busy |
+
+装饰性控件（图标、图片、骨架屏）报 `Graphic` 而不是隐藏节点，宿主想让它彻底静音时，
+把 `AccessibleRole` 设为 `AccessibleRole.None` 即可。MSAA 没有 Calendar 与 Grid 角色，
+日历网格因此报 `Pane`，选择器报 `ComboBox`。
+
+`ControlHelper.Scale(Control, int)` / `ScaleF(Control, float)` 把 96 DIP 尺寸换算成
+控件所在显示器的设备像素，`FluentControlBase.Scale` / `ScaleF` 是它们的实例写法；
+不自绘基类的控件直接用前者，避免每个控件重写一遍 DPI 算术。
+`FluentGraphics.CachedBrush(Color)` / `CachedPen(Color[, float])` 复用同色画笔，
+主题切换后颜色不同会自动换新的，无需订阅主题事件。
 
 ## 窗口背景与主题联动
 

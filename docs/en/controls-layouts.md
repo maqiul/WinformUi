@@ -1,4 +1,4 @@
-# Layout and Window Controls Reference
+﻿# Layout and Window Controls Reference
 
 This document covers the fifteen layout- and window-related types in WinformUi: `FluentTabView` (together with its tab class `FluentTabViewPage`), `FluentGridView`, `FluentTreeGrid` (together with `FluentTreeGridColumn` / `FluentTreeGridNode`), `FluentWrapPanel`, `FluentFlexPanel`, `FluentRelativePanel`, `FluentCirclePanel`, `FluentHoneycombPanel`, `FluentWaterfallPanel`, `FluentElementGroup`, `FluentUniformGrid`, `FluentTransitioningContentControl`, `FluentTitleBar`, `FluentClientAreaBorder` and `FluentWatermark`. All of them live in the `WinformUi.Controls` namespace; controls that derive from `FluentControlBase` re-skin automatically with the theme managed by `ApplicationThemeManager`, and layout panels and content containers also subscribe to theme changes in order to repaint their background. Properties, events and default values are all taken from the source code; to keep this document short, the example snippets omit the `using` lines (you need to import the `System`, `System.Drawing`, `System.Windows.Forms`, `WinformUi.Controls`, etc. namespaces yourself).
 
@@ -156,6 +156,7 @@ Controls.Add(bound);
 - Only the visible rows are painted (the first and last visible row are computed from the scroll position), so with many items the drawing cost is proportional to the visible area; prefer it over FluentWrapPanel when there are many data items.
 - Keyboard: Left/Right move between adjacent items, Up/Down move to the row above/below in the same column, Home/End jump to the first/last item, and the selected item is scrolled into view automatically. Scrolling is mouse-wheel only and no scroll bar is drawn; each wheel notch scrolls one row (the row count is computed from Delta/120).
 - The selected card uses a ControlFillSecondary background plus a 2px accent-colored rounded border, and hovering produces a slight background change; to customize the card content override the protected `PaintTile(Graphics, int, RectangleF)`.
+- The designer smart tag matches FluentListBox: pick the control, click the arrow at its corner, and "Use data-bound items" toggles between the Items string-collection editor and the data-source dropdown with DataMember/DisplayMember/ValueMember filled in place.
 - Items, TextSelector, IconSelector, SelectedValue and SelectedItem are marked Browsable(false) and are for code use only; designer data binding goes through DataSource/DisplayMember/ValueMember. Several list controls bound to the same data source share their current position through the CurrencyManager.
 - All layout sizes (TileSize, Spacing) are DPI-scaled before they take part in the column-count computation, so the number of columns adapts automatically on high DPI.
 - Changing `TileSize`, `Spacing` or `StretchTiles`, or moving the control to a different DPI, invalidates the cached layout metrics at once: the column count and the cell size are recomputed from the new values, and the first three also clamp the scroll offset back into the new range — the relayout shows up as soon as the value is assigned, without having to resize the control or swap the data to provoke it.
@@ -233,6 +234,7 @@ Controls.Add(treeGrid);
 - Collapsing a parent no longer discards the selection: the row is only hidden and the node stays in the collection, so `SelectedNode` is unchanged and the same row is selected again once the branch opens; only really removing the node (or replacing the whole node collection) clears the selection and raises the event. After a wheel scroll the hover highlight points at the row under the cursor, matching the list box and the tree view.
 - In column 0 the arrow (when the node has children) and then the optional icon are drawn in order before the text; clicking the arrow rectangle (18px wide, full row height) toggles expansion, while clicking anywhere else in the row selects it.
 - This control is a self-drawn display control; it offers no cell editing, sorting or data-source binding. Use FluentDataGridView when you need an editable grid.
+- Setting `Title`, `Width` or `TextAlign` on a column object repaints immediately as well: the column holds a reference to its host control, so no manual Invalidate or collection edit is needed to make the change show.
 
 ## FluentWrapPanel
 

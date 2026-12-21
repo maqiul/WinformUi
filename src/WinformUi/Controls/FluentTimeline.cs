@@ -211,6 +211,7 @@ namespace WinformUi.Controls
         /// <summary>Application data carried with the entry.</summary>
         [DefaultValue(null)]
         [Category("Data")]
+        [Description("Application data carried with the entry.")]
         public object Tag
         {
             get { return _tagObject; }
@@ -368,9 +369,11 @@ namespace WinformUi.Controls
         }
 
         /// <summary>The entry whose band is being painted.</summary>
+        [Description("The entry whose band is being painted.")]
         public FluentTimelineItem Item { get; private set; }
 
         /// <summary>Where the custom band sits, in timeline coordinates.</summary>
+        [Description("Where the custom band sits, in timeline coordinates.")]
         public Rectangle ContentBounds { get; private set; }
     }
 
@@ -389,6 +392,12 @@ namespace WinformUi.Controls
     [Description("Vertical timeline: events with a state node on a shared spine.")]
     public class FluentTimeline : FluentControlBase
     {
+        /// <summary>Entries in order form a list, which is also what clicking one implies.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.List; }
+        }
+
         /// <summary>Largest node diameter, in DIP.</summary>
         public const int MaxNodeSize = 64;
 
@@ -978,9 +987,11 @@ namespace WinformUi.Controls
         }
 
         /// <summary>The entry involved.</summary>
+        [Description("The entry involved.")]
         public FluentTimelineItem Item { get; private set; }
 
         /// <summary>Its position in the timeline.</summary>
+        [Description("Its position in the timeline.")]
         public int Index { get; private set; }
     }
 }

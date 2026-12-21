@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -17,6 +17,7 @@ namespace WinformUi.Controls
             Tag = tag;
         }
 
+        [Description("The chip whose removal is about to happen.")]
         public FluentTag Tag { get; private set; }
     }
 
@@ -29,6 +30,12 @@ namespace WinformUi.Controls
     [DefaultEvent("TagClicked")]
     public class FluentTag : FluentControlBase
     {
+        /// <summary>A chip is one entry of a chip list, and its Text is the caption.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.ListItem; }
+        }
+
         private const int CloseZoneWidth = 18;
         private const int GlyphSize = 14;
         private const int TextHorizontalMargin = 10;
@@ -55,6 +62,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(SymbolRegular.Empty)]
         [Category("Fluent")]
+        [Description("Symbol drawn before the caption.")]
         public SymbolRegular Icon
         {
             get { return _icon; }
@@ -68,6 +76,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(ControlAppearance.Secondary)]
         [Category("Fluent")]
+        [Description("Fill and text colour of the chip.")]
         public ControlAppearance Appearance
         {
             get { return _appearance; }
@@ -77,6 +86,7 @@ namespace WinformUi.Controls
         /// <summary>Whether the trailing remove button is shown.</summary>
         [DefaultValue(true)]
         [Category("Behavior")]
+        [Description("Whether the trailing remove button is shown.")]
         public bool CanRemove
         {
             get { return _canRemove; }
@@ -103,12 +113,14 @@ namespace WinformUi.Controls
 
         [DefaultValue(FluentGraphics.ControlCornerRadius)]
         [Category("Fluent")]
+        [Description("Roundness of the chip, in device-independent pixels.")]
         public float CornerRadius
         {
             get { return _cornerRadius; }
             set { _cornerRadius = Math.Max(0f, value); Invalidate(); }
         }
 
+        [Description("Caption drawn on the chip.")]
         public override string Text
         {
             get { return base.Text; }
@@ -339,6 +351,12 @@ namespace WinformUi.Controls
     [DefaultEvent("TagRemoved")]
     public class FluentTagContainer : Panel
     {
+        /// <summary>The chips it hosts are the items of one collection.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.List);
+        }
+
         private readonly List<FluentTag> _tags = new List<FluentTag>();
         private ThemeSubscription _themeSubscription;
         private Rectangle _overflowBounds = Rectangle.Empty;
@@ -354,7 +372,7 @@ namespace WinformUi.Controls
 
         public FluentTagContainer()
         {
-            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
             Padding = new Padding(6);
             Size = new Size(320, 90);
             BackColor = Color.Transparent;
@@ -374,6 +392,7 @@ namespace WinformUi.Controls
         /// <summary>Pixel distance between chips, both directions.</summary>
         [Category("Layout")]
         [DefaultValue(6)]
+        [Description("Pixel distance between chips, both directions.")]
         public int Gap
         {
             get { return _gap; }
@@ -383,6 +402,7 @@ namespace WinformUi.Controls
         /// <summary>Row cap before the remainder collapses into a "+N" chip; 0 shows every tag.</summary>
         [Category("Layout")]
         [DefaultValue(0)]
+        [Description("Row cap before the remaining chips collapse into an overflow chip; 0 shows every tag.")]
         public int MaxRows
         {
             get { return _maxRows; }
@@ -392,6 +412,7 @@ namespace WinformUi.Controls
         /// <summary>Container-wide remove policy, applied to every chip that does not set <see cref="FluentTag.CanRemove"/> itself.</summary>
         [Category("Behavior")]
         [DefaultValue(true)]
+        [Description("Container-wide remove policy, applied to every chip that does not set FluentTag.CanRemove itself.")]
         public bool CanRemoveTags
         {
             get { return _canRemoveTags; }
@@ -655,6 +676,7 @@ namespace WinformUi.Controls
             Tag = tag;
         }
 
+        [Description("The chip the event names.")]
         public FluentTag Tag { get; private set; }
     }
 }

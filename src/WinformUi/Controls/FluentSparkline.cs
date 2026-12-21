@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Specialized;
 using System.ComponentModel;
@@ -41,6 +41,9 @@ namespace WinformUi.Controls
     [Description("Sparkline: line, area or column, for the trend inside a cell or a card.")]
     public class FluentSparkline : FluentControlBase
     {
+        /// <summary>Reports as a data graphic.</summary>
+        protected override AccessibleRole DefaultAccessibleRole => AccessibleRole.Chart;
+
         /// <summary>Highest point count a single paint will read; later entries are ignored.</summary>
         public const int MaxPointCount = 4096;
 
@@ -77,6 +80,7 @@ namespace WinformUi.Controls
         private float _columnGap = DefaultColumnGap;
         private float _cornerRadius = DefaultCornerRadius;
         private bool _highlightLast = true;
+        private double[] _cachedValues;
 
         /// <summary>Creates an empty sparkline; hand it an <see cref="ItemsSource"/> to plot.</summary>
         public FluentSparkline()
@@ -126,6 +130,7 @@ namespace WinformUi.Controls
                 UnhookSource();
                 _itemsSource = value;
                 HookSource();
+                _cachedValues = null;
                 Invalidate();
             }
         }
@@ -149,6 +154,7 @@ namespace WinformUi.Controls
                 }
 
                 _valuePath = text;
+                _cachedValues = null;
                 Invalidate();
             }
         }
@@ -336,7 +342,7 @@ namespace WinformUi.Controls
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public int PointCount
         {
-            get { return ReadValues().Length; }
+            get { return CachedValues().Length; }
         }
 
         public override Size GetPreferredSize(Size proposedSize)
@@ -364,6 +370,7 @@ namespace WinformUi.Controls
 
         private void OnSourceChanged(object sender, NotifyCollectionChangedEventArgs e)
         {
+            _cachedValues = null;
             Invalidate();
         }
 
@@ -387,7 +394,7 @@ namespace WinformUi.Controls
                 return;
             }
 
-            double[] values = ReadValues();
+            double[] values = CachedValues();
             if (values.Length == 0)
             {
                 return;
@@ -446,6 +453,22 @@ namespace WinformUi.Controls
                     g.FillEllipse(brush, last.X - radius, last.Y - radius, radius * 2f, radius * 2f);
                 }
             }
+        }
+
+        /// <summary>
+        /// Reads the source at most once per data change: the walk resolves the value path through
+        /// reflection, which a repainting sparkline would otherwise pay for on every frame.
+        /// </summary>
+        private double[] CachedValues()
+        {
+            double[] values = _cachedValues;
+            if (values == null)
+            {
+                values = ReadValues();
+                _cachedValues = values;
+            }
+
+            return values;
         }
 
         /// <summary>Collapses the source into finite numbers; an entry that fails to read is skipped.</summary>

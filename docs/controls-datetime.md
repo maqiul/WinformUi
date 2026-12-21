@@ -1,4 +1,4 @@
-# 日期、时间与颜色控件参考
+﻿# 日期、时间与颜色控件参考
 
 本文档覆盖 WinformUi 中日期/时间/颜色相关的九个控件:`FluentCalendar`、`FluentCalendarDatePicker`、`FluentDatePicker`、`FluentTimePicker`、`FluentClock`、`FluentFlipClock`、`FluentCalendarWithClock`、`FluentColorPicker`、`FluentDateTimePicker`。全部位于命名空间 `WinformUi.Controls`,随 `ApplicationThemeManager` 的主题(浅色/深色/强调色)自动换肤。属性、事件与默认值均以源码为准,示例片段可直接放入窗体或页面代码中(需自行引入 `System`、`System.Drawing`、`System.Windows.Forms`、`WinformUi.Controls`、`WinformUi.Theming` 等命名空间)。
 
@@ -112,6 +112,7 @@ Controls.Add(datePicker);
 - 默认尺寸 260×32;月份名取自当前文化的 `DateTimeFormat.MonthNames`。
 - 年份列表范围为当前选中年份 ±50 年;切换月/年时会自动把"日"收敛到目标月份的天数上限(如 1 月 31 日切到 2 月变为 28/29 日)。
 - 分段列表使用内部 `FluentDropDownList`,弹出位置自动避让屏幕下边缘(空间不足时向上弹出)。
+- 键盘:焦点落在字段上时,←/→ 在日/月/年三段之间移动活动分段(活动段描高亮底),↑/↓ 就地加减该段(日段按所在月份天数进位,越界自动滚到上个月或下个月),Enter/Space/F4 打开该段的下拉列表,Esc 收起列表。点击某段也会把它设为活动段,所以鼠标和键盘交替使用不会互相错位。
 
 ## FluentTimePicker
 
@@ -442,6 +443,6 @@ Controls.Add(clear);
 - 没选过值时打开浮层,草稿以 DateTime.Now 起头,分钟向下对齐到档位、秒在关闭秒列时归零,保证列上高亮的那一格确实是可选的组合;已经有值时草稿从该值起头,同样做一次折区间。
 - 每次点选与步进之后草稿会被回写到浮层上:区间挪动过的结果按它真正落下的位置显示日历高亮和列选中,而不是停在你点下去的那一格。
 - 小时列固定 00–23(24 小时制),秒列 00–59,列内文字按当前文化格式化;ShowSeconds=false 时提交出去的值秒恒为 0,想要真实秒请开秒列。
-- 键盘:Space、Enter、F4、Down 打开浮层,Esc 关闭并丢弃草稿,浮层没打开时 Delete 或 Backspace 清空当前值——等价于调用 Clear(),走的都是赋 null 这条路,同样触发 DateTimeSelected。OpenDropDown() 在浮层已开或 Enabled=false 时是空操作。
+- 键盘:Space、Enter、F4、Down 打开浮层,Esc 关闭并丢弃草稿,浮层没打开时 Delete 或 Backspace 清空当前值——等价于调用 Clear(),走的都是赋 null 这条路,同样触发 DateTimeSelected。OpenDropDown() 在浮层已开或 Enabled=false 时是空操作。浮层打开以后焦点在浮层里:Space 与 Enter 都等同点确定(提交草稿),Esc 等同点取消(丢弃草稿);唯一的例外是焦点正落在时/分(秒)列上时的 Enter,它先归那一列选中高亮那一格,之后再用 Space 或 Tab 到确定键提交。日历与列上的方向键照旧可用。
 - 字段本身不是文本框,没有键盘输入通路,值只能从浮层里选出来;右侧 28 像素留给图标,图标取自库内嵌的 Fluent System Icons 字体(SymbolRegular.CalendarClock24),不依赖系统装了什么字体,浮层打开期间字段不再描焦点框。
 - 显示文本按当前文化用 DateFormat 渲染,超宽时以省略号截断:格式串给得长、控件又窄,值就会被裁。DateFormat 赋 null 或空串退回默认 "g" 而非抛异常,但语法本身不合法的自定义格式串不会在赋值时被校验,问题要等到渲染值的那一刻才暴露。

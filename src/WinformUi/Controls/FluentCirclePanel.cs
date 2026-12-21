@@ -14,6 +14,12 @@ namespace WinformUi.Controls
     [ToolboxItem(true)]
     public class FluentCirclePanel : Panel
     {
+        /// <summary>A layout host is a pane, so its children are reached without the shell being read as content.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.Pane);
+        }
+
         private ThemeSubscription _themeSubscription;
         private readonly ChildSizes _sizes = new ChildSizes();
         private int _radius;
@@ -43,6 +49,7 @@ namespace WinformUi.Controls
         /// <summary>Ring radius in device pixels; 0 fits the ring into the panel.</summary>
         [DefaultValue(0)]
         [Category("Layout")]
+        [Description("Ring radius in device pixels; 0 fits the ring into the panel.")]
         public int Radius
         {
             get { return _radius; }
@@ -56,6 +63,7 @@ namespace WinformUi.Controls
         /// <summary>Angle of the first child in degrees, measured clockwise from the right edge.</summary>
         [DefaultValue(-90f)]
         [Category("Layout")]
+        [Description("Angle of the first child in degrees, measured clockwise from the right edge.")]
         public float StartAngle
         {
             get { return _startAngle; }
@@ -69,6 +77,7 @@ namespace WinformUi.Controls
         /// <summary>Angle between neighbours in degrees; 0 spreads the children evenly over the ring.</summary>
         [DefaultValue(0f)]
         [Category("Layout")]
+        [Description("Angle between neighbours in degrees; 0 spreads the children evenly over the ring.")]
         public float AngleStep
         {
             get { return _angleStep; }
@@ -82,6 +91,7 @@ namespace WinformUi.Controls
         /// <summary>Size forced on every child; empty lets each child keep its own preferred size.</summary>
         [DefaultValue(typeof(Size), "")]
         [Category("Layout")]
+        [Description("Size forced on every child; empty lets each child keep its own preferred size.")]
         public Size ItemSize
         {
             get { return _itemSize; }

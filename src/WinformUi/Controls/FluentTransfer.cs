@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -29,8 +29,10 @@ namespace WinformUi.Controls
         }
 
         /// <summary>The items that moved, in their new order.</summary>
+        [Description("The items that moved, in their new order.")]
         public IList Items { get; private set; }
 
+        [Description("Which list the items were moved from and which they landed in.")]
         public TransferDirection Direction { get; private set; }
     }
 
@@ -42,6 +44,12 @@ namespace WinformUi.Controls
     [DefaultEvent("Transferred")]
     public class FluentTransfer : Panel
     {
+        /// <summary>Two sources and the commands between them are one group, not a pane.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.Grouping);
+        }
+
         private const int TitleHeight = 24;
         private const int ButtonColumnWidth = 44;
         private const int ColumnGap = 8;
@@ -68,7 +76,7 @@ namespace WinformUi.Controls
 
         public FluentTransfer()
         {
-            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
             Size = new Size(520, 260);
             BackColor = Color.Transparent;
             Padding = new Padding(8);
@@ -146,6 +154,7 @@ namespace WinformUi.Controls
         [DefaultValue("Available")]
         [Category("Fluent")]
         [Localizable(true)]
+        [Description("Caption above the source list.")]
         public string SourceTitle
         {
             get { return _sourceTitle; }
@@ -155,6 +164,7 @@ namespace WinformUi.Controls
         [DefaultValue("Selected")]
         [Category("Fluent")]
         [Localizable(true)]
+        [Description("Caption above the target list.")]
         public string TargetTitle
         {
             get { return _targetTitle; }
@@ -164,6 +174,7 @@ namespace WinformUi.Controls
         /// <summary>Whether the lists allow ctrl-click multi selection and the bulk buttons are shown.</summary>
         [DefaultValue(true)]
         [Category("Behavior")]
+        [Description("Whether the lists allow ctrl-click multi selection and the bulk buttons are shown.")]
         public bool CanMultipleSelect
         {
             get { return _canMultipleSelect; }
@@ -178,6 +189,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(true)]
         [Category("Behavior")]
+        [Description("Whether the move-all buttons are offered between the single-item ones.")]
         public bool ShowAllButtons
         {
             get { return _showAllButtons; }

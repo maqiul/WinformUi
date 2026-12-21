@@ -15,6 +15,12 @@ namespace WinformUi.Controls
     [DefaultEvent("ValueChanged")]
     public class FluentRangeSlider : FluentControlBase
     {
+        /// <summary>Two thumbs on one track are still a slider to a reader.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.Slider; }
+        }
+
         private const float ThumbSize = 20f;
         private const float TrackHeight = 4f;
 
@@ -40,6 +46,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(0d)]
         [Category("Fluent")]
+        [Description("Value read at the near end of the track.")]
         public double Minimum
         {
             get { return _minimum; }
@@ -61,6 +68,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(100d)]
         [Category("Fluent")]
+        [Description("Value read at the far end of the track.")]
         public double Maximum
         {
             get { return _maximum; }
@@ -80,6 +88,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(25d)]
         [Category("Fluent")]
+        [Description("Value the first thumb stands for, never above UpperValue.")]
         public double LowerValue
         {
             get { return _lowerValue; }
@@ -97,6 +106,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(75d)]
         [Category("Fluent")]
+        [Description("Value the second thumb stands for, never below LowerValue.")]
         public double UpperValue
         {
             get { return _upperValue; }
@@ -115,6 +125,7 @@ namespace WinformUi.Controls
         /// <summary>Tick mark interval; 0 disables ticks.</summary>
         [DefaultValue(0d)]
         [Category("Fluent")]
+        [Description("Tick mark interval; 0 disables ticks.")]
         public double TickFrequency
         {
             get { return _tickFrequency; }

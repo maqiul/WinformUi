@@ -31,10 +31,13 @@ namespace WinformUi.Controls
         }
 
         /// <summary>Name of the property that was written.</summary>
+        [Description("Name of the property that was written.")]
         public string PropertyName { get; private set; }
 
+        [Description("Value the row held before the edit.")]
         public object OldValue { get; private set; }
 
+        [Description("Value the edit wrote.")]
         public object NewValue { get; private set; }
     }
 
@@ -46,8 +49,19 @@ namespace WinformUi.Controls
     [ToolboxItem(true)]
     [DefaultEvent("PropertyChanged")]
     [DefaultProperty("SelectedObject")]
-    public class FluentPropertyGrid : FluentControlBase
+    public class FluentPropertyGrid : FluentControlBase, IFluentAccessibleState
     {
+        /// <summary>Rows and columns of editor cells make a table.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.Table; }
+        }
+
+        AccessibleStates IFluentAccessibleState.AccessibleStateExtras
+        {
+            get { return _isReadOnly ? AccessibleStates.ReadOnly : AccessibleStates.None; }
+        }
+
         private const int ToolbarHeight = 26;
         private const int HeaderRowHeight = 24;
         private const int PropertyRowHeight = 23;
@@ -116,6 +130,7 @@ namespace WinformUi.Controls
         /// <summary>Whether rows are grouped by category or listed by name.</summary>
         [DefaultValue(FluentPropertyGridSortMode.Categorized)]
         [Category("Behavior")]
+        [Description("Whether rows are grouped by category or listed by name.")]
         public FluentPropertyGridSortMode SortMode
         {
             get { return _sortMode; }
@@ -130,6 +145,7 @@ namespace WinformUi.Controls
         /// <summary>Paints the strip that switches grouping and reloads the values.</summary>
         [DefaultValue(true)]
         [Category("Appearance")]
+        [Description("Paints the strip that switches grouping and reloads the values.")]
         public bool ShowToolbar
         {
             get { return _showToolbar; }
@@ -139,6 +155,7 @@ namespace WinformUi.Controls
         /// <summary>Paints the description of the selected property along the bottom edge.</summary>
         [DefaultValue(true)]
         [Category("Appearance")]
+        [Description("Paints the description of the selected property along the bottom edge.")]
         public bool ShowHelp
         {
             get { return _showHelp; }
@@ -148,6 +165,7 @@ namespace WinformUi.Controls
         /// <summary>Blocks editing for every row, on top of each property's own read-only state.</summary>
         [DefaultValue(false)]
         [Category("Behavior")]
+        [Description("Blocks editing for every row, on top of each property's own read-only state.")]
         public bool IsReadOnly
         {
             get { return _isReadOnly; }
@@ -157,6 +175,7 @@ namespace WinformUi.Controls
         /// <summary>Share of the width taken by the property names, 20 to 80 percent.</summary>
         [DefaultValue(42)]
         [Category("Fluent")]
+        [Description("Share of the width taken by the property names, 20 to 80 percent.")]
         public int SplitterPercent
         {
             get { return _splitterPercent; }

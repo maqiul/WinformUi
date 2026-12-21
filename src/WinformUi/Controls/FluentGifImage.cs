@@ -16,6 +16,12 @@ namespace WinformUi.Controls
     [DefaultProperty("Image")]
     public class FluentGifImage : FluentControlBase
     {
+        /// <summary>An animated picture is a graphic; there is no text here for a reader to speak.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.Graphic; }
+        }
+
         private Image _image;
         private bool _playing;
         private bool _autoPlay = true;
@@ -37,6 +43,7 @@ namespace WinformUi.Controls
         [RefreshProperties(RefreshProperties.Repaint)]
         [Localizable(true)]
         [Category("Appearance")]
+        [Description("Picture to display; animated formats play frame by frame.")]
         public Image Image
         {
             get { return _image; }
@@ -62,6 +69,7 @@ namespace WinformUi.Controls
         /// <summary>How the picture is fitted into the surface.</summary>
         [DefaultValue(PictureBoxSizeMode.Zoom)]
         [Category("Layout")]
+        [Description("How the picture is fitted into the surface.")]
         public PictureBoxSizeMode SizeMode
         {
             get { return _sizeMode; }
@@ -71,6 +79,7 @@ namespace WinformUi.Controls
         /// <summary>Corner radius of the clipped surface; 0 keeps the picture square.</summary>
         [DefaultValue(4)]
         [Category("Fluent")]
+        [Description("Corner radius of the clipped surface; 0 keeps the picture square.")]
         public int CornerRadius
         {
             get { return _cornerRadius; }
@@ -80,6 +89,7 @@ namespace WinformUi.Controls
         /// <summary>Draws the Fluent elevation border around the surface.</summary>
         [DefaultValue(true)]
         [Category("Fluent")]
+        [Description("Draws the Fluent elevation border around the surface.")]
         public bool ShowBorder
         {
             get { return _showBorder; }
@@ -89,6 +99,7 @@ namespace WinformUi.Controls
         /// <summary>Starts playing as soon as an animated picture is assigned.</summary>
         [DefaultValue(true)]
         [Category("Behavior")]
+        [Description("Starts playing as soon as an animated picture is assigned.")]
         public bool AutoPlay
         {
             get { return _autoPlay; }

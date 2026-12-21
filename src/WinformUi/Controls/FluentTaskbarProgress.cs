@@ -52,6 +52,7 @@ namespace WinformUi.Controls
         /// <summary>Gets or sets the form whose taskbar button displays progress.</summary>
         [Category("Behavior")]
         [DefaultValue(null)]
+        [Description("Form whose taskbar button displays progress.")]
         public Form Form
         {
             get { return _form; }
@@ -84,6 +85,7 @@ namespace WinformUi.Controls
         /// <summary>Gets or sets the taskbar progress state.</summary>
         [Category("Behavior")]
         [DefaultValue(TaskbarProgressState.None)]
+        [Description("Taskbar progress state.")]
         public TaskbarProgressState State
         {
             get { return _state; }
@@ -102,6 +104,7 @@ namespace WinformUi.Controls
         /// <summary>Gets or sets the completed progress out of <see cref="Total"/>.</summary>
         [Category("Behavior")]
         [DefaultValue(0)]
+        [Description("Completed progress out of Total.")]
         public int Value
         {
             get { return _value; }
@@ -121,6 +124,7 @@ namespace WinformUi.Controls
         /// <summary>Gets or sets the total progress; nonpositive values are treated as 100.</summary>
         [Category("Behavior")]
         [DefaultValue(100)]
+        [Description("Total progress; nonpositive values are treated as 100.")]
         public int Total
         {
             get { return _total; }
@@ -138,6 +142,7 @@ namespace WinformUi.Controls
         }
 
         /// <summary>Gets whether this operating system exposes taskbar progress.</summary>
+        [Description("Whether this operating system exposes taskbar progress.")]
         public static bool IsSupported
         {
             get

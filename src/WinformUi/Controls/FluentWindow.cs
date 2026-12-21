@@ -32,6 +32,7 @@ namespace WinformUi.Controls
         /// <summary>System backdrop effect. Mica/Acrylic/Tabbed need Windows 11 22H2+; opt-in because GDI content can ghost under the glass pass.</summary>
         [DefaultValue(WindowBackdropType.None)]
         [Category("Fluent")]
+        [Description("System backdrop drawn behind the window; Mica and Acrylic need Windows 11 22H2.")]
         public WindowBackdropType BackdropType
         {
             get { return _backdropType; }

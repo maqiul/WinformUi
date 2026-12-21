@@ -10,8 +10,19 @@ namespace WinformUi.Controls
 {
     /// <summary>Fluent rating control: interactive star rating.</summary>
     [System.ComponentModel.ToolboxItem(true)]
-    public class FluentRatingControl : FluentControlBase
+    public class FluentRatingControl : FluentControlBase, IFluentAccessibleState
     {
+        /// <summary>Stars hold a value inside a range, which is the shape a slider describes.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.Slider; }
+        }
+
+        AccessibleStates IFluentAccessibleState.AccessibleStateExtras
+        {
+            get { return _readOnly ? AccessibleStates.ReadOnly : AccessibleStates.None; }
+        }
+
         private int _value;
         private int _maximum = 5;
         private int _hoverValue;
@@ -27,6 +38,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(0)]
         [Category("Fluent")]
+        [Description("Number of stars currently given, clamped to Maximum.")]
         public int Value
         {
             get { return _value; }
@@ -44,6 +56,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(5)]
         [Category("Fluent")]
+        [Description("How many stars the control draws; at least one.")]
         public int Maximum
         {
             get { return _maximum; }
@@ -65,6 +78,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(false)]
         [Category("Fluent")]
+        [Description("Whether the rating can still be changed by the pointer.")]
         public bool ReadOnly
         {
             get { return _readOnly; }
@@ -171,6 +185,12 @@ namespace WinformUi.Controls
     [System.ComponentModel.ToolboxItem(true)]
     public class FluentThumbRate : FluentControlBase
     {
+        /// <summary>Like and dislike are activated, so the pair is announced as a button.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.PushButton; }
+        }
+
         private int _value; // 1 like, -1 dislike, 0 none
         private int _hover; // 1 like, 2 dislike
 
@@ -185,6 +205,7 @@ namespace WinformUi.Controls
         /// <summary>1 = liked, -1 = disliked, 0 = none.</summary>
         [DefaultValue(0)]
         [Category("Fluent")]
+        [Description("1 = liked, -1 = disliked, 0 = none.")]
         public int Value
         {
             get { return _value; }
@@ -263,6 +284,12 @@ namespace WinformUi.Controls
     [System.ComponentModel.ToolboxItem(true)]
     public class FluentArc : FluentControlBase
     {
+        /// <summary>A ring segment is ornament; it carries no text for a reader.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.Graphic; }
+        }
+
         private float _startAngle;
         private float _endAngle = 270f;
         private float _thickness = 4f;
@@ -276,6 +303,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(0f)]
         [Category("Fluent")]
+        [Description("Angle the ring starts at, in degrees.")]
         public float StartAngle
         {
             get { return _startAngle; }
@@ -284,6 +312,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(270f)]
         [Category("Fluent")]
+        [Description("Angle the ring stops at, in degrees.")]
         public float EndAngle
         {
             get { return _endAngle; }
@@ -292,6 +321,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(4f)]
         [Category("Fluent")]
+        [Description("Stroke width of the ring, in device-independent pixels.")]
         public float Thickness
         {
             get { return _thickness; }
@@ -336,6 +366,12 @@ namespace WinformUi.Controls
     /// </summary>
     public class FluentAnchor : Panel
     {
+        /// <summary>A layout host is a pane, so its child is reached without the shell being read as content.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.Pane);
+        }
+
         private PointF _relativePosition = new PointF(0.5f, 0.5f);
 
         public FluentAnchor()
@@ -375,6 +411,12 @@ namespace WinformUi.Controls
     /// </summary>
     public class FluentSplitButton : FluentButton
     {
+        /// <summary>The button already inherits PushButton from Button; the split chevron is the extra fact.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.SplitButton);
+        }
+
         private bool _chevronClicked;
         private ContextMenuStrip _flyout;
 
@@ -429,6 +471,12 @@ namespace WinformUi.Controls
     /// <summary>Fluent drop-down button: opens a flyout on click.</summary>
     public class FluentDropDownButton : FluentButton
     {
+        /// <summary>The button already inherits PushButton from Button; the chevron says a menu follows.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.ButtonDropDown);
+        }
+
         private ContextMenuStrip _flyout;
 
         public FluentDropDownButton()

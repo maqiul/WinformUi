@@ -1,4 +1,4 @@
-# 布局与窗口控件参考
+﻿# 布局与窗口控件参考
 
 本文档覆盖 WinformUi 中布局与窗口相关的十五个类型:`FluentTabView`(含页签类 `FluentTabViewPage`)、`FluentGridView`、`FluentTreeGrid`(含 `FluentTreeGridColumn` / `FluentTreeGridNode`)、`FluentWrapPanel`、`FluentFlexPanel`、`FluentRelativePanel`、`FluentCirclePanel`、`FluentHoneycombPanel`、`FluentWaterfallPanel`、`FluentElementGroup`、`FluentUniformGrid`、`FluentTransitioningContentControl`、`FluentTitleBar`、`FluentClientAreaBorder`、`FluentWatermark`。全部位于命名空间 `WinformUi.Controls`,其中继承 `FluentControlBase` 的控件随 `ApplicationThemeManager` 的主题自动换肤,布局面板与内容容器也会订阅主题变化重绘背景。属性、事件与默认值均以源码为准;为节省篇幅,示例片段省略 `using` 行(需自行引入 `System`、`System.Drawing`、`System.Windows.Forms`、`WinformUi.Controls` 等命名空间)。
 
@@ -156,6 +156,7 @@ Controls.Add(bound);
 - 仅绘制可见行(按滚动位置计算首末行),大量条目时绘制开销与可见区成正比;数据项多时优先用它而不是 FluentWrapPanel。
 - 键盘:Left/Right 相邻项、Up/Down 上下同列、Home/End 首末项,选中项自动滚动到可见区;滚动只靠滚轮,不绘制滚动条,每次滚轮一格一行(按 Delta/120 计行)。
 - 选中卡片为 ControlFillSecondary 底 + 2px 强调色圆角描边,悬停有轻微底色变化;自定义卡片内容可重写受保护的 `PaintTile(Graphics, int, RectangleF)`。
+- 设计器智能标记与 FluentListBox 同款:选中控件点右上角箭头即可切换"使用数据绑定项",未绑定时打开 Items 字符串集合编辑器,绑定时候选数据源下拉与 DataMember/DisplayMember/ValueMember 直填项都可点。
 - Items、TextSelector、IconSelector、SelectedValue、SelectedItem 标记了 Browsable(false),仅供代码使用;设计器数据绑定走 DataSource/DisplayMember/ValueMember。同一数据源的多个列表控件经 CurrencyManager 同步选中位置。
 - 全部布局尺寸(TileSize、Spacing)按 DPI Scale 后参与列数计算,高 DPI 下列数会自动适配。
 - 改 `TileSize`、`Spacing`、`StretchTiles` 或 DPI 环境都会让缓存的布局度量立即失效:列数与单元格尺寸按新值重算,前三者还会把滚动位置夹回新范围,因此赋值后就能看到重新排布,不必再靠改控件尺寸或换数据触发。
@@ -233,6 +234,7 @@ Controls.Add(treeGrid);
 - 折叠父节点不会丢掉选中:行只是被隐藏,节点仍在集合里,`SelectedNode` 保持不变,重新展开后选中回到当初那一行;真正把节点从集合移除(或换掉整个节点集)才会清空选中并重报事件。滚轮滚动之后悬停高亮指向光标下的那一行,与列表框、树视图一致。
 - 第 0 列文本前依序绘制箭头(有子节点时)与可选图标;点击箭头矩形区域(18px 宽、整行高)切换展开,点击行内其他位置选中。
 - 该控件为自绘展示控件,不提供单元格编辑、排序或数据源绑定;需要编辑网格请用 FluentDataGridView。
+- 直接改列对象的 `Title`、`Width`、`TextAlign` 也会立刻重绘:列持有宿主控件引用,不再需要手动 Invalidate 或改集合成员来触发。
 
 ## FluentWrapPanel
 

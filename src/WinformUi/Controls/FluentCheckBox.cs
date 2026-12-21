@@ -12,8 +12,28 @@ namespace WinformUi.Controls
     /// optional indeterminate state.
     /// </summary>
     [System.ComponentModel.ToolboxItem(true)]
-    public class FluentCheckBox : FluentControlBase
+    public class FluentCheckBox : FluentControlBase, IFluentAccessibleState
     {
+        /// <summary>Announced as a check box; the tick is reported as a state rather than as painted pixels.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.CheckButton; }
+        }
+
+        AccessibleStates IFluentAccessibleState.AccessibleStateExtras
+        {
+            get
+            {
+                // The third value has its own state: reporting it as checked would hide it from a reader.
+                if (_checkState == CheckState.Indeterminate)
+                {
+                    return AccessibleStates.Indeterminate;
+                }
+
+                return _checkState == CheckState.Checked ? AccessibleStates.Checked : AccessibleStates.None;
+            }
+        }
+
         private const int BoxSize = 20;
         private const int TextGap = 8;
 
@@ -34,6 +54,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(false)]
         [Category("Fluent")]
+        [Description("Whether the box is ticked; an indeterminate box reads as ticked.")]
         public bool Checked
         {
             get { return _checked; }
@@ -45,6 +66,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(false)]
         [Category("Fluent")]
+        [Description("Whether clicking cycles the box through the indeterminate state.")]
         public bool ThreeState
         {
             get { return _threeState; }
@@ -60,6 +82,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(CheckState.Unchecked)]
         [Category("Fluent")]
+        [Description("Checked, unchecked or indeterminate state of the box.")]
         public CheckState CheckState
         {
             get { return _checkState; }
@@ -77,6 +100,7 @@ namespace WinformUi.Controls
         }
 
         [DefaultValue(true)]
+        [Description("Whether the control grows to fit its caption.")]
         public override bool AutoSize
         {
             get { return _autoSize; }

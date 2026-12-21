@@ -53,6 +53,7 @@ namespace WinformUi.Controls
         /// <summary>Whether the button is showing a progress visual and ignoring clicks.</summary>
         [DefaultValue(false)]
         [Category("Behavior")]
+        [Description("Whether the button is showing a progress visual and ignoring clicks.")]
         public bool IsProgressing
         {
             get { return _isProgressing; }
@@ -78,6 +79,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(FluentProgressStyle.Continuous)]
         [Category("Fluent")]
+        [Description("Whether the button shows a growing bar or a sliding segment.")]
         public FluentProgressStyle ProgressStyle
         {
             get { return _progressStyle; }
@@ -86,6 +88,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(0d)]
         [Category("Data")]
+        [Description("How far the progress visual is filled.")]
         public double ProgressValue
         {
             get { return _progressValue; }
@@ -102,6 +105,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(100d)]
         [Category("Data")]
+        [Description("Value the progress visual reads as full; zero or less counts as 100 percent.")]
         public double ProgressMaximum
         {
             get { return _progressMaximum; }
@@ -116,6 +120,7 @@ namespace WinformUi.Controls
         /// <summary>Thickness of the progress bar in device-independent pixels.</summary>
         [DefaultValue(3f)]
         [Category("Fluent")]
+        [Description("Thickness of the progress bar in device-independent pixels.")]
         public float ProgressThickness
         {
             get { return _progressThickness; }

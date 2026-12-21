@@ -12,8 +12,19 @@ namespace WinformUi.Controls
     /// Radio behavior is automatic between FluentRadioButtons sharing the same parent.
     /// </summary>
     [System.ComponentModel.ToolboxItem(true)]
-    public class FluentRadioButton : FluentControlBase
+    public class FluentRadioButton : FluentControlBase, IFluentAccessibleState
     {
+        /// <summary>Announced as a radio button; being the chosen one of the group is a state.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.RadioButton; }
+        }
+
+        AccessibleStates IFluentAccessibleState.AccessibleStateExtras
+        {
+            get { return _checked ? AccessibleStates.Checked : AccessibleStates.None; }
+        }
+
         private const int CircleSize = 20;
         private const int TextGap = 8;
 
@@ -30,6 +41,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(false)]
         [Category("Fluent")]
+        [Description("Whether this button is the one selected in its group.")]
         public bool Checked
         {
             get { return _checked; }
@@ -50,6 +62,7 @@ namespace WinformUi.Controls
         }
 
         [DefaultValue(true)]
+        [Description("Whether the control grows to fit its caption.")]
         public override bool AutoSize
         {
             get { return _autoSize; }

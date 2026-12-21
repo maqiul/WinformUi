@@ -19,8 +19,10 @@ namespace WinformUi.Controls
         }
 
         /// <summary>One-based page number now shown.</summary>
+        [Description("One-based page number now shown.")]
         public int PageIndex { get; private set; }
 
+        [Description("Number of pages the current item count is split into.")]
         public int PageCount { get; private set; }
     }
 
@@ -32,6 +34,12 @@ namespace WinformUi.Controls
     [DefaultEvent("PageIndexChanged")]
     public class FluentPagination : FluentControlBase
     {
+        /// <summary>Choosing a page selects one of several, which is what a tab list announces.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.PageTabList; }
+        }
+
         private const int ButtonHeight = 30;
         private const int ButtonGap = 6;
         private const int EllipsisWidth = 22;
@@ -58,6 +66,7 @@ namespace WinformUi.Controls
         /// <summary>Total number of items being paged.</summary>
         [DefaultValue(0)]
         [Category("Data")]
+        [Description("Total number of items being paged.")]
         public int DataCount
         {
             get { return _dataCount; }
@@ -72,6 +81,7 @@ namespace WinformUi.Controls
         /// <summary>Items offered on every page.</summary>
         [DefaultValue(10)]
         [Category("Data")]
+        [Description("Items offered on every page.")]
         public int PageSize
         {
             get { return _pageSize; }
@@ -86,6 +96,7 @@ namespace WinformUi.Controls
         /// <summary>One-based current page; clamped to the available range.</summary>
         [DefaultValue(1)]
         [Category("Data")]
+        [Description("One-based current page; clamped to the available range.")]
         public int PageIndex
         {
             get { return _pageIndex; }
@@ -106,6 +117,7 @@ namespace WinformUi.Controls
         /// <summary>Highest number of plain page buttons before the list folds into ellipses.</summary>
         [DefaultValue(5)]
         [Category("Fluent")]
+        [Description("Highest number of plain page buttons before the list folds into ellipses.")]
         public int MaxPageButtons
         {
             get { return _maxPageButtons; }
@@ -115,6 +127,7 @@ namespace WinformUi.Controls
         /// <summary>Paints the "first-last of total" range to the left of the buttons.</summary>
         [DefaultValue(true)]
         [Category("Fluent")]
+        [Description("Paints the range of items shown on the left of the buttons.")]
         public bool ShowSummary
         {
             get { return _showSummary; }

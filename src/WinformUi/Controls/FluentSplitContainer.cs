@@ -30,20 +30,37 @@ namespace WinformUi.Controls
         protected override void SetBoundsCore(int x, int y, int width, int height, BoundsSpecified specified)
         {
             base.SetBoundsCore(x, y, width, height, specified);
-            if (IsHandleCreated && Orientation == Orientation.Vertical)
+            if (!IsHandleCreated)
             {
-                int total = width - SplitterWidth;
-                int maximum = total - Panel2MinSize;
-                if (maximum >= Panel1MinSize && SplitterDistance > maximum)
+                return;
+            }
+
+            // A horizontal split shrinks along Height, and leaving that branch out pushed the
+            // splitter out of view exactly like the vertical case it was written for.
+            int span = Orientation == Orientation.Vertical ? width : height;
+            int maximum = span - SplitterWidth - Panel2MinSize;
+            if (maximum < Panel1MinSize)
+            {
+                // Both minimum sizes no longer fit: the panels have to give, not the distance.
+                return;
+            }
+
+            try
+            {
+                if (SplitterDistance > maximum)
                 {
-                    try
-                    {
-                        SplitterDistance = maximum;
-                    }
-                    catch (InvalidOperationException)
-                    {
-                    }
+                    SplitterDistance = maximum;
                 }
+                else if (SplitterDistance < Panel1MinSize)
+                {
+                    SplitterDistance = Panel1MinSize;
+                }
+            }
+            catch (InvalidOperationException)
+            {
+            }
+            catch (ArgumentException)
+            {
             }
         }
 
@@ -88,12 +105,18 @@ namespace WinformUi.Controls
                 return;
             }
 
+            // The splitter band itself is not part of either panel, so the largest legal distance is
+            // the span minus the splitter and the far minimum.
             int distance = (int)Math.Round(total * _pendingRatio.Value);
+            int maximum = total - SplitterWidth - Panel2MinSize;
             try
             {
-                SplitterDistance = Math.Max(Panel1MinSize, Math.Min(total - Panel2MinSize, distance));
+                SplitterDistance = Math.Max(Panel1MinSize, Math.Min(maximum, distance));
             }
             catch (InvalidOperationException)
+            {
+            }
+            catch (ArgumentException)
             {
             }
         }

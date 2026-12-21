@@ -15,6 +15,12 @@ namespace WinformUi.Controls
     [ToolboxItem(true)]
     public class FluentIcon : FluentControlBase
     {
+        /// <summary>A glyph presenter is decoration, so it is announced as a graphic instead of as content.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.Graphic; }
+        }
+
         private SymbolRegular _symbol = SymbolRegular.Empty;
         private SymbolFilled _filledSymbol = SymbolFilled.Empty;
         private string _glyph = string.Empty;
@@ -29,6 +35,7 @@ namespace WinformUi.Controls
 
         /// <summary>Regular-variant Fluent symbol; Empty falls through to the other sources.</summary>
         [DefaultValue(SymbolRegular.Empty)]
+        [Description("Regular-variant Fluent symbol; Empty falls through to the other sources.")]
         public SymbolRegular Symbol
         {
             get { return _symbol; }
@@ -44,6 +51,7 @@ namespace WinformUi.Controls
 
         /// <summary>Filled-variant Fluent symbol; takes precedence over <see cref="Symbol"/>.</summary>
         [DefaultValue(SymbolFilled.Empty)]
+        [Description("Filled-variant Fluent symbol; takes precedence over Symbol.")]
         public SymbolFilled FilledSymbol
         {
             get { return _filledSymbol; }
@@ -59,6 +67,7 @@ namespace WinformUi.Controls
 
         /// <summary>Raw glyph character (from any icon font); used when no symbol or image is set.</summary>
         [DefaultValue("")]
+        [Description("Raw glyph character (from any icon font); used when no symbol or image is set.")]
         public string Glyph
         {
             get { return _glyph; }
@@ -75,6 +84,7 @@ namespace WinformUi.Controls
         /// <summary>Bitmap source drawn centered and aspect-fit; takes precedence over glyph sources.</summary>
         [DefaultValue(null)]
         [RefreshProperties(RefreshProperties.Repaint)]
+        [Description("Bitmap source drawn centered and aspect-fit; takes precedence over glyph sources.")]
         public Image Image
         {
             get { return _image; }
@@ -162,6 +172,12 @@ namespace WinformUi.Controls
     [ToolboxItem(true)]
     public class FluentPictureBox : PictureBox
     {
+        /// <summary>A picture is a graphic; without a role the shell is read as an unlabelled client area.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.Graphic);
+        }
+
         private int _cornerRadius;
         private ThemeSubscription _themeSubscription;
 
@@ -173,6 +189,7 @@ namespace WinformUi.Controls
 
         /// <summary>Rounded corner radius in device-independent pixels; 0 disables clipping and border.</summary>
         [DefaultValue(0)]
+        [Description("Rounded corner radius in device-independent pixels; 0 disables clipping and border.")]
         public int CornerRadius
         {
             get { return _cornerRadius; }

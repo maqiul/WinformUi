@@ -17,6 +17,12 @@ namespace WinformUi.Controls
     [DefaultProperty("Status")]
     public class FluentShield : FluentControlBase
     {
+        /// <summary>A subject and a verdict are information a reader should speak, so it is static text.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.StaticText; }
+        }
+
         private const int HorizontalPadding = 8;
         private const int GlyphSize = 12;
         private const int SegmentGap = 6;
@@ -39,6 +45,7 @@ namespace WinformUi.Controls
         /// <summary>Left segment label: what is being reported.</summary>
         [DefaultValue("build")]
         [Category("Fluent")]
+        [Description("Left segment label: what is being reported.")]
         public string Subject
         {
             get { return _subject; }
@@ -53,6 +60,7 @@ namespace WinformUi.Controls
         /// <summary>Right segment label: the verdict.</summary>
         [DefaultValue("passing")]
         [Category("Fluent")]
+        [Description("Right segment label: the verdict.")]
         public string Status
         {
             get { return _status; }
@@ -76,6 +84,7 @@ namespace WinformUi.Controls
         /// <summary>Selects the colour of the verdict segment.</summary>
         [DefaultValue(ControlAppearance.Success)]
         [Category("Fluent")]
+        [Description("Selects the colour of the verdict segment.")]
         public ControlAppearance Appearance
         {
             get { return _appearance; }
@@ -89,6 +98,7 @@ namespace WinformUi.Controls
         /// <summary>Glyph painted in front of the subject; <see cref="SymbolRegular.Empty"/> hides it.</summary>
         [DefaultValue(SymbolRegular.Shield24)]
         [Category("Fluent")]
+        [Description("Glyph painted in front of the subject; SymbolRegular.Empty hides it.")]
         public SymbolRegular Icon
         {
             get { return _icon; }
@@ -102,6 +112,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(FluentGraphics.ControlCornerRadius)]
         [Category("Fluent")]
+        [Description("Roundness of the two segments, in device-independent pixels.")]
         public float CornerRadius
         {
             get { return _cornerRadius; }

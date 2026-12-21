@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -156,8 +156,10 @@ namespace WinformUi.Drawing
             // The box is stored relative to the em, so one entry serves every size the same symbol
             // is drawn at; the icon wall is thousands of codepoints and would otherwise pay a
             // scratch render per size.
+            // The offset and smoothing modes are part of the key because MeasureInk mirrors them into
+            // its scratch render: an outline hinted for one pairing is a different box under another.
             string key = glyph + "|" + font.Name + "|" + ((int)font.Style).ToString(System.Globalization.CultureInfo.InvariantCulture)
-                + "|" + g.TextRenderingHint;
+                + "|" + g.TextRenderingHint + "|" + g.PixelOffsetMode + "|" + g.SmoothingMode;
 
             RectangleF cached;
             lock (GlyphInkGate)
@@ -175,7 +177,14 @@ namespace WinformUi.Drawing
                 // fits well inside this, so a repaint never re-renders a glyph it has seen.
                 if (GlyphInkCache.Count > 20000)
                 {
-                    GlyphInkCache.Clear();
+                    // Half the table goes, not all of it: a page that keeps repainting the same wall
+                    // would otherwise re-render every symbol it already measured.
+                    var keys = new List<string>(GlyphInkCache.Keys);
+                    int drop = keys.Count / 2;
+                    for (int i = 0; i < drop; i++)
+                    {
+                        GlyphInkCache.Remove(keys[i]);
+                    }
                 }
                 GlyphInkCache[key] = relative;
             }

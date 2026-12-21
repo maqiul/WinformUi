@@ -67,6 +67,22 @@ namespace WinformUi.Controls
             return control.DeviceDpi;
 #endif
         }
+
+        /// <summary>
+        /// A 96-dip measurement in the control's device pixels. Controls that do not derive
+        /// <see cref="FluentControlBase"/> take their scaling from here instead of each writing it again.
+        /// </summary>
+        public static int Scale(Control control, int value)
+        {
+            return (int)Math.Round(value * (DpiOf(control) / 96f));
+        }
+
+        /// <summary>Fractional form of <see cref="Scale(Control, int)"/>, for glyph and rect geometry.</summary>
+        public static float ScaleF(Control control, float value)
+        {
+            return value * (DpiOf(control) / 96f);
+        }
+
         /// <summary>
         /// Fluent tokens are often semi-transparent; composite them over the
         /// nearest opaque ancestor background so GDI+ paints a solid color.

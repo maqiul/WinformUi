@@ -36,6 +36,7 @@ namespace WinformUi.Controls
 
         /// <summary>When true the popup keeps focus on its owner (used for suggestion lists while typing).</summary>
         [DefaultValue(false)]
+        [Description("When true the popup keeps focus on its owner (used for suggestion lists while typing).")]
         public bool NoActivate { get; set; }
 
         /// <summary>
@@ -188,6 +189,9 @@ namespace WinformUi.Controls
     [System.ComponentModel.Designer(typeof(WinformUi.Design.FluentListControlDesigner))]
     public class FluentDropDownList : FluentControlBase
     {
+        /// <summary>Reports as a list whose rows an assistive reader can walk.</summary>
+        protected override AccessibleRole DefaultAccessibleRole => AccessibleRole.List;
+
         private IList _items = new List<object>();
         private readonly ListBinding _binding;
         private int _selectedIndex = -1;
@@ -211,7 +215,11 @@ namespace WinformUi.Controls
             _binding.PositionChanged += (s, e) => SelectedIndex = _binding.Position;
         }
 
-        private bool ShouldSerializeItems()
+        /// <summary>
+        /// Keeps the designer from writing item code into a control whose list comes from
+        /// <see cref="DataSource"/>: reloading the form would otherwise add those items on top of the bound ones.
+        /// </summary>
+        public bool ShouldSerializeItems()
         {
             return DataSource == null && Items.Count > 0;
         }
@@ -220,6 +228,7 @@ namespace WinformUi.Controls
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Content)]
         [Localizable(true)]
         [Editor("System.Windows.Forms.Design.ListControlStringCollectionEditor, System.Design, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a", "System.Drawing.Design.UITypeEditor")]
+        [Description("The rows listed while no DataSource is bound.")]
         public IList Items
         {
             get { return _items; }
@@ -243,6 +252,7 @@ namespace WinformUi.Controls
         [RefreshProperties(RefreshProperties.Repaint)]
         [AttributeProvider(typeof(IListSource))]
         [TypeConverter(typeof(WinformUi.Design.DataSourceReferenceConverter))]
+        [Description("Bindable list source (IList, IListSource, BindingSource, DataTable, DataSet...).")]
         public object DataSource
         {
             get { return _binding.DataSource; }
@@ -260,6 +270,7 @@ namespace WinformUi.Controls
         [Category("Data")]
         [DefaultValue("")]
         [RefreshProperties(RefreshProperties.Repaint)]
+        [Description("Member of a DataSet/ITypedList source to bind (e.g. a table name).")]
         public string DataMember
         {
             get { return _binding.DataMember; }
@@ -276,6 +287,7 @@ namespace WinformUi.Controls
         /// <summary>Property of the items used as display text.</summary>
         [Category("Data")]
         [DefaultValue("")]
+        [Description("Property of the items used as display text.")]
         public string DisplayMember
         {
             get { return _binding.DisplayMember; }
@@ -289,6 +301,7 @@ namespace WinformUi.Controls
         /// <summary>Property of the items used as <see cref="SelectedValue"/>.</summary>
         [Category("Data")]
         [DefaultValue("")]
+        [Description("Property of the items used as SelectedValue.")]
         public string ValueMember
         {
             get { return _binding.ValueMember; }
@@ -368,7 +381,8 @@ namespace WinformUi.Controls
             SelectedIndexChanged?.Invoke(this, e);
         }
 
-        public int ItemHeight => 32;
+        [Description("Height of one row, in device pixels.")]
+        public int ItemHeight => Scale(32);
 
         private string GetItemText(object item)
         {

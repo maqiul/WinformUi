@@ -779,7 +779,7 @@ loadButton.Click += (s, e) =>
 
 ### Notes
 
-- The silhouette color is the subtle tertiary fill token (`SubtleFillTertiary`) blended over the parent surface: in the light theme that sits only about 18 luminance units from the shell, deliberately quiet — the sweeping highlight, not the grey block, is what makes it read as loading.
+- The silhouette is filled with `ControlAltFillQuarternary` blended over the parent surface, which keeps roughly 9% black separation on a light card: the sweeping highlight carries the “busy” meaning, but the block itself has to be visible first, otherwise a skeleton on white draws nothing.
 - The sweep is a timer advancing `ShimmerPhase` with a `ShimmerSeconds` = 1.6 s period, and the phase is computed from the UTC clock, so several skeletons on one page march in sync.
 - The timer runs only while all four conditions hold: the control is visible, its handle exists, `Animate` is on, and the OS "client area animation" setting (SPI_GETCLIENTAREAANIMATION) is enabled. A hidden or already-replaced skeleton costs no repaints, and users who switched animations off get a static silhouette.
 - The highlight band is mapped across the WHOLE control box instead of each shape separately, so several skeletons side by side show one wave crossing them rather than each flickering on its own; its peak alpha is capped at 90, so no theme can make it glare.
@@ -788,7 +788,7 @@ loadButton.Click += (s, e) =>
 - The bars' corner radius is capped at half the row height, however large `CornerRadius` is: a fat row becomes a capsule, never a bulge outside its own band; the Block shape's radius is not capped this way.
 - The clamps all have their own floors: `Lines` into [1, 64], `RowHeight` into [4, 512], `RowGap` and `CornerRadius` into [0, 512], `AvatarSize` into [8, 512]; a NaN falls back to that property's default and infinities clamp to the bound.
 - `GetPreferredSize`: Lines wants 240 DIP wide and exactly the height the row stack needs (never less than the avatar disc); Block and Circle both want 120×120; the constructor presets 240×64.
-- Disabled switches the fill token from the tertiary one to `SubtleFillDisabled`; the row stack and the avatar disc are vertically centered inside the control, so extra height does not leave the silhouette clinging to the top.
+- The disabled state drops the fill token to `ControlAltFillTertiary`, one step lighter than the enabled fill and still separable from the parent surface; the row stack is centred vertically inside the control height, the avatar disc with it, so extra space does not push it to the top.
 
 ## FluentSkeletonShape
 

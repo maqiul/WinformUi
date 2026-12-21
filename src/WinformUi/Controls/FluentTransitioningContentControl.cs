@@ -39,6 +39,12 @@ namespace WinformUi.Controls
     [DefaultProperty("Content")]
     public class FluentTransitioningContentControl : Panel
     {
+        /// <summary>The shell only swaps content, so it is announced as a pane above that content.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.Pane);
+        }
+
         private const int TickInterval = 15;
 
         private readonly Timer _timer = new Timer();
@@ -80,6 +86,7 @@ namespace WinformUi.Controls
         /// <summary>Animation played when the page changes.</summary>
         [DefaultValue(FluentContentTransition.Fade)]
         [Category("Fluent")]
+        [Description("Animation played when the page changes.")]
         public FluentContentTransition Transition
         {
             get { return _transition; }
@@ -89,6 +96,7 @@ namespace WinformUi.Controls
         /// <summary>Changeover length in milliseconds; 0 swaps instantly.</summary>
         [DefaultValue(260)]
         [Category("Fluent")]
+        [Description("Changeover length in milliseconds; 0 swaps instantly.")]
         public int Duration
         {
             get { return _duration; }

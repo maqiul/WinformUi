@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
@@ -31,6 +31,12 @@ namespace WinformUi.Controls
     [DefaultEvent("Opened")]
     public class FluentDrawer : Panel
     {
+        /// <summary>Reports as a layout region rather than an unlabelled client area.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.Pane);
+        }
+
         private const int TickInterval = 15;
 
         private readonly Timer _timer = new Timer();
@@ -93,6 +99,7 @@ namespace WinformUi.Controls
         /// <summary>Which edge the panel slides out from.</summary>
         [DefaultValue(FluentDrawerPlacement.Left)]
         [Category("Fluent")]
+        [Description("Which edge the panel slides out from.")]
         public FluentDrawerPlacement Placement
         {
             get { return _placement; }
@@ -120,6 +127,7 @@ namespace WinformUi.Controls
         /// <summary>Slide length in milliseconds; 0 snaps open and closed.</summary>
         [DefaultValue(240)]
         [Category("Fluent")]
+        [Description("Slide length in milliseconds; 0 snaps open and closed.")]
         public int Duration
         {
             get { return _duration; }
@@ -129,6 +137,7 @@ namespace WinformUi.Controls
         /// <summary>Dims the content behind the panel and closes on a click there.</summary>
         [DefaultValue(true)]
         [Category("Fluent")]
+        [Description("Dims the content behind the panel and closes on a click there.")]
         public bool ShowScrim
         {
             get { return _showScrim; }
@@ -145,6 +154,7 @@ namespace WinformUi.Controls
         /// <summary>How strongly the scrim darkens the content behind, 0 to 1.</summary>
         [DefaultValue(0.55d)]
         [Category("Fluent")]
+        [Description("How strongly the scrim darkens the content behind, 0 to 1.")]
         public double ScrimOpacity
         {
             get { return _scrimOpacity; }
@@ -161,6 +171,7 @@ namespace WinformUi.Controls
         /// <summary>A click on the scrim closes the panel.</summary>
         [DefaultValue(true)]
         [Category("Behavior")]
+        [Description("A click on the scrim closes the panel.")]
         public bool CloseOnScrimClick
         {
             get { return _closeOnScrimClick; }
@@ -170,6 +181,7 @@ namespace WinformUi.Controls
         /// <summary>Escape closes the panel while it holds the focus chain.</summary>
         [DefaultValue(true)]
         [Category("Behavior")]
+        [Description("Escape closes the panel while it holds the focus chain.")]
         public bool CloseOnEscape
         {
             get { return _closeOnEscape; }

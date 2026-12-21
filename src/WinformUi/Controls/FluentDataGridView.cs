@@ -105,13 +105,21 @@ namespace WinformUi.Controls
                 return;
             }
 
+            // Only text columns are drawn by hand. Check, image, button and link cells carry their
+            // state in the framework's own renderer: drawing the formatted value over them produced
+            // an empty box that still toggled, so the row looked inert.
+            if (!IsTextColumn(e.ColumnIndex))
+            {
+                e.Paint(e.CellBounds, DataGridViewPaintParts.All);
+                DrawGridLine(e.Graphics, e.CellBounds);
+                e.Handled = true;
+                return;
+            }
+
             // GDI+ text: native DataGridView text is GDI, whose alpha-0 pixels
             // would show the DWM system backdrop through the glyphs.
             e.PaintBackground(e.CellBounds, true);
-            using (var pen = new Pen(GridColor, 1f))
-            {
-                e.Graphics.DrawLine(pen, e.CellBounds.Left, e.CellBounds.Bottom - 1, e.CellBounds.Right, e.CellBounds.Bottom - 1);
-            }
+            DrawGridLine(e.Graphics, e.CellBounds);
 
             bool selected = (e.State & DataGridViewElementStates.Selected) != 0;
             Color fore = selected ? e.CellStyle.SelectionForeColor : e.CellStyle.ForeColor;
@@ -125,18 +133,42 @@ namespace WinformUi.Controls
             e.Handled = true;
         }
 
+        private bool IsTextColumn(int columnIndex)
+        {
+            if (columnIndex < 0 || columnIndex >= Columns.Count)
+            {
+                return false;
+            }
+
+            DataGridViewColumn column = Columns[columnIndex];
+            return column is DataGridViewTextBoxColumn
+                || column is DataGridViewComboBoxColumn
+                || column.Tag as string == "FluentTextCell";
+        }
+
+        private void DrawGridLine(Graphics graphics, Rectangle bounds)
+        {
+            using (var pen = new Pen(GridColor, 1f))
+            {
+                graphics.DrawLine(pen, bounds.Left, bounds.Bottom - 1, bounds.Right, bounds.Bottom - 1);
+            }
+        }
+
         protected override void WndProc(ref Message m)
         {
             base.WndProc(ref m);
-            // WM_PARENTNOTIFY(WM_CREATE): a scrollbar child may appear lazily
-            // when the content first overflows, after the handle-created pass.
-            // WM_SIZE/WM_PAINT cover children created without a notification
-            // reaching us; the hook itself is idempotent and cheap.
-            if (m.Msg == 0x0210 || m.Msg == 0x0005 || m.Msg == 0x000F)
+            // WM_PARENTNOTIFY(WM_CREATE) reports every child window the grid makes, and WM_SIZE
+            // covers bars that appear when the content first overflows. A paint pass is only needed
+            // while nothing has been hooked yet; once both bars are subclassed, re-walking the child
+            // list on every WM_PAINT was pure cost.
+            if (m.Msg == 0x0210 || m.Msg == 0x0005
+                || (m.Msg == 0x000F && _scrollBarHooks.Count == 0))
             {
                 HookScrollBars();
             }
         }
+
+        private readonly System.Text.StringBuilder _className = new System.Text.StringBuilder(64);
 
         private void HookScrollBars()
         {
@@ -149,9 +181,9 @@ namespace WinformUi.Controls
                 child != IntPtr.Zero;
                 child = NativeMethods.GetWindow(child, NativeMethods.GW_HWNDNEXT))
             {
-                var name = new System.Text.StringBuilder(64);
-                NativeMethods.GetClassName(child, name, name.Capacity);
-                if (name.ToString().IndexOf("ScrollBar", StringComparison.OrdinalIgnoreCase) < 0)
+                _className.Clear();
+                NativeMethods.GetClassName(child, _className, _className.Capacity);
+                if (_className.ToString().IndexOf("ScrollBar", StringComparison.OrdinalIgnoreCase) < 0)
                 {
                     continue;
                 }

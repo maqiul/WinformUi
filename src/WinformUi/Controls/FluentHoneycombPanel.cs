@@ -28,6 +28,12 @@ namespace WinformUi.Controls
     [ToolboxItem(true)]
     public class FluentHoneycombPanel : Panel
     {
+        /// <summary>A layout host is a pane, so its children are reached without the shell being read as content.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.Pane);
+        }
+
         private const double FlatRatio = 0.866d;
 
         private readonly Dictionary<Control, Size> _clipped = new Dictionary<Control, Size>();
@@ -64,6 +70,7 @@ namespace WinformUi.Controls
         /// <summary>Cells across the panel; 0 fits as many as the width allows.</summary>
         [DefaultValue(0)]
         [Category("Layout")]
+        [Description("Cells across the panel; 0 fits as many as the width allows.")]
         public int Columns
         {
             get { return _columns; }
@@ -77,6 +84,7 @@ namespace WinformUi.Controls
         /// <summary>Cells down the panel; 0 fits as many as the height allows.</summary>
         [DefaultValue(0)]
         [Category("Layout")]
+        [Description("Cells down the panel; 0 fits as many as the height allows.")]
         public int Rows
         {
             get { return _rows; }
@@ -93,6 +101,7 @@ namespace WinformUi.Controls
         /// </summary>
         [DefaultValue(typeof(Size), "")]
         [Category("Layout")]
+        [Description("Cell size; empty takes the largest child.")]
         public Size CellSize
         {
             get { return _cellSize; }
@@ -106,6 +115,7 @@ namespace WinformUi.Controls
         /// <summary>Space kept between neighbouring cells.</summary>
         [DefaultValue(4)]
         [Category("Layout")]
+        [Description("Space kept between neighbouring cells.")]
         public int Gap
         {
             get { return _gap; }
@@ -118,6 +128,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(FluentHoneycombOrientation.Horizontal)]
         [Category("Layout")]
+        [Description("Which way the comb staggers its cells.")]
         public FluentHoneycombOrientation Orientation
         {
             get { return _orientation; }

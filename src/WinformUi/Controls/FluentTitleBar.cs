@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.ComponentModel;
 using System.Drawing;
 using System.Runtime.InteropServices;
@@ -22,6 +22,9 @@ namespace WinformUi.Controls
     [DefaultProperty("Title")]
     public class FluentTitleBar : FluentControlBase
     {
+        /// <summary>Reports as the window title bar.</summary>
+        protected override AccessibleRole DefaultAccessibleRole => AccessibleRole.TitleBar;
+
         private string _title = string.Empty;
         private bool _showHelpButton;
         private ButtonVisual _hoveredButton = ButtonVisual.None;
@@ -47,6 +50,20 @@ namespace WinformUi.Controls
         private const int BaseButtonWidth = 46;
         private const int BaseButtonHeight = 32;
 
+        // WM_NCHITTEST fires with every pointer move, so the button column is built once per
+        // geometry input and the hit path stays allocation-free.
+        private readonly ButtonVisual[] _buttons = new ButtonVisual[4];
+        private readonly Rectangle[] _buttonRects = new Rectangle[4];
+        private int _buttonCount;
+        private bool _buttonsValid;
+        private int _buttonLayoutWidth;
+        private int _buttonLayoutHeight;
+        private int _buttonLayoutDpi;
+        private bool _buttonLayoutHelp;
+        private bool _buttonLayoutMin;
+        private bool _buttonLayoutMax;
+        private bool _buttonLayoutMaximized;
+
         public FluentTitleBar()
         {
             Size = new Size(400, Scale(BaseHeight));
@@ -59,6 +76,7 @@ namespace WinformUi.Controls
         [DefaultValue("")]
         [Category("Fluent")]
         [Localizable(true)]
+        [Description("Caption drawn beside the icon; empty leaves the text out.")]
         public string Title
         {
             get { return _title; }
@@ -67,6 +85,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(false)]
         [Category("Fluent")]
+        [Description("Whether the help button sits beside the window buttons.")]
         public bool ShowHelpButton
         {
             get { return _showHelpButton; }
@@ -259,55 +278,95 @@ namespace WinformUi.Controls
 
         private int ButtonColumnWidth()
         {
-            return Scale(BaseButtonWidth) * WindowButtons.Count;
+            EnsureButtons();
+            return Scale(BaseButtonWidth) * _buttonCount;
         }
 
-        private System.Collections.Generic.List<ButtonVisual> WindowButtons
+        private void EnsureButtons()
         {
-            get
+            Form form = Owner;
+            bool help = _showHelpButton;
+            bool min = form == null || form.MinimizeBox;
+            bool max = form == null || form.MaximizeBox;
+            bool maximized = IsMaximized;
+            int dpi = ControlHelper.DpiOf(this);
+            if (_buttonsValid && _buttonLayoutWidth == Width && _buttonLayoutHeight == Height
+                && _buttonLayoutDpi == dpi && _buttonLayoutHelp == help && _buttonLayoutMin == min
+                && _buttonLayoutMax == max && _buttonLayoutMaximized == maximized)
             {
-                var buttons = new System.Collections.Generic.List<ButtonVisual>();
-                Form form = Owner;
-                if (_showHelpButton)
-                {
-                    buttons.Add(ButtonVisual.Help);
-                }
-
-                if (form == null || form.MinimizeBox)
-                {
-                    buttons.Add(ButtonVisual.Minimize);
-                }
-
-                if (form == null || form.MaximizeBox)
-                {
-                    buttons.Add(IsMaximized ? ButtonVisual.Restore : ButtonVisual.Maximize);
-                }
-
-                buttons.Add(ButtonVisual.Close);
-                return buttons;
+                return;
             }
+
+            int count = 0;
+            if (help)
+            {
+                _buttons[count++] = ButtonVisual.Help;
+            }
+
+            if (min)
+            {
+                _buttons[count++] = ButtonVisual.Minimize;
+            }
+
+            if (max)
+            {
+                _buttons[count++] = maximized ? ButtonVisual.Restore : ButtonVisual.Maximize;
+            }
+
+            _buttons[count++] = ButtonVisual.Close;
+
+            int bw = Scale(BaseButtonWidth);
+            int bh = Scale(BaseButtonHeight);
+            int top = (Height - bh) / 2;
+            for (int i = 0; i < count; i++)
+            {
+                _buttonRects[i] = new Rectangle(Width - (count - i) * bw, top, bw, bh);
+            }
+
+            _buttonCount = count;
+            _buttonLayoutWidth = Width;
+            _buttonLayoutHeight = Height;
+            _buttonLayoutDpi = dpi;
+            _buttonLayoutHelp = help;
+            _buttonLayoutMin = min;
+            _buttonLayoutMax = max;
+            _buttonLayoutMaximized = maximized;
+            _buttonsValid = true;
+        }
+
+        private int ButtonIndex(ButtonVisual which)
+        {
+            EnsureButtons();
+            for (int i = 0; i < _buttonCount; i++)
+            {
+                if (_buttons[i] == which)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
         }
 
         private Rectangle ButtonRect(ButtonVisual which)
         {
-            System.Collections.Generic.List<ButtonVisual> buttons = WindowButtons;
-            int index = buttons.IndexOf(which);
+            int index = ButtonIndex(which);
             if (index < 0)
             {
                 return Rectangle.Empty;
             }
 
-            int bw = Scale(BaseButtonWidth);
-            return new Rectangle(Width - (buttons.Count - index) * bw, (Height - Scale(BaseButtonHeight)) / 2, bw, Scale(BaseButtonHeight));
+            return _buttonRects[index];
         }
 
         private ButtonVisual ButtonAt(Point point)
         {
-            foreach (ButtonVisual button in WindowButtons)
+            EnsureButtons();
+            for (int i = 0; i < _buttonCount; i++)
             {
-                if (ButtonRect(button).Contains(point))
+                if (_buttonRects[i].Contains(point))
                 {
-                    return button;
+                    return _buttons[i];
                 }
             }
 
@@ -484,11 +543,12 @@ namespace WinformUi.Controls
                 if (local.X >= Width - edge) return new IntPtr(NativeMethods.HTRIGHT);
             }
 
-            foreach (ButtonVisual button in WindowButtons)
+            EnsureButtons();
+            for (int i = 0; i < _buttonCount; i++)
             {
-                if (ButtonRect(button).Contains(local) && (form == null || form.Enabled))
+                if (_buttonRects[i].Contains(local) && (form == null || form.Enabled))
                 {
-                    switch (button)
+                    switch (_buttons[i])
                     {
                         case ButtonVisual.Minimize: return new IntPtr(HTMINBUTTON);
                         case ButtonVisual.Maximize:

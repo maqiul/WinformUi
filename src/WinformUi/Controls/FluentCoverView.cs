@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
@@ -20,6 +20,9 @@ namespace WinformUi.Controls
     [DefaultProperty("SelectedIndex")]
     public class FluentCoverView : FluentControlBase, IFluentCoverOwner
     {
+        /// <summary>Reports as a list whose rows an assistive reader can walk.</summary>
+        protected override AccessibleRole DefaultAccessibleRole => AccessibleRole.List;
+
         private const int CaptionHeight = 34;
         private const int ScrollBarWidth = 6;
 
@@ -59,6 +62,7 @@ namespace WinformUi.Controls
         /// <summary>Tile in the accent frame.</summary>
         [Category("Behavior")]
         [DefaultValue(-1)]
+        [Description("Tile in the accent frame.")]
         public int SelectedIndex
         {
             get { return _selectedIndex; }
@@ -80,6 +84,7 @@ namespace WinformUi.Controls
         /// <summary>Size of one tile, caption included.</summary>
         [Category("Layout")]
         [DefaultValue(typeof(Size), "140, 116")]
+        [Description("Size of one tile, caption included.")]
         public Size ItemSize
         {
             get { return _itemSize; }
@@ -93,6 +98,7 @@ namespace WinformUi.Controls
         /// <summary>Space between tiles, in both directions.</summary>
         [Category("Layout")]
         [DefaultValue(8)]
+        [Description("Space between tiles, in both directions.")]
         public int Gap
         {
             get { return _gap; }
@@ -106,6 +112,7 @@ namespace WinformUi.Controls
         /// <summary>Tiles per row; 0 fits as many as the width allows.</summary>
         [Category("Layout")]
         [DefaultValue(0)]
+        [Description("Tiles per row; 0 fits as many as the width allows.")]
         public int Columns
         {
             get { return _columns; }
@@ -119,6 +126,7 @@ namespace WinformUi.Controls
         /// <summary>Whether the second line of a tile is drawn under its label.</summary>
         [DefaultValue(true)]
         [Category("Appearance")]
+        [Description("Whether the second line of a tile is drawn under its label.")]
         public bool ShowDescription
         {
             get { return _showDescription; }

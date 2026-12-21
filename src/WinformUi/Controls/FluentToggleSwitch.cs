@@ -12,8 +12,19 @@ namespace WinformUi.Controls
     /// optional On/Off content text.
     /// </summary>
     [System.ComponentModel.ToolboxItem(true)]
-    public class FluentToggleSwitch : FluentControlBase
+    public class FluentToggleSwitch : FluentControlBase, IFluentAccessibleState
     {
+        /// <summary>A switch is a check box drawn differently.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.CheckButton; }
+        }
+
+        AccessibleStates IFluentAccessibleState.AccessibleStateExtras
+        {
+            get { return _checked ? AccessibleStates.Checked : AccessibleStates.None; }
+        }
+
         private const int TrackWidth = 40;
         private const int TrackHeight = 20;
         private const int TextGap = 10;
@@ -37,6 +48,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(false)]
         [Category("Fluent")]
+        [Description("Whether the switch is on.")]
         public bool Checked
         {
             get { return _checked; }
@@ -54,6 +66,7 @@ namespace WinformUi.Controls
 
         [DefaultValue("On")]
         [Category("Fluent")]
+        [Description("Caption shown while the switch is on.")]
         public string OnContent
         {
             get { return _onContent; }
@@ -62,6 +75,7 @@ namespace WinformUi.Controls
 
         [DefaultValue("Off")]
         [Category("Fluent")]
+        [Description("Caption shown while the switch is off.")]
         public string OffContent
         {
             get { return _offContent; }

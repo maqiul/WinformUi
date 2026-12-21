@@ -35,6 +35,12 @@ namespace WinformUi.Controls
     [Description("Skeleton placeholder: grey silhouette with a sweeping highlight.")]
     public class FluentSkeleton : FluentControlBase
     {
+        /// <summary>A placeholder says nothing until the real content arrives, so it stays a graphic.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.Graphic; }
+        }
+
         /// <summary>Seconds one highlight sweep takes.</summary>
         public const double ShimmerSeconds = 1.6;
 
@@ -293,7 +299,9 @@ namespace WinformUi.Controls
                 return;
             }
 
-            Color fill = Enabled ? palette.SubtleFillTertiary : palette.SubtleFillDisabled;
+            // SubtleFill* is nearly transparent and SubtleFillDisabled is alpha-0 white, so a
+            // skeleton on a light card would vanish; the ControlAlt ramp stays visible over both themes.
+            Color fill = Enabled ? palette.ControlAltFillQuarternary : palette.ControlAltFillTertiary;
             using (var silhouette = new SolidBrush(ControlHelper.BlendOverParent(this, fill)))
             {
                 DrawSilhouette(g, silhouette, width, height);

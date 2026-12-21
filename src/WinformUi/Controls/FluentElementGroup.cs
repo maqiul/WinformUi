@@ -25,6 +25,12 @@ namespace WinformUi.Controls
     [ToolboxItem(true)]
     public class FluentElementGroup : Panel
     {
+        /// <summary>Equal cells holding related items read as one group.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.Grouping);
+        }
+
         private ThemeSubscription _themeSubscription;
         private readonly ChildSizes _sizes = new ChildSizes();
         private int _cellWidth;
@@ -72,6 +78,7 @@ namespace WinformUi.Controls
         [DefaultValue(0)]
         [Category("Layout")]
         [RefreshProperties(RefreshProperties.Repaint)]
+        [Description("Cell width; 0 takes the widest child's preferred width.")]
         public int CellWidth
         {
             get { return _cellWidth; }
@@ -82,6 +89,7 @@ namespace WinformUi.Controls
         [DefaultValue(0)]
         [Category("Layout")]
         [RefreshProperties(RefreshProperties.Repaint)]
+        [Description("Cell height; 0 takes the tallest child's preferred height.")]
         public int CellHeight
         {
             get { return _cellHeight; }
@@ -91,6 +99,7 @@ namespace WinformUi.Controls
         /// <summary>Space left between neighbouring cells.</summary>
         [DefaultValue(6)]
         [Category("Layout")]
+        [Description("Space left between neighbouring cells.")]
         public int Gap
         {
             get { return _gap; }
@@ -100,6 +109,7 @@ namespace WinformUi.Controls
         /// <summary>Highest number of rows used; 0 lets the panel wrap freely.</summary>
         [DefaultValue(0)]
         [Category("Layout")]
+        [Description("Highest number of rows used; 0 lets the panel wrap freely.")]
         public int MaxRows
         {
             get { return _maxRows; }
@@ -109,6 +119,7 @@ namespace WinformUi.Controls
         /// <summary>Highest number of columns used; 0 lets the panel wrap freely.</summary>
         [DefaultValue(0)]
         [Category("Layout")]
+        [Description("Highest number of columns used; 0 lets the panel wrap freely.")]
         public int MaxColumns
         {
             get { return _maxColumns; }
@@ -117,6 +128,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(FluentElementGroupDirection.LeftToRight)]
         [Category("Layout")]
+        [Description("Order the cells are filled in, by row or by column.")]
         public FluentElementGroupDirection Direction
         {
             get { return _direction; }

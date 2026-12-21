@@ -37,9 +37,13 @@ namespace WinformUi.Controls
             CacheMode = cacheMode;
         }
 
+        [Description("Page type the navigation is about.")]
         public Type PageType { get; private set; }
+        [Description("Argument the page was reached with.")]
         public object Parameter { get; private set; }
+        [Description("Whether the page is new, restored from the back stack, or refreshed.")]
         public NavigationMode Mode { get; private set; }
+        [Description("Cache policy the page was entered under.")]
         public NavigationCacheMode CacheMode { get; private set; }
     }
 
@@ -69,6 +73,7 @@ namespace WinformUi.Controls
 
         [Category("Fluent")]
         [DefaultValue(NavigationCacheMode.Enabled)]
+        [Description("Whether an instance of this page is kept for a return visit.")]
         public NavigationCacheMode NavigationCacheMode { get; set; } = NavigationCacheMode.Enabled;
 
         void INavigationAware.OnNavigatedTo(NavigationEventArgs e)
@@ -145,6 +150,12 @@ namespace WinformUi.Controls
     [System.ComponentModel.ToolboxItem(false)]
     public class FluentFrame : Panel
     {
+        /// <summary>Reports as a layout region rather than an unlabelled client area.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.Pane);
+        }
+
         private sealed class NavigationKey : IEquatable<NavigationKey>
         {
             private readonly int _hashCode;
@@ -236,6 +247,7 @@ namespace WinformUi.Controls
 
         /// <summary>Maximum number of Enabled pages retained in the cache. Required pages are never counted.</summary>
         [DefaultValue(10)]
+        [Description("Maximum number of Enabled pages retained in the cache. Required pages are never counted.")]
         public int CacheSize
         {
             get { return _cacheSize; }
@@ -617,9 +629,13 @@ namespace WinformUi.Controls
 
     public class NavigationViewItem
     {
+        [Description("Caption shown in the pane.")]
         public string Content { get; set; }
+        [Description("Symbol drawn before the caption.")]
         public SymbolRegular Icon { get; set; }
+        [Description("Page opened when the item is picked.")]
         public Type TargetPageType { get; set; }
+        [Description("Value handed to the target page as its navigation parameter.")]
         public object Tag { get; set; }
 
         public NavigationViewItem()
@@ -663,6 +679,12 @@ namespace WinformUi.Controls
     /// </summary>
     public class FluentNavigationView : Control
     {
+        /// <summary>Reports as a collapsible tree outline.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.Outline);
+        }
+
         private const int ItemHeight = 38;
         private const int HamburgerRowHeight = 48;
 
@@ -676,6 +698,17 @@ namespace WinformUi.Controls
         private bool _isPaneOpen = true;
         private int _paneWidth = 220;
         private bool _hamburgerHovered;
+
+        // The pane rows are measured once per change instead of once per query: rebuilding them from
+        // zero inside ItemRect made a single paint pass quadratic in the item count, and the same
+        // quadratic walk ran again on every mouse move. The cached rectangles already carry the
+        // scroll offset, so painting and hit testing read the identical geometry.
+        private readonly List<RectangleF> _menuBounds = new List<RectangleF>();
+        private readonly List<RectangleF> _footerBounds = new List<RectangleF>();
+        private bool _layoutValid;
+        private float _scroll;
+        private float _menuContentHeight;
+        private RectangleF _menuViewport = RectangleF.Empty;
 
         public event EventHandler SelectionChanged;
 
@@ -713,6 +746,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(true)]
         [Category("Fluent")]
+        [Description("Whether the pane shows its captions beside the icons.")]
         public bool IsPaneOpen
         {
             get { return _isPaneOpen; }
@@ -721,6 +755,7 @@ namespace WinformUi.Controls
                 if (_isPaneOpen != value)
                 {
                     _isPaneOpen = value;
+                    InvalidateLayout();
                     UpdateFrameBounds();
                     Invalidate();
                 }
@@ -729,12 +764,14 @@ namespace WinformUi.Controls
 
         [DefaultValue(220)]
         [Category("Fluent")]
+        [Description("Width of the opened pane, in device pixels.")]
         public int PaneWidth
         {
             get { return _paneWidth; }
             set
             {
                 _paneWidth = value;
+                InvalidateLayout();
                 UpdateFrameBounds();
                 Invalidate();
             }
@@ -760,6 +797,7 @@ namespace WinformUi.Controls
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
+            InvalidateLayout();
             UpdateFrameBounds();
         }
 
@@ -864,6 +902,7 @@ namespace WinformUi.Controls
 
         internal void ItemsChanged(NavigationViewItem touched)
         {
+            InvalidateLayout();
             if (_selectedItem != null && !_menuItems.Contains(_selectedItem) && !_footerItems.Contains(_selectedItem))
             {
                 _selectedItem = null;
@@ -901,28 +940,101 @@ namespace WinformUi.Controls
             return height;
         }
 
-        private RectangleF ItemRect(int index)
+        private void InvalidateLayout()
         {
-            float y = HamburgerRowHeight;
-            for (int i = 0; i < index; i++)
+            _layoutValid = false;
+        }
+
+        private void EnsureLayout()
+        {
+            if (_layoutValid && _menuBounds.Count == _menuItems.Count && _footerBounds.Count == _footerItems.Count)
             {
-                y += GetItemHeight(_menuItems[i]);
+                return;
             }
 
-            float height = GetItemHeight(_menuItems[index]);
-            return new RectangleF(4, y, EffectivePaneWidth - 8, Math.Max(0, height - 2));
+            float footerHeight = GetFooterHeight(_footerItems.Count);
+            float footerTop = Math.Max(HamburgerRowHeight, Height - footerHeight - 8);
+            _menuViewport = new RectangleF(0, HamburgerRowHeight, EffectivePaneWidth, Math.Max(0, footerTop - HamburgerRowHeight));
+
+            _menuContentHeight = 0;
+            for (int i = 0; i < _menuItems.Count; i++)
+            {
+                _menuContentHeight += GetItemHeight(_menuItems[i]);
+            }
+
+            float maxScroll = Math.Max(0, _menuContentHeight - _menuViewport.Height);
+            if (_scroll > maxScroll)
+            {
+                _scroll = maxScroll;
+            }
+
+            if (_scroll < 0)
+            {
+                _scroll = 0;
+            }
+
+            _menuBounds.Clear();
+            float y = HamburgerRowHeight - _scroll;
+            for (int i = 0; i < _menuItems.Count; i++)
+            {
+                float height = GetItemHeight(_menuItems[i]);
+                _menuBounds.Add(new RectangleF(4, y, EffectivePaneWidth - 8, Math.Max(0, height - 2)));
+                y += height;
+            }
+
+            _footerBounds.Clear();
+            float fy = Height - footerHeight - 4;
+            for (int i = 0; i < _footerItems.Count; i++)
+            {
+                float height = GetItemHeight(_footerItems[i]);
+                _footerBounds.Add(new RectangleF(4, fy, EffectivePaneWidth - 8, Math.Max(0, height - 2)));
+                fy += height;
+            }
+
+            _layoutValid = true;
+        }
+
+        /// <summary>True when the row has any pixel inside the scrollable part of the pane.</summary>
+        private static bool InViewport(RectangleF bounds, RectangleF viewport)
+        {
+            return bounds.Bottom > viewport.Top && bounds.Top < viewport.Bottom;
+        }
+
+        private RectangleF ItemRect(int index)
+        {
+            EnsureLayout();
+            return index >= 0 && index < _menuBounds.Count ? _menuBounds[index] : RectangleF.Empty;
         }
 
         private RectangleF FooterItemRect(int index)
         {
-            float y = Height - GetFooterHeight(_footerItems.Count) - 4;
-            for (int i = 0; i < index; i++)
+            EnsureLayout();
+            return index >= 0 && index < _footerBounds.Count ? _footerBounds[index] : RectangleF.Empty;
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            EnsureLayout();
+            if (_menuViewport.Height <= 0 || _menuContentHeight <= _menuViewport.Height)
             {
-                y += GetItemHeight(_footerItems[i]);
+                return;
             }
 
-            float height = GetItemHeight(_footerItems[index]);
-            return new RectangleF(4, y, EffectivePaneWidth - 8, Math.Max(0, height - 2));
+            // Three rows per notch, matching the list controls, so a long menu still reaches the
+            // bottom in a couple of turns without skipping the row under the pointer.
+            float step = ItemHeight * 3 * (ControlHelper.DpiOf(this) / 96f);
+            float next = _scroll + (e.Delta > 0 ? -step : step);
+            float maxScroll = Math.Max(0, _menuContentHeight - _menuViewport.Height);
+            next = Math.Max(0, Math.Min(maxScroll, next));
+            if (Math.Abs(next - _scroll) < 0.01f)
+            {
+                return;
+            }
+
+            _scroll = next;
+            _layoutValid = false;
+            Invalidate();
         }
 
         /// <summary>Returns (list, index) for a point: 0 hamburger, 1 menu, 2 footer.</summary>
@@ -934,6 +1046,7 @@ namespace WinformUi.Controls
                 return 0;
             }
 
+            EnsureLayout();
             for (int i = 0; i < _menuItems.Count; i++)
             {
                 if (_menuItems[i] is NavigationViewItemHeader || _menuItems[i] is NavigationViewItemSeparator)
@@ -941,7 +1054,8 @@ namespace WinformUi.Controls
                     continue;
                 }
 
-                if (ItemRect(i).Contains(point))
+                RectangleF bounds = _menuBounds[i];
+                if (InViewport(bounds, _menuViewport) && bounds.Contains(point))
                 {
                     index = i;
                     return 1;
@@ -1030,11 +1144,20 @@ namespace WinformUi.Controls
 
             FluentGraphics.DrawGlyph(g, FluentGraphics.Glyph(0xE700), FluentTypography.Icon(12f), Palette.TextFillPrimary, HamburgerRect);
 
-            // Menu items
+            // Menu items, clipped to the scrollable band between the hamburger row and the footer.
+            EnsureLayout();
+            System.Drawing.Drawing2D.GraphicsState paneState = g.Save();
+            g.SetClip(RectangleF.Intersect(_menuViewport, new RectangleF(0, 0, EffectivePaneWidth, Height)));
             for (int i = 0; i < _menuItems.Count; i++)
             {
-                DrawMenuItem(g, _menuItems[i], ItemRect(i), _hoverIndex == i);
+                RectangleF bounds = _menuBounds[i];
+                if (InViewport(bounds, _menuViewport))
+                {
+                    DrawMenuItem(g, _menuItems[i], bounds, _hoverIndex == i);
+                }
             }
+
+            g.Restore(paneState);
 
             // Separator above footer
             if (_footerItems.Count > 0)

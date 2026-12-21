@@ -26,6 +26,12 @@ namespace WinformUi.Controls
     [DefaultProperty("Text")]
     public class FluentChatBubble : FluentControlBase
     {
+        /// <summary>A message bubble carries plain text, and its Text is that message.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.StaticText; }
+        }
+
         private const int AvatarBox = 32;
         private const int AvatarGap = 8;
         private const int BubblePadding = 10;
@@ -56,6 +62,7 @@ namespace WinformUi.Controls
         /// <summary>Small caption above the message, usually a display name.</summary>
         [DefaultValue("")]
         [Category("Fluent")]
+        [Description("Small caption above the message, usually a display name.")]
         public string Header
         {
             get { return _header; }
@@ -72,6 +79,7 @@ namespace WinformUi.Controls
         [RefreshProperties(RefreshProperties.Repaint)]
         [Localizable(true)]
         [Category("Fluent")]
+        [Description("Picture rendered above the message inside the bubble.")]
         public Image Image
         {
             get { return _image; }
@@ -85,6 +93,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(FluentChatPlacement.Left)]
         [Category("Fluent")]
+        [Description("Which side of the conversation the bubble sits on.")]
         public FluentChatPlacement Placement
         {
             get { return _placement; }
@@ -104,6 +113,7 @@ namespace WinformUi.Controls
         /// <summary>Whether the avatar disc is painted.</summary>
         [DefaultValue(true)]
         [Category("Fluent")]
+        [Description("Whether the avatar disc is painted.")]
         public bool ShowAvatar
         {
             get { return _showAvatar; }
@@ -117,6 +127,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(SymbolRegular.Person24)]
         [Category("Fluent")]
+        [Description("Glyph drawn inside the avatar disc.")]
         public SymbolRegular AvatarGlyph
         {
             get { return _avatarGlyph; }
@@ -126,6 +137,7 @@ namespace WinformUi.Controls
         /// <summary>Whether the pointer triangle is drawn towards the avatar.</summary>
         [DefaultValue(false)]
         [Category("Fluent")]
+        [Description("Whether the pointer triangle is drawn towards the avatar.")]
         public bool ShowTail
         {
             get { return _showTail; }
@@ -140,6 +152,7 @@ namespace WinformUi.Controls
         /// <summary>Whether the local side uses the accent fill instead of the neutral bubble.</summary>
         [DefaultValue(true)]
         [Category("Fluent")]
+        [Description("Whether the local side uses the accent fill instead of the neutral bubble.")]
         public bool UseAccent
         {
             get { return _useAccent; }
@@ -149,6 +162,7 @@ namespace WinformUi.Controls
         /// <summary>Widest the bubble grows before text wraps, in device-independent pixels.</summary>
         [DefaultValue(320)]
         [Category("Fluent")]
+        [Description("Widest the bubble grows before text wraps, in device-independent pixels.")]
         public int MaxContentWidth
         {
             get { return _maxContentWidth; }
@@ -160,6 +174,7 @@ namespace WinformUi.Controls
             }
         }
 
+        [Description("Message text wrapped inside the bubble.")]
         public override string Text
         {
             get { return base.Text; }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -22,6 +22,8 @@ namespace WinformUi.Controls
         private string _description = string.Empty;
         private object _tag;
 
+        internal Control Owner;
+
         public FluentCoverItem()
         {
         }
@@ -44,35 +46,39 @@ namespace WinformUi.Controls
         [RefreshProperties(RefreshProperties.Repaint)]
         [Localizable(false)]
         [Category("Data")]
+        [Description("Face of the tile; null leaves it a plain panel.")]
         public Image Image
         {
             get { return _image; }
-            set { _image = value; }
+            set { _image = value; Refresh(); }
         }
 
         /// <summary>Line drawn under the tile.</summary>
         [DefaultValue("")]
         [Localizable(true)]
         [Category("Data")]
+        [Description("Line drawn under the tile.")]
         public string Label
         {
             get { return _label; }
-            set { _label = value ?? string.Empty; }
+            set { _label = value ?? string.Empty; Refresh(); }
         }
 
         /// <summary>Second line, used by the cover view.</summary>
         [DefaultValue("")]
         [Localizable(true)]
         [Category("Data")]
+        [Description("Second line, used by the cover view.")]
         public string Description
         {
             get { return _description; }
-            set { _description = value ?? string.Empty; }
+            set { _description = value ?? string.Empty; Refresh(); }
         }
 
         /// <summary>Application data carried with the tile.</summary>
         [DefaultValue(null)]
         [Category("Data")]
+        [Description("Application data carried with the tile.")]
         public object Tag
         {
             get { return _tag; }
@@ -82,6 +88,16 @@ namespace WinformUi.Controls
         public override string ToString()
         {
             return _label;
+        }
+
+        /// <summary>The host draws its tiles straight from these objects, so an edit has to reach it.</summary>
+        private void Refresh()
+        {
+            Control host = Owner;
+            if (host != null && !host.IsDisposed)
+            {
+                host.Invalidate();
+            }
         }
     }
 
@@ -111,6 +127,7 @@ namespace WinformUi.Controls
             }
 
             base.InsertItem(index, item);
+            item.Owner = _owner;
             Changed();
         }
 
@@ -121,18 +138,36 @@ namespace WinformUi.Controls
                 throw new ArgumentNullException("item");
             }
 
+            FluentCoverItem previous = this[index];
             base.SetItem(index, item);
+            if (previous != null)
+            {
+                previous.Owner = null;
+            }
+
+            item.Owner = _owner;
             Changed();
         }
 
         protected override void RemoveItem(int index)
         {
+            FluentCoverItem previous = this[index];
             base.RemoveItem(index);
+            if (previous != null)
+            {
+                previous.Owner = null;
+            }
+
             Changed();
         }
 
         protected override void ClearItems()
         {
+            foreach (FluentCoverItem item in this)
+            {
+                item.Owner = null;
+            }
+
             base.ClearItems();
             Changed();
         }
@@ -164,6 +199,9 @@ namespace WinformUi.Controls
     [DefaultProperty("SelectedIndex")]
     public class FluentCoverFlow : FluentControlBase, IFluentCoverOwner
     {
+        /// <summary>Reports as a list whose rows an assistive reader can walk.</summary>
+        protected override AccessibleRole DefaultAccessibleRole => AccessibleRole.List;
+
         private const int TickInterval = 15;
         private const int MinimumNeighbourScale = 40;
         private const int MaximumPerspective = 100;
@@ -210,6 +248,7 @@ namespace WinformUi.Controls
         /// <summary>Tile in the middle of the strip.</summary>
         [Category("Behavior")]
         [DefaultValue(-1)]
+        [Description("Tile in the middle of the strip.")]
         public int SelectedIndex
         {
             get { return _selectedIndex; }
@@ -230,6 +269,7 @@ namespace WinformUi.Controls
         /// <summary>Size of the focused tile; neighbours are scaled from it.</summary>
         [Category("Layout")]
         [DefaultValue(typeof(Size), "150, 112")]
+        [Description("Size of the focused tile; neighbours are scaled from it.")]
         public Size ItemSize
         {
             get { return _itemSize; }
@@ -284,6 +324,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(true)]
         [Category("Appearance")]
+        [Description("Whether the caption line under each tile is drawn.")]
         public bool ShowLabels
         {
             get { return _showLabels; }

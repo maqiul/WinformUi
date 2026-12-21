@@ -71,6 +71,12 @@ namespace WinformUi.Controls
     [ToolboxItem(true)]
     public class FluentFlexPanel : Panel
     {
+        /// <summary>A layout host is a pane, so its children are reached without the shell being read as content.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.Pane);
+        }
+
         private ThemeSubscription _themeSubscription;
         private readonly ChildSizes _sizes = new ChildSizes();
         private FluentFlexDirection _direction = FluentFlexDirection.Row;
@@ -101,6 +107,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(FluentFlexDirection.Row)]
         [Category("Layout")]
+        [Description("Main axis the children flow along.")]
         public FluentFlexDirection Direction
         {
             get { return _direction; }
@@ -114,6 +121,7 @@ namespace WinformUi.Controls
         /// <summary>Whether a second line starts when the main axis runs out.</summary>
         [DefaultValue(false)]
         [Category("Layout")]
+        [Description("Whether a second line starts when the main axis runs out.")]
         public bool Wrap
         {
             get { return _wrap; }
@@ -126,6 +134,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(FluentFlexJustify.Start)]
         [Category("Layout")]
+        [Description("How the leftover space is shared along the main axis.")]
         public FluentFlexJustify JustifyContent
         {
             get { return _justifyContent; }
@@ -138,6 +147,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(FluentFlexAlign.Stretch)]
         [Category("Layout")]
+        [Description("How children sit across their line.")]
         public FluentFlexAlign AlignItems
         {
             get { return _alignItems; }
@@ -151,6 +161,7 @@ namespace WinformUi.Controls
         /// <summary>Space kept between items and between wrapped lines.</summary>
         [DefaultValue(6)]
         [Category("Layout")]
+        [Description("Space kept between items and between wrapped lines.")]
         public int Spacing
         {
             get { return _spacing; }

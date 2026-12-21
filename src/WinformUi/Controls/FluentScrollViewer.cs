@@ -13,6 +13,12 @@ namespace WinformUi.Controls
     /// </summary>
     public class FluentScrollViewer : Panel
     {
+        /// <summary>Reports as a layout region rather than an unlabelled client area.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.Pane);
+        }
+
         private const int WM_CAPTURECHANGED = 0x0316;
 
         private Control _content;
@@ -105,9 +111,10 @@ namespace WinformUi.Controls
                 int clamped = Math.Max(0, Math.Min(max, value));
                 if (_offsetY != clamped)
                 {
+                    int delta = clamped - _offsetY;
                     _offsetY = clamped;
-                    LayoutContent();
-                    Invalidate();
+                    PositionContent();
+                    InvalidateScroll(delta);
                 }
             }
         }
@@ -181,9 +188,34 @@ namespace WinformUi.Controls
         {
             if (_content != null)
             {
-                _content.Bounds = new Rectangle(0, -_offsetY, Width - (NeedsScroll ? 14 : 0), _content.Height);
+                PositionContent();
                 _content.Invalidate(true);
             }
+        }
+
+        private void PositionContent()
+        {
+            if (_content != null)
+            {
+                _content.Bounds = new Rectangle(0, -_offsetY, Width - (NeedsScroll ? 14 : 0), _content.Height);
+            }
+        }
+
+        // Only the band the old offset kept outside the viewport is new here: the rows that move
+        // with the child repaint through the system's own move invalidation, so a subtree
+        // Invalidate(true) would redraw every row on each wheel notch.
+        private void InvalidateScroll(int delta)
+        {
+            if (delta > 0)
+            {
+                Invalidate(new Rectangle(0, Math.Max(0, Height - delta - 2), Width, delta + 2));
+            }
+            else
+            {
+                Invalidate(new Rectangle(0, 0, Width, Math.Min(Height, -delta + 2)));
+            }
+
+            Invalidate(new Rectangle(Width - 20, 0, 20, Height));
         }
 
         protected override void OnMouseWheel(MouseEventArgs e)

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -51,6 +51,8 @@ namespace WinformUi.Controls
         private string _description = string.Empty;
         private object _tag;
 
+        internal Control Owner;
+
         public FluentCarouselItem()
         {
         }
@@ -73,35 +75,39 @@ namespace WinformUi.Controls
         [RefreshProperties(RefreshProperties.Repaint)]
         [Localizable(false)]
         [Category("Data")]
+        [Description("Picture of the slide; null leaves the frame empty.")]
         public Image Image
         {
             get { return _image; }
-            set { _image = value; }
+            set { _image = value; Refresh(); }
         }
 
         /// <summary>Head line drawn over the image.</summary>
         [DefaultValue("")]
         [Category("Data")]
         [Localizable(true)]
+        [Description("Head line drawn over the image.")]
         public string Title
         {
             get { return _title; }
-            set { _title = value ?? string.Empty; }
+            set { _title = value ?? string.Empty; Refresh(); }
         }
 
         /// <summary>Second, quieter line under the title.</summary>
         [DefaultValue("")]
         [Category("Data")]
         [Localizable(true)]
+        [Description("Second, quieter line under the title.")]
         public string Description
         {
             get { return _description; }
-            set { _description = value ?? string.Empty; }
+            set { _description = value ?? string.Empty; Refresh(); }
         }
 
         /// <summary>Application data carried with the slide.</summary>
         [DefaultValue(null)]
         [Category("Data")]
+        [Description("Application data carried with the slide.")]
         public object Tag
         {
             get { return _tag; }
@@ -111,6 +117,16 @@ namespace WinformUi.Controls
         public override string ToString()
         {
             return _title;
+        }
+
+        /// <summary>The carousel draws its slides straight from these objects, so an edit has to reach it.</summary>
+        private void Refresh()
+        {
+            Control host = Owner;
+            if (host != null && !host.IsDisposed)
+            {
+                host.Invalidate();
+            }
         }
     }
 
@@ -140,6 +156,7 @@ namespace WinformUi.Controls
             }
 
             base.InsertItem(index, item);
+            item.Owner = _owner;
             _owner.Invalidate();
             Notify();
         }
@@ -151,20 +168,38 @@ namespace WinformUi.Controls
                 throw new ArgumentNullException("item");
             }
 
+            FluentCarouselItem previous = this[index];
             base.SetItem(index, item);
+            if (previous != null)
+            {
+                previous.Owner = null;
+            }
+
+            item.Owner = _owner;
             _owner.Invalidate();
             Notify();
         }
 
         protected override void RemoveItem(int index)
         {
+            FluentCarouselItem previous = this[index];
             base.RemoveItem(index);
+            if (previous != null)
+            {
+                previous.Owner = null;
+            }
+
             _owner.Invalidate();
             Notify();
         }
 
         protected override void ClearItems()
         {
+            foreach (FluentCarouselItem item in this)
+            {
+                item.Owner = null;
+            }
+
             base.ClearItems();
             _owner.Invalidate();
             Notify();
@@ -190,6 +225,9 @@ namespace WinformUi.Controls
     [DefaultProperty("SelectedIndex")]
     public class FluentCarousel : FluentControlBase
     {
+        /// <summary>Reports as a list whose rows an assistive reader can walk.</summary>
+        protected override AccessibleRole DefaultAccessibleRole => AccessibleRole.List;
+
         private const int TickInterval = 15;
         private const int ArrowSize = 32;
         private const int DotSize = 7;
@@ -250,6 +288,7 @@ namespace WinformUi.Controls
         /// clamps to it, and setting the index jumps without animation.</summary>
         [Category("Behavior")]
         [DefaultValue(-1)]
+        [Description("Slide being shown; -1 while the carousel is empty.")]
         public int SelectedIndex
         {
             get { return _selectedIndex; }
@@ -275,6 +314,7 @@ namespace WinformUi.Controls
         /// <summary>Milliseconds a slide stays up before the next one starts.</summary>
         [Category("Behavior")]
         [DefaultValue(4000)]
+        [Description("Milliseconds a slide stays up before the next one starts.")]
         public int Interval
         {
             get { return _interval; }
@@ -297,6 +337,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(FluentCarouselTransition.Slide)]
         [Category("Appearance")]
+        [Description("How a slide change is animated.")]
         public FluentCarouselTransition Transition
         {
             get { return _transition; }
@@ -309,6 +350,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(FluentCarouselImageFit.Zoom)]
         [Category("Appearance")]
+        [Description("How a slide image fills its frame.")]
         public FluentCarouselImageFit ImageFit
         {
             get { return _imageFit; }
@@ -322,6 +364,7 @@ namespace WinformUi.Controls
         /// <summary>Whether the slides advance on their own.</summary>
         [DefaultValue(true)]
         [Category("Behavior")]
+        [Description("Whether the slides advance on their own.")]
         public bool AutoScroll
         {
             get { return _autoScroll; }
@@ -335,6 +378,7 @@ namespace WinformUi.Controls
         /// <summary>Whether the timer waits while the pointer is over the slides.</summary>
         [DefaultValue(true)]
         [Category("Behavior")]
+        [Description("Whether the timer waits while the pointer is over the slides.")]
         public bool PauseOnHover
         {
             get { return _pauseOnHover; }
@@ -347,6 +391,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(true)]
         [Category("Appearance")]
+        [Description("Whether the dot row marking the slides is drawn.")]
         public bool ShowIndicators
         {
             get { return _showIndicators; }
@@ -359,6 +404,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(true)]
         [Category("Appearance")]
+        [Description("Whether the previous and next arrows are drawn.")]
         public bool ShowArrows
         {
             get { return _showArrows; }
@@ -372,6 +418,7 @@ namespace WinformUi.Controls
         /// <summary>Whether the title and description of a slide are drawn over its image.</summary>
         [DefaultValue(true)]
         [Category("Appearance")]
+        [Description("Whether the title and description of a slide are drawn over its image.")]
         public bool ShowCaptions
         {
             get { return _showCaptions; }

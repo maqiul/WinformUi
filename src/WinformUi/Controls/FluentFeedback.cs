@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
@@ -22,6 +22,9 @@ namespace WinformUi.Controls
     [System.ComponentModel.ToolboxItem(true)]
     public class FluentInfoBar : FluentControlBase
     {
+        /// <summary>Reports as a message that should be read when it appears.</summary>
+        protected override AccessibleRole DefaultAccessibleRole => AccessibleRole.Alert;
+
         private InfoBarSeverity _severity = InfoBarSeverity.Informational;
         private string _title = string.Empty;
         private string _message = string.Empty;
@@ -39,6 +42,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(InfoBarSeverity.Informational)]
         [Category("Fluent")]
+        [Description("Severity colour and icon of the banner.")]
         public InfoBarSeverity Severity
         {
             get { return _severity; }
@@ -47,6 +51,7 @@ namespace WinformUi.Controls
 
         [DefaultValue("")]
         [Category("Fluent")]
+        [Description("Head line of the banner.")]
         public string Title
         {
             get { return _title; }
@@ -55,6 +60,7 @@ namespace WinformUi.Controls
 
         [DefaultValue("")]
         [Category("Fluent")]
+        [Description("Body text under the banner title.")]
         public string Message
         {
             get { return _message; }
@@ -63,6 +69,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(true)]
         [Category("Fluent")]
+        [Description("Whether the banner offers its close button.")]
         public bool IsClosable
         {
             get { return _isClosable; }
@@ -209,6 +216,9 @@ namespace WinformUi.Controls
     [System.ComponentModel.ToolboxItem(true)]
     public class FluentBadge : FluentControlBase
     {
+        /// <summary>Reports as a read-only piece of text.</summary>
+        protected override AccessibleRole DefaultAccessibleRole => AccessibleRole.StaticText;
+
         private string _content = "1";
         private ControlAppearance _appearance = ControlAppearance.Primary;
 
@@ -222,6 +232,7 @@ namespace WinformUi.Controls
 
         [DefaultValue("1")]
         [Category("Fluent")]
+        [Description("Caption drawn inside the pill.")]
         public string Content
         {
             get { return _content; }
@@ -230,6 +241,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(ControlAppearance.Primary)]
         [Category("Fluent")]
+        [Description("Fill and text colour of the pill.")]
         public ControlAppearance Appearance
         {
             get { return _appearance; }
@@ -319,6 +331,9 @@ namespace WinformUi.Controls
     [System.ComponentModel.ToolboxItem(true)]
     public class FluentInfoBadge : FluentControlBase
     {
+        /// <summary>Reports as a read-only piece of text.</summary>
+        protected override AccessibleRole DefaultAccessibleRole => AccessibleRole.StaticText;
+
         private int _value;
         private InfoBadgeSeverity _severity = InfoBadgeSeverity.Attention;
 
@@ -331,6 +346,7 @@ namespace WinformUi.Controls
         /// <summary>0 renders a dot; positive values render a numeric pill.</summary>
         [DefaultValue(0)]
         [Category("Fluent")]
+        [Description("0 renders a dot; positive values render a numeric pill.")]
         public int Value
         {
             get { return _value; }
@@ -369,6 +385,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(InfoBadgeSeverity.Attention)]
         [Category("Fluent")]
+        [Description("Severity colour of the dot or pill.")]
         public InfoBadgeSeverity Severity
         {
             get { return _severity; }
@@ -421,11 +438,15 @@ namespace WinformUi.Controls
     [System.ComponentModel.ToolboxItem(true)]
     public class FluentSnackbar : FluentControlBase
     {
+        /// <summary>Reports as a message that should be read when it appears.</summary>
+        protected override AccessibleRole DefaultAccessibleRole => AccessibleRole.Alert;
+
         private readonly Timer _timer;
         private string _title = string.Empty;
         private string _message = string.Empty;
         private string _actionText = string.Empty;
         private bool _actionHovered;
+        private int _actionWidth = -1;
 
         public event EventHandler ActionClick;
         public event EventHandler Hidden;
@@ -440,6 +461,7 @@ namespace WinformUi.Controls
 
         [DefaultValue("")]
         [Category("Fluent")]
+        [Description("Head line of the snackbar.")]
         public string Title
         {
             get { return _title; }
@@ -448,6 +470,7 @@ namespace WinformUi.Controls
 
         [DefaultValue("")]
         [Category("Fluent")]
+        [Description("Body line under the snackbar title.")]
         public string Message
         {
             get { return _message; }
@@ -456,14 +479,16 @@ namespace WinformUi.Controls
 
         [DefaultValue("")]
         [Category("Fluent")]
+        [Description("Caption of the action button; empty leaves the button out.")]
         public string ActionText
         {
             get { return _actionText; }
-            set { _actionText = value; Invalidate(); }
+            set { _actionText = value; _actionWidth = -1; Invalidate(); }
         }
 
         [DefaultValue(4000)]
         [Category("Fluent")]
+        [Description("Milliseconds the snackbar stays up before it hides itself.")]
         public int Timeout
         {
             get { return _timer.Interval; }
@@ -494,8 +519,14 @@ namespace WinformUi.Controls
                     return RectangleF.Empty;
                 }
 
-                float width = TextRenderer.MeasureText(_actionText, FluentTypography.BodyStrong).Width + 20;
-                return new RectangleF(Width - width - 12, (Height - 30) / 2f, width, 30);
+                // Hover and paint both read this rect on every mouse move; the caption only needs
+                // re-measuring when the text it prints changes.
+                if (_actionWidth < 0)
+                {
+                    _actionWidth = TextRenderer.MeasureText(_actionText, FluentTypography.BodyStrong).Width + 20;
+                }
+
+                return new RectangleF(Width - _actionWidth - 12, (Height - 30) / 2f, _actionWidth, 30);
             }
         }
 

@@ -1,4 +1,4 @@
-# Navigation and Container Controls Reference
+﻿# Navigation and Container Controls Reference
 
 This document covers the navigation and container related controls in WinformUi:
 `FluentNavigationView` (with `NavigationViewItem`, `FluentPage`, `FluentFrame`),
@@ -309,6 +309,7 @@ navigation.Frame.GoBack();
   immediately. Removing the selected entry, or calling `Clear()` on the collection that actually holds
   it, sets `SelectedItem` back to null and raises exactly one `SelectionChanged`; clearing the other
   collection leaves the selection alone. There is no `AddRange` — loop with `foreach` and `Add` each item.
+- When the menu entries are taller than the pane, the menu area scrolls on its own: the wheel moves the menu while the footer entries and the hamburger stay put, and hit-testing, the selection bar and the hover highlight all follow the current scroll offset. The layout is recomputed once after a size or item change and the offset is clamped back into range.
 - The accent bar also follows a page the frame reached on its own: after `Frame.GoBack`,
   `Frame.GoForward`, or a direct `Frame.Navigate(...)`, the entry picked is the one whose target page type
   matches and whose `Tag` equals the navigation parameter, falling back to an entry with the same page
@@ -386,6 +387,7 @@ Controls.Add(tabs);
   color to stay compatible with system background compositing; tab headers do not support
   close buttons or drag-to-reorder.
 - Every edit of `TabPages` takes effect at once: `Remove`/`RemoveAt` only release that page's
+- Keyboard: the strip is in the tab order, so with focus on it Left/Right/Up/Down cycle pages and Home/End jump to the first and last page. Gaining or losing focus repaints immediately, which is what makes the focus ring on the selected header follow the keyboard instead of waiting for an unrelated redraw.
   surface (it is taken out of the tab control, not disposed); removing the *selected* page moves
   the selection to the following page (or to the last remaining one) and raises SelectedIndexChanged
   once, while removing an earlier page shifts the index so the same page stays selected; `Clear()`
@@ -1020,6 +1022,7 @@ Controls.Add(expander);
 - When expanded, the control's height automatically adjusts to "header + content height"; the
   content height is the maximum of the child controls' Bottom plus bottom padding, so child
   controls must specify their own Location/size.
+- Adding or removing a child of the content area, or a child resizing itself (AutoSize, a layout pass), re-fits the content and recomputes the expanded height; there is no refresh call left to make.
 - When disabled (Enabled = false) the header does not respond to clicks, and text and icon use
   the disabled colors.
 
@@ -1113,6 +1116,7 @@ scroll.ScrollOffset = 200;
 - The control's background is deliberately opaque to avoid artifacts from simulated transparency
   affecting sibling controls; the background refreshes automatically on theme switches and when
   the parent container changes.
+- Scrolling repaints only the band that newly enters the viewport plus the scrollbar strip on the right, instead of invalidating the whole surface, so wheeling through long content no longer redraws every child control per notch.
 - Dragging the thumb captures the mouse, so the drag continues even when the pointer leaves the
   control; if the capture is taken away (Alt+Tab, a modal dialog) the drag ends by itself instead
   of sticking in the dragged state. The offset is clamped back into range when the viewport or the

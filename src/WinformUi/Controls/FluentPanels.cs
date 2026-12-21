@@ -16,6 +16,12 @@ namespace WinformUi.Controls
     [ToolboxItem(true)]
     public class FluentWrapPanel : FlowLayoutPanel
     {
+        /// <summary>A layout host is a pane, so its children are reached without the shell being read as content.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.Pane);
+        }
+
         private ThemeSubscription _themeSubscription;
 
         public FluentWrapPanel()
@@ -60,6 +66,12 @@ namespace WinformUi.Controls
     [ToolboxItem(true)]
     public class FluentUniformGrid : Panel
     {
+        /// <summary>A layout host is a pane, so its children are reached without the shell being read as content.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.Pane);
+        }
+
         private readonly HashSet<Control> _overflow = new HashSet<Control>();
         private int _rows;
         private int _columns = 1;
@@ -72,6 +84,7 @@ namespace WinformUi.Controls
         /// <summary>Row count; 0 means auto-computed from Columns and the child count.</summary>
         [Category("Layout")]
         [DefaultValue(0)]
+        [Description("Row count; 0 means auto-computed from Columns and the child count.")]
         public int Rows
         {
             get { return _rows; }
@@ -84,6 +97,7 @@ namespace WinformUi.Controls
 
         [Category("Layout")]
         [DefaultValue(1)]
+        [Description("Column count, at least 1; rows follow from it when Rows is 0.")]
         public int Columns
         {
             get { return _columns; }

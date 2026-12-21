@@ -25,6 +25,12 @@ namespace WinformUi.Controls
     [ToolboxItem(true)]
     public class FluentWaterfallPanel : Panel
     {
+        /// <summary>A layout host is a pane, so its children are reached without the shell being read as content.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.Pane);
+        }
+
         private ThemeSubscription _themeSubscription;
         private int _columns = 2;
         private int _gap = 6;
@@ -54,6 +60,7 @@ namespace WinformUi.Controls
         /// <summary>Number of tracks packed in parallel.</summary>
         [DefaultValue(2)]
         [Category("Layout")]
+        [Description("Number of tracks packed in parallel.")]
         public int Columns
         {
             get { return _columns; }
@@ -67,6 +74,7 @@ namespace WinformUi.Controls
         /// <summary>Space kept between neighbouring items and tracks.</summary>
         [DefaultValue(6)]
         [Category("Layout")]
+        [Description("Space kept between neighbouring items and tracks.")]
         public int Gap
         {
             get { return _gap; }
@@ -79,6 +87,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(FluentWaterfallOrientation.Vertical)]
         [Category("Layout")]
+        [Description("Whether items pack into columns or into rows.")]
         public FluentWaterfallOrientation Orientation
         {
             get { return _orientation; }

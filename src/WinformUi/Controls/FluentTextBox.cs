@@ -14,8 +14,33 @@ namespace WinformUi.Controls
     /// owner-drawn rounded shell with hover/focus visuals.
     /// </summary>
     [System.ComponentModel.ToolboxItem(false)]
-    public class FluentTextInputBase : ContainerControl
+    public class FluentTextInputBase : ContainerControl, IFluentAccessibleState
     {
+        /// <summary>
+        /// Role of the shell around the hosted edit. A field that adds a drop-down or a stepper
+        /// overrides this one property to say so.
+        /// </summary>
+        protected virtual AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.Text; }
+        }
+
+        /// <summary>
+        /// Reports the shell as the kind of field it is; the hosted edit already describes the value
+        /// inside it, so the editable accessible object keeps the typed text out of the name.
+        /// </summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentEditableAccessibleObject(this, DefaultAccessibleRole);
+        }
+
+        // Read-only is a state a reader can act on, and the hosted edit is not a Control-derived
+        // Fluent control, so it is published here rather than inferred from the framework.
+        AccessibleStates IFluentAccessibleState.AccessibleStateExtras
+        {
+            get { return ReadOnly ? AccessibleStates.ReadOnly : AccessibleStates.None; }
+        }
+
         private readonly PlaceholderTextBox _inner;
         private ThemeSubscription _themeSubscription;
         private SymbolRegular _icon = SymbolRegular.Empty;
@@ -69,6 +94,7 @@ namespace WinformUi.Controls
         [Browsable(true)]
         [Category("Fluent")]
         [DefaultValue("")]
+        [Description("Ghost text shown while the box is empty.")]
         public string PlaceholderText
         {
             get { return _inner.Placeholder; }
@@ -81,6 +107,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(SymbolRegular.Empty)]
         [Category("Fluent")]
+        [Description("Symbol drawn inside the box before the text.")]
         public SymbolRegular Icon
         {
             get { return _icon; }
@@ -94,6 +121,7 @@ namespace WinformUi.Controls
 
         [Browsable(true)]
         [DefaultValue(false)]
+        [Description("Whether the box accepts and shows several lines.")]
         public bool Multiline
         {
             get { return _inner.Multiline; }
@@ -106,6 +134,7 @@ namespace WinformUi.Controls
 
         [Browsable(true)]
         [DefaultValue(false)]
+        [Description("Whether the text can be edited by the user.")]
         public bool ReadOnly
         {
             get { return _inner.ReadOnly; }
@@ -114,6 +143,7 @@ namespace WinformUi.Controls
 
         [Browsable(true)]
         [DefaultValue(32767)]
+        [Description("Most characters the box accepts; 0 means no limit.")]
         public int MaxLength
         {
             get { return _inner.MaxLength; }
@@ -122,6 +152,7 @@ namespace WinformUi.Controls
 
         [Browsable(true)]
         [DefaultValue(HorizontalAlignment.Left)]
+        [Description("How the text is aligned inside the box.")]
         public HorizontalAlignment TextAlign
         {
             get { return _inner.TextAlign; }
@@ -130,12 +161,14 @@ namespace WinformUi.Controls
 
         [Browsable(true)]
         [DefaultValue(ScrollBars.None)]
+        [Description("Scrollbars a multiline box shows once the text runs past it.")]
         public ScrollBars ScrollBars
         {
             get { return _inner.ScrollBars; }
             set { _inner.ScrollBars = value; }
         }
 
+        [Description("Text held by the box.")]
         public override string Text
         {
             get { return _inner.Text; }
@@ -768,11 +801,26 @@ namespace WinformUi.Controls
 
     /// <summary>Fluent password box.</summary>
     [System.ComponentModel.ToolboxItem(true)]
-    public class FluentPasswordBox : FluentTextInputBase
+    public class FluentPasswordBox : FluentTextInputBase, IFluentAccessibleState
     {
         public FluentPasswordBox()
         {
             InnerTextBox.UseSystemPasswordChar = true;
+        }
+
+        AccessibleStates IFluentAccessibleState.AccessibleStateExtras
+        {
+            get
+            {
+                // Protected marks the content as confidential, so a reader never speaks what was typed.
+                AccessibleStates states = AccessibleStates.Protected;
+                if (ReadOnly)
+                {
+                    states |= AccessibleStates.ReadOnly;
+                }
+
+                return states;
+            }
         }
 
         [Browsable(false)]

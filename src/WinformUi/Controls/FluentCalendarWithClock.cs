@@ -1,4 +1,5 @@
-using System;
+﻿using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
 using System.Globalization;
@@ -18,6 +19,12 @@ namespace WinformUi.Controls
     [DefaultProperty("SelectedDateTime")]
     public class FluentCalendarWithClock : Panel
     {
+        /// <summary>Reports as a layout region rather than an unlabelled client area.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.Pane);
+        }
+
         private const int HeaderHeight = 30;
         private const int WeekRowHeight = 22;
         private const int CellRows = 6;
@@ -25,6 +32,7 @@ namespace WinformUi.Controls
         private const int ButtonHeight = 30;
         private const int ColumnGap = 12;
         private const int ArrowWidth = 26;
+        private const int MaximumCachedBrushes = 64;
         private static readonly DateTime DefaultMin = new DateTime(1900, 1, 1);
         private static readonly DateTime DefaultMax = new DateTime(2100, 12, 31);
 
@@ -32,6 +40,17 @@ namespace WinformUi.Controls
         private readonly FluentClock _clock;
         private readonly FluentButton _ok;
         private readonly FluentButton _cancel;
+
+        // The day text cycles through four tokens per pass, so its brushes are keyed per color.
+        private readonly StringFormat _cellFormat = new StringFormat
+        {
+            Alignment = StringAlignment.Center,
+            LineAlignment = StringAlignment.Center,
+            FormatFlags = StringFormatFlags.NoWrap
+        };
+        private readonly Dictionary<int, SolidBrush> _brushes = new Dictionary<int, SolidBrush>();
+        private Pen _todayPen;
+        private Pen _fieldPen;
         private readonly Rectangle[] _dayCells = new Rectangle[42];
         private readonly DateTime[] _monthDays = new DateTime[42];
         private Rectangle _content = Rectangle.Empty;
@@ -142,6 +161,7 @@ namespace WinformUi.Controls
 
         /// <summary>Earliest selectable day.</summary>
         [Category("Data")]
+        [Description("Earliest selectable day.")]
         public DateTime MinDate
         {
             get { return _minDate; }
@@ -170,6 +190,7 @@ namespace WinformUi.Controls
 
         /// <summary>Latest selectable day.</summary>
         [Category("Data")]
+        [Description("Latest selectable day.")]
         public DateTime MaxDate
         {
             get { return _maxDate; }
@@ -199,6 +220,7 @@ namespace WinformUi.Controls
         /// <summary>Whether the dial and the time fields are shown next to the grid.</summary>
         [DefaultValue(true)]
         [Category("Appearance")]
+        [Description("Whether the dial and the time fields are shown next to the grid.")]
         public bool ShowClock
         {
             get { return _showClock; }
@@ -216,6 +238,7 @@ namespace WinformUi.Controls
         /// <summary>Whether the confirm and cancel row is shown under the dial.</summary>
         [DefaultValue(true)]
         [Category("Appearance")]
+        [Description("Whether the confirm and cancel row is shown under the dial.")]
         public bool ShowConfirmButtons
         {
             get { return _showConfirmButtons; }
@@ -232,6 +255,7 @@ namespace WinformUi.Controls
         /// <summary>Whether the dial follows the picked time instead of the system clock.</summary>
         [DefaultValue(true)]
         [Category("Behavior")]
+        [Description("Whether the dial follows the picked time instead of the system clock.")]
         public bool SelectTimeOnConfirm
         {
             get { return _selectTimeOnConfirm; }
@@ -247,6 +271,7 @@ namespace WinformUi.Controls
         [Category("Appearance")]
         [Localizable(true)]
         [DefaultValue("OK")]
+        [Description("Caption of the confirm button.")]
         public string ConfirmText
         {
             get { return _ok.Text; }
@@ -257,6 +282,7 @@ namespace WinformUi.Controls
         [Category("Appearance")]
         [Localizable(true)]
         [DefaultValue("Cancel")]
+        [Description("Caption of the cancel button.")]
         public string CancelText
         {
             get { return _cancel.Text; }
@@ -481,16 +507,22 @@ namespace WinformUi.Controls
 
         private int Scale(int value)
         {
-            return (int)Math.Round(value * ControlHelper.DpiOf(this) / 96f);
+            return ControlHelper.Scale(this, value);
         }
 
         private float ScaleF(float value)
         {
-            return value * ControlHelper.DpiOf(this) / 96f;
+            return ControlHelper.ScaleF(this, value);
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
+            // Retiring the table between paints keeps a churning palette bounded without disposing a live brush.
+            if (_brushes.Count > MaximumCachedBrushes)
+            {
+                ClearBrushes();
+            }
+
             Graphics g = e.Graphics;
             FluentGraphics.SetupGraphics(g);
             PaintGrid(g, GridArea());
@@ -526,20 +558,12 @@ namespace WinformUi.Controls
 
             string[] names = CultureInfo.CurrentCulture.DateTimeFormat.AbbreviatedDayNames;
             int firstDay = (int)CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek;
-            using (var format = new StringFormat
+            SolidBrush weekBrush = BrushFor(palette.TextFillSecondary);
+            for (int i = 0; i < 7; i++)
             {
-                Alignment = StringAlignment.Center,
-                LineAlignment = StringAlignment.Center,
-                FormatFlags = StringFormatFlags.NoWrap
-            })
-            using (var brush = new SolidBrush(palette.TextFillSecondary))
-            {
-                for (int i = 0; i < 7; i++)
-                {
-                    string name = names[(firstDay + i) % 7];
-                    var cell = new RectangleF(area.Left + i * cellWidth, area.Top + header, cellWidth, weekRow);
-                    g.DrawString(name, FluentTypography.Caption, brush, cell, format);
-                }
+                string name = names[(firstDay + i) % 7];
+                var cell = new RectangleF(area.Left + i * cellWidth, area.Top + header, cellWidth, weekRow);
+                g.DrawString(name, FluentTypography.Caption, weekBrush, cell, _cellFormat);
             }
 
             int top = area.Top + header + weekRow + Scale(3);
@@ -562,38 +586,24 @@ namespace WinformUi.Controls
 
                 if (selected)
                 {
-                    using (var brush = new SolidBrush(palette.AccentFillDefault))
-                    {
-                        FluentGraphics.FillRoundedRect(g, brush, cell, ScaleF(FluentGraphics.ControlCornerRadius));
-                    }
+                    FluentGraphics.FillRoundedRect(g, BrushFor(palette.AccentFillDefault), cell,
+                        ScaleF(FluentGraphics.ControlCornerRadius));
                 }
                 else if (i == _hoverDay && inRange)
                 {
-                    using (var brush = new SolidBrush(ControlHelper.BlendOverParent(this, palette.SubtleFillSecondary)))
-                    {
-                        FluentGraphics.FillRoundedRect(g, brush, cell, ScaleF(FluentGraphics.ControlCornerRadius));
-                    }
+                    FluentGraphics.FillRoundedRect(g,
+                        BrushFor(ControlHelper.BlendOverParent(this, palette.SubtleFillSecondary)), cell,
+                        ScaleF(FluentGraphics.ControlCornerRadius));
                 }
                 else if (day.Date == today)
                 {
-                    using (var pen = new Pen(palette.AccentFillDefault, ScaleF(1f)))
-                    {
-                        FluentGraphics.DrawRoundedRect(g, pen, new RectangleF(cell.X + 2.5f, cell.Y + 2.5f,
-                            cell.Width - 5, cell.Height - 5), ScaleF(FluentGraphics.ControlCornerRadius));
-                    }
+                    FluentGraphics.DrawRoundedRect(g, CachedPen(ref _todayPen, palette.AccentFillDefault, ScaleF(1f)),
+                        new RectangleF(cell.X + 2.5f, cell.Y + 2.5f, cell.Width - 5, cell.Height - 5),
+                        ScaleF(FluentGraphics.ControlCornerRadius));
                 }
 
-                using (var format = new StringFormat
-                {
-                    Alignment = StringAlignment.Center,
-                    LineAlignment = StringAlignment.Center,
-                    FormatFlags = StringFormatFlags.NoWrap
-                })
-                using (var brush = new SolidBrush(text))
-                {
-                    g.DrawString(day.Day.ToString(CultureInfo.CurrentCulture),
-                        selected ? FluentTypography.BodyStrong : FluentTypography.Body, brush, cell, format);
-                }
+                g.DrawString(day.Day.ToString(CultureInfo.CurrentCulture),
+                    selected ? FluentTypography.BodyStrong : FluentTypography.Body, BrushFor(text), cell, _cellFormat);
             }
         }
 
@@ -604,18 +614,9 @@ namespace WinformUi.Controls
             _nextMonth = new Rectangle(area.Right - arrow, area.Top + Scale(3), arrow, arrow);
             _todayButton = new Rectangle(_previousMonth.Right + Scale(4), area.Top + Scale(3), arrow, arrow);
             string title = _visible.ToString("Y", CultureInfo.CurrentCulture);
-            using (var format = new StringFormat
-            {
-                Alignment = StringAlignment.Center,
-                LineAlignment = StringAlignment.Center,
-                FormatFlags = StringFormatFlags.NoWrap
-            })
-            using (var brush = new SolidBrush(palette.TextFillPrimary))
-            {
-                g.DrawString(title, FluentTypography.BodyStrong, brush,
-                    new RectangleF(_todayButton.Right + Scale(4), area.Top,
-                        Math.Max(1, _nextMonth.Left - _todayButton.Right - Scale(8)), header), format);
-            }
+            g.DrawString(title, FluentTypography.BodyStrong, BrushFor(palette.TextFillPrimary),
+                new RectangleF(_todayButton.Right + Scale(4), area.Top,
+                    Math.Max(1, _nextMonth.Left - _todayButton.Right - Scale(8)), header), _cellFormat);
 
             PaintChevron(g, _previousMonth, SymbolRegular.ChevronLeft24, false);
             PaintChevron(g, _nextMonth, SymbolRegular.ChevronRight24, false);
@@ -627,10 +628,9 @@ namespace WinformUi.Controls
             FluentPalette palette = ApplicationThemeManager.Palette;
             if (!quiet)
             {
-                using (var brush = new SolidBrush(ControlHelper.BlendOverParent(this, palette.SubtleFillSecondary)))
-                {
-                    FluentGraphics.FillRoundedRect(g, brush, bounds, ScaleF(FluentGraphics.ControlCornerRadius));
-                }
+                FluentGraphics.FillRoundedRect(g,
+                    BrushFor(ControlHelper.BlendOverParent(this, palette.SubtleFillSecondary)), bounds,
+                    ScaleF(FluentGraphics.ControlCornerRadius));
             }
 
             FluentGraphics.DrawGlyph(g, FluentGraphics.Glyph((int)icon), FluentTypography.IconRegular(9f),
@@ -670,41 +670,70 @@ namespace WinformUi.Controls
 
         private void PaintField(Graphics g, Rectangle bounds, string text, bool focused, FluentPalette palette)
         {
-            using (var brush = new SolidBrush(ControlHelper.BlendOverParent(this, palette.ControlAltFillSecondary)))
-            {
-                FluentGraphics.FillRoundedRect(g, brush, bounds, ScaleF(FluentGraphics.ControlCornerRadius));
-            }
+            FluentGraphics.FillRoundedRect(g,
+                BrushFor(ControlHelper.BlendOverParent(this, palette.ControlAltFillSecondary)), bounds,
+                ScaleF(FluentGraphics.ControlCornerRadius));
 
             if (focused)
             {
-                using (var pen = new Pen(palette.AccentFillDefault, ScaleF(1.5f)))
-                {
-                    FluentGraphics.DrawRoundedRect(g, pen, new RectangleF(bounds.X + 1, bounds.Y + 1,
-                        bounds.Width - 2, bounds.Height - 2), ScaleF(FluentGraphics.ControlCornerRadius));
-                }
+                FluentGraphics.DrawRoundedRect(g,
+                    CachedPen(ref _fieldPen, palette.AccentFillDefault, ScaleF(1.5f)),
+                    new RectangleF(bounds.X + 1, bounds.Y + 1, bounds.Width - 2, bounds.Height - 2),
+                    ScaleF(FluentGraphics.ControlCornerRadius));
             }
 
-            using (var format = new StringFormat
-            {
-                Alignment = StringAlignment.Center,
-                LineAlignment = StringAlignment.Center,
-                FormatFlags = StringFormatFlags.NoWrap
-            })
-            using (var brush = new SolidBrush(palette.TextFillPrimary))
-            {
-                g.DrawString(text, FluentTypography.BodyStrong, brush, bounds, format);
-            }
+            g.DrawString(text, FluentTypography.BodyStrong, BrushFor(palette.TextFillPrimary), bounds, _cellFormat);
         }
 
         private void PaintArrow(Graphics g, Rectangle bounds, SymbolRegular icon, FluentPalette palette)
         {
-            using (var brush = new SolidBrush(ControlHelper.BlendOverParent(this, palette.SubtleFillSecondary)))
-            {
-                FluentGraphics.FillRoundedRect(g, brush, bounds, ScaleF(FluentGraphics.ControlCornerRadius));
-            }
+            FluentGraphics.FillRoundedRect(g,
+                BrushFor(ControlHelper.BlendOverParent(this, palette.SubtleFillSecondary)), bounds,
+                ScaleF(FluentGraphics.ControlCornerRadius));
 
             FluentGraphics.DrawGlyph(g, FluentGraphics.Glyph((int)icon), FluentTypography.IconRegular(8f),
                 palette.TextFillSecondary, bounds);
+        }
+
+        private SolidBrush BrushFor(Color color)
+        {
+            int key = color.ToArgb();
+            SolidBrush brush;
+            if (_brushes.TryGetValue(key, out brush))
+            {
+                return brush;
+            }
+
+            brush = new SolidBrush(color);
+            _brushes[key] = brush;
+            return brush;
+        }
+
+        private Pen CachedPen(ref Pen slot, Color color, float width)
+        {
+            if (slot != null && slot.Color.ToArgb() == color.ToArgb() && slot.Width == width)
+            {
+                return slot;
+            }
+
+            Pen previous = slot;
+            slot = new Pen(color, width);
+            if (previous != null)
+            {
+                previous.Dispose();
+            }
+
+            return slot;
+        }
+
+        private void ClearBrushes()
+        {
+            foreach (SolidBrush cached in _brushes.Values)
+            {
+                cached.Dispose();
+            }
+
+            _brushes.Clear();
         }
 
         /// <summary>Day cell under a point, or -1 outside the grid.</summary>
@@ -890,6 +919,10 @@ namespace WinformUi.Controls
             {
                 _themeSubscription?.Dispose();
                 _themeSubscription = null;
+                ClearBrushes();
+                _cellFormat.Dispose();
+                _todayPen?.Dispose();
+                _fieldPen?.Dispose();
                 _clock.Dispose();
                 _ok.Dispose();
                 _cancel.Dispose();

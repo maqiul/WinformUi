@@ -24,8 +24,19 @@ namespace WinformUi.Controls
     /// </summary>
     [ToolboxItem(true)]
     [DefaultEvent("SelectionChanged")]
-    public class FluentTimeBar : FluentControlBase
+    public class FluentTimeBar : FluentControlBase, IFluentAccessibleState
     {
+        /// <summary>A span selected on a ruler is a slider with two ends.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.Slider; }
+        }
+
+        AccessibleStates IFluentAccessibleState.AccessibleStateExtras
+        {
+            get { return _readOnly ? AccessibleStates.ReadOnly : AccessibleStates.None; }
+        }
+
         private const float TrackHeight = 6f;
         private const float HandleSize = 16f;
         private const int HandleHit = 12;
@@ -63,6 +74,7 @@ namespace WinformUi.Controls
         /// <summary>Value at the left end of the ruler.</summary>
         [DefaultValue(0d)]
         [Category("Data")]
+        [Description("Value at the left end of the ruler.")]
         public double Minimum
         {
             get { return _minimum; }
@@ -72,6 +84,7 @@ namespace WinformUi.Controls
         /// <summary>Value at the right end of the ruler.</summary>
         [DefaultValue(24d)]
         [Category("Data")]
+        [Description("Value at the right end of the ruler.")]
         public double Maximum
         {
             get { return _maximum; }
@@ -81,6 +94,7 @@ namespace WinformUi.Controls
         /// <summary>Earlier edge of the highlighted span.</summary>
         [DefaultValue(6d)]
         [Category("Data")]
+        [Description("Earlier edge of the highlighted span.")]
         public double SelectionStart
         {
             get { return _selectionStart; }
@@ -105,6 +119,7 @@ namespace WinformUi.Controls
         /// <summary>Later edge of the highlighted span.</summary>
         [DefaultValue(12d)]
         [Category("Data")]
+        [Description("Later edge of the highlighted span.")]
         public double SelectionEnd
         {
             get { return _selectionEnd; }
@@ -129,6 +144,7 @@ namespace WinformUi.Controls
         /// <summary>Hours between ruler ticks; 0 hides them.</summary>
         [DefaultValue(3d)]
         [Category("Fluent")]
+        [Description("Hours between ruler ticks; 0 hides them.")]
         public double TickInterval
         {
             get { return _tickInterval; }
@@ -138,6 +154,7 @@ namespace WinformUi.Controls
         /// <summary>Paints the ruler value under every tick.</summary>
         [DefaultValue(true)]
         [Category("Fluent")]
+        [Description("Paints the ruler value under every tick.")]
         public bool ShowLabels
         {
             get { return _showLabels; }
@@ -147,6 +164,7 @@ namespace WinformUi.Controls
         /// <summary>Smallest value a selection edge can land on.</summary>
         [DefaultValue(0.25d)]
         [Category("Behavior")]
+        [Description("Smallest value a selection edge can land on.")]
         public double Step
         {
             get { return _step; }
@@ -174,6 +192,7 @@ namespace WinformUi.Controls
         /// <summary>Selection can only be changed in code.</summary>
         [DefaultValue(false)]
         [Category("Behavior")]
+        [Description("Selection can only be changed in code.")]
         public bool ReadOnly
         {
             get { return _readOnly; }

@@ -395,6 +395,7 @@ Controls.Add(carousel);
 - 控件可聚焦(Tab 停靠),`Left`/`Right` 键步进;指针悬停到箭头或圆点上光标变为 `Hand`。
 - 控件不拥有幻灯片图片:移除条目或清空集合后,赋入的 `Image` 仍需调用方自行释放。
 - 自动播放的定时器在每次切换动画收尾时重新武装,间隔从动画结束那一刻重新起算,不会播完第一张就永久停住;`AutoScroll` 在句柄建立之前设好也会在句柄创建时自动起播,控件隐藏期间计时停止、重新可见后恢复。
+- 改幻灯片对象的 `Image`/`Title`/`Description` 会立刻重绘轮播:条目持有宿主控件引用,不必再重排一次集合来逼刷新;`Tag` 不参与绘制,赋它不会触发重绘。
 
 ## FluentCoverFlow
 
@@ -530,6 +531,7 @@ Controls.Add(view);
 - 首个条目加入自动选中 0,删除越界自动钳回末块并触发 `SelectedIndexChanged`;控件不拥有瓦片图片,调用方负责释放。
 - 默认尺寸 480×320。
 - 不足一格(delta 小于 120)的滚轮增量按一格处理:触控板的轻推同样滚动一整行,不会被整除直接吞掉。
+- 封面条目的绘制字段(图片、标题、描述)一改就重绘宿主:条目与轮播共用同一套宿主引用机制,不需要重新赋 `Items`。
 
 ## FluentCodeBlock
 
@@ -1063,3 +1065,4 @@ Controls.Add(cell);
 - 线宽、柱间距、圆角、内缩全部按 DIP 记录、绘制时乘控件 DPI 缩放,高分屏下比例关系与 96 DPI 完全一致。
 - 配色来源:`StrokeColor` 为空时取 `Palette.SystemAccentColorPrimary`,`AutoTrendColor` 开启后末值高于首值取 `Palette.SystemFillSuccess`、低于取 `Palette.SystemFillCritical`、相等仍取主色。
 - 构造时 `TabStop = false` 并关闭 `ControlStyles.Selectable`,不参与 Tab 与键盘;主题换肤由基类订阅负责,控件本身不暴露任何事件。
+- 取数结果缓存成一份数组:`ItemsSource` 或 `ValuePath` 变化时缓存作废重算;缩放、主题一类的重绘直接复用缓存,不再逐项反射取值。

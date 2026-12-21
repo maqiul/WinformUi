@@ -13,8 +13,22 @@ namespace WinformUi.Controls
     /// plus an <c>IsTextSelectionEnabled</c> gate for user selection.
     /// </summary>
     [DefaultEvent("TextChanged")]
-    public class FluentRichTextBox : ContainerControl
+    public class FluentRichTextBox : ContainerControl, IFluentAccessibleState
     {
+        /// <summary>
+        /// The hosted rich-text engine is the editable surface, so the shell reports the field kind and
+        /// keeps the document out of the name a reader would otherwise speak.
+        /// </summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentEditableAccessibleObject(this, AccessibleRole.Text);
+        }
+
+        AccessibleStates IFluentAccessibleState.AccessibleStateExtras
+        {
+            get { return ReadOnly ? AccessibleStates.ReadOnly : AccessibleStates.None; }
+        }
+
         private readonly RichTextInner _inner;
         private ThemeSubscription _themeSubscription;
         private bool _focused;
@@ -64,6 +78,7 @@ namespace WinformUi.Controls
         /// </summary>
         [Category("Behavior")]
         [DefaultValue(true)]
+        [Description("Whether the user may select text; false also blocks drag, double-click and keyboard selection.")]
         public bool IsTextSelectionEnabled
         {
             get { return _isTextSelectionEnabled; }
@@ -79,6 +94,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(false)]
+        [Description("Whether the text can be edited by the user.")]
         public bool ReadOnly
         {
             get { return _inner.ReadOnly; }
@@ -87,6 +103,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(true)]
+        [Description("Whether lines that run past the edge wrap instead of scrolling sideways.")]
         public bool WordWrap
         {
             get { return _inner.WordWrap; }
@@ -95,6 +112,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(false)]
+        [Description("Whether addresses found in the text become clickable links.")]
         public bool DetectUrls
         {
             get { return _inner.DetectUrls; }
@@ -103,12 +121,14 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(0)]
+        [Description("Most characters the control accepts; 0 means no limit.")]
         public int MaxLength
         {
             get { return _inner.MaxLength; }
             set { _inner.MaxLength = value; }
         }
 
+        [Description("Plain text held by the control.")]
         public override string Text
         {
             get { return _inner.Text; }

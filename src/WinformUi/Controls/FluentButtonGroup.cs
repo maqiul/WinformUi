@@ -29,6 +29,12 @@ namespace WinformUi.Controls
     [DefaultProperty("SelectedIndex")]
     public class FluentButtonGroup : FluentControlBase
     {
+        /// <summary>The segments are commands sharing one shell, so the group is announced as a group rather than an unlabelled pane.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.Grouping; }
+        }
+
         private const int ShellPadding = 3;
         private const int SegmentGap = 1;
         private const int MinimumSegmentWidth = 56;
@@ -64,6 +70,7 @@ namespace WinformUi.Controls
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Content)]
         [Localizable(true)]
         [Editor("System.Windows.Forms.Design.ListControlStringCollectionEditor, System.Design, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a", "System.Drawing.Design.UITypeEditor")]
+        [Description("The segments shown while no DataSource is bound.")]
         public IList Items
         {
             get { return _items; }
@@ -87,6 +94,7 @@ namespace WinformUi.Controls
         [RefreshProperties(RefreshProperties.Repaint)]
         [AttributeProvider(typeof(IListSource))]
         [TypeConverter(typeof(WinformUi.Design.DataSourceReferenceConverter))]
+        [Description("Bindable list source (IList, IListSource, BindingSource, DataTable, DataSet...).")]
         public object DataSource
         {
             get { return _binding.DataSource; }
@@ -103,6 +111,7 @@ namespace WinformUi.Controls
         [Category("Data")]
         [DefaultValue("")]
         [RefreshProperties(RefreshProperties.Repaint)]
+        [Description("Member of a bound DataSet or ITypedList source to take the items from.")]
         public string DataMember
         {
             get { return _binding.DataMember; }
@@ -118,6 +127,7 @@ namespace WinformUi.Controls
 
         [Category("Data")]
         [DefaultValue("")]
+        [Description("Property of the items used as the segment caption.")]
         public string DisplayMember
         {
             get { return _binding.DisplayMember; }
@@ -130,6 +140,7 @@ namespace WinformUi.Controls
 
         [Category("Data")]
         [DefaultValue("")]
+        [Description("Property of the items used as SelectedValue.")]
         public string ValueMember
         {
             get { return _binding.ValueMember; }
@@ -176,6 +187,7 @@ namespace WinformUi.Controls
         /// <summary>Fill used by the active segment; <see cref="ControlAppearance.Secondary"/> paints a neutral pill.</summary>
         [DefaultValue(ControlAppearance.Primary)]
         [Category("Fluent")]
+        [Description("Fill used by the active segment; ControlAppearance.Secondary paints a neutral pill.")]
         public ControlAppearance Appearance
         {
             get { return _appearance; }
@@ -184,6 +196,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(FluentButtonGroupSelectionMode.Single)]
         [Category("Behavior")]
+        [Description("Whether one segment or any number of them can stay active.")]
         public FluentButtonGroupSelectionMode SelectionMode
         {
             get { return _selectionMode; }
@@ -200,6 +213,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(FluentGraphics.ControlCornerRadius)]
         [Category("Fluent")]
+        [Description("Roundness of the shared shell, in device-independent pixels.")]
         public float CornerRadius
         {
             get { return _cornerRadius; }

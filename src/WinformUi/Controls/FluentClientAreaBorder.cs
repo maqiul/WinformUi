@@ -17,6 +17,12 @@ namespace WinformUi.Controls
     [ToolboxItem(true)]
     public class FluentClientAreaBorder : Panel
     {
+        /// <summary>The border is chrome around content, so it is a pane rather than an unlabelled client area.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.Pane);
+        }
+
         private Form _trackedForm;
         private ThemeSubscription _themeSubscription;
         private Padding _userPadding;

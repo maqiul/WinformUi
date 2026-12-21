@@ -35,19 +35,27 @@ namespace WinformUi.Controls
         [Category("Behavior")]
         [DefaultValue("")]
         [Localizable(true)]
+        [Description("Tooltip shown when the pointer rests over the tray icon.")]
         public string TooltipText
         {
             get { return _tooltipText; }
             set
             {
                 _tooltipText = value ?? string.Empty;
+#if NETFRAMEWORK
+                // The shell accepts 127 characters from Vista onward, but the framework NotifyIcon
+                // setter still rejects anything past 63 with an ArgumentException; .NET 6+ lifted it.
                 _notify.Text = Truncate(_tooltipText, 63);
+#else
+                _notify.Text = Truncate(_tooltipText, 127);
+#endif
             }
         }
 
         /// <summary>The tray icon. Use the application icon or a custom .ico.</summary>
         [Category("Behavior")]
         [DefaultValue(null)]
+        [Description("The tray icon. Use the application icon or a custom .ico.")]
         public Icon Icon
         {
             get { return _notify.Icon; }
@@ -74,6 +82,14 @@ namespace WinformUi.Controls
             // has to be destroyed by hand once the icon is replaced. The replacement goes up first so
             // the tray never shows the stock glyph between the two writes.
             IntPtr handle = bitmap.GetHicon();
+            if (handle == IntPtr.Zero)
+            {
+                // The conversion can fail on a bitmap the shell will not take (an icon mask it
+                // cannot build). Assigning the resulting null handle would blank the tray icon and
+                // leave nothing to report, so keep the icon that is already up.
+                return;
+            }
+
             Icon icon = Icon.FromHandle(handle);
             _notify.Icon = icon;
             ReleaseBuiltIcon();
@@ -109,6 +125,7 @@ namespace WinformUi.Controls
         /// </summary>
         [Category("Behavior")]
         [DefaultValue(null)]
+        [Description("Menu opened by a right-click; any ContextMenuStrip keeps the themed look.")]
         public FluentContextMenuStrip Menu
         {
             get { return _menu; }
@@ -130,6 +147,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(true)]
+        [Description("Whether a right-click opens Menu instead of only raising the event.")]
         public bool MenuOnRightClick
         {
             get { return _menuOnRightClick; }
@@ -143,6 +161,7 @@ namespace WinformUi.Controls
         /// <summary>How long <see cref="ShowBalloonTip(string,string,ToolTipIcon)"/> keeps the balloon up.</summary>
         [Category("Behavior")]
         [DefaultValue(typeof(TimeSpan), "00:00:03")]
+        [Description("How long ShowBalloonTip(string,string,ToolTipIcon) keeps the balloon up.")]
         public TimeSpan BalloonTimeout
         {
             get { return _balloonTimeout; }
@@ -167,6 +186,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(false)]
+        [Description("Whether the icon is sitting in the notification area.")]
         public bool Visible
         {
             get { return _notify.Visible; }

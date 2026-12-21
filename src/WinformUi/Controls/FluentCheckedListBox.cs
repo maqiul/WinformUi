@@ -14,7 +14,12 @@ namespace WinformUi.Controls
     [System.ComponentModel.Designer(typeof(WinformUi.Design.FluentListControlDesigner))]
     public class FluentCheckedListBox : FluentListBox
     {
-        private readonly Dictionary<int, CheckState> _checkStates = new Dictionary<int, CheckState>();
+        // The states ride along in a positional list rather than a dictionary keyed by index: an
+        // index key silently re-labels every row below an insertion point, which moves the checks
+        // onto the wrong items. The snapshot of the items lets the realignment tell an insertion
+        // from a removal even though the base only reports "the list changed".
+        private readonly List<CheckState> _states = new List<CheckState>();
+        private readonly List<object> _tracked = new List<object>();
         private IList _lastItems;
         private bool _checkOnClick = true;
         private bool _threeState;
@@ -28,6 +33,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(true)]
         [Category("Behavior")]
+        [Description("Whether clicking a row ticks its check box at once.")]
         public bool CheckOnClick
         {
             get { return _checkOnClick; }
@@ -36,6 +42,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(false)]
         [Category("Behavior")]
+        [Description("Whether rows can also sit in the indeterminate state.")]
         public bool ThreeState
         {
             get { return _threeState; }
@@ -80,13 +87,14 @@ namespace WinformUi.Controls
             }
         }
 
+        [Description("The rows listed; assigning a list clears the check states.")]
         public override IList Items
         {
             get { return base.Items; }
             set
             {
                 base.Items = value;
-                _checkStates.Clear();
+                ResetStates();
                 _lastItems = Items;
             }
         }
@@ -97,26 +105,59 @@ namespace WinformUi.Controls
             base.OnBindingListChanged(sender, e);
             if (!ReferenceEquals(before, Items))
             {
-                _checkStates.Clear();
+                ResetStates();
             }
             else
             {
-                var remove = new List<int>();
-                foreach (int index in _checkStates.Keys)
-                {
-                    if (index < 0 || index >= Items.Count)
-                    {
-                        remove.Add(index);
-                    }
-                }
-
-                foreach (int index in remove)
-                {
-                    _checkStates.Remove(index);
-                }
+                RealignStates();
             }
 
             _lastItems = Items;
+        }
+
+        private void ResetStates()
+        {
+            _states.Clear();
+            _tracked.Clear();
+            for (int i = 0; i < Items.Count; i++)
+            {
+                _states.Add(CheckState.Unchecked);
+                _tracked.Add(Items[i]);
+            }
+        }
+
+        /// <summary>
+        /// Carries the states over onto the new item order. Each row keeps the state of the entry it
+        /// still points at, matched forward from where the previous match was found, so an insertion
+        /// shifts the tail instead of re-labelling it and repeated entries stay in their own order.
+        /// </summary>
+        private void RealignStates()
+        {
+            var nextStates = new List<CheckState>(Items.Count);
+            var nextTracked = new List<object>(Items.Count);
+            int cursor = 0;
+            for (int i = 0; i < Items.Count; i++)
+            {
+                object item = Items[i];
+                CheckState state = CheckState.Unchecked;
+                for (int j = cursor; j < _tracked.Count; j++)
+                {
+                    if (Equals(_tracked[j], item))
+                    {
+                        state = _states[j];
+                        cursor = j + 1;
+                        break;
+                    }
+                }
+
+                nextStates.Add(state);
+                nextTracked.Add(item);
+            }
+
+            _states.Clear();
+            _states.AddRange(nextStates);
+            _tracked.Clear();
+            _tracked.AddRange(nextTracked);
         }
 
         public bool GetItemChecked(int index)
@@ -132,8 +173,7 @@ namespace WinformUi.Controls
         public CheckState GetItemCheckState(int index)
         {
             ValidateIndex(index);
-            CheckState state;
-            return _checkStates.TryGetValue(index, out state) ? state : CheckState.Unchecked;
+            return _states[index];
         }
 
         public void SetItemCheckState(int index, CheckState value)
@@ -165,11 +205,11 @@ namespace WinformUi.Controls
 
             if (value == CheckState.Unchecked)
             {
-                _checkStates.Remove(index);
+                _states[index] = CheckState.Unchecked;
             }
             else
             {
-                _checkStates[index] = value;
+                _states[index] = value;
             }
 
             Invalidate();
@@ -182,6 +222,13 @@ namespace WinformUi.Controls
 
         private void ValidateIndex(int index)
         {
+            if (_states.Count != Items.Count)
+            {
+                // A collection swapped in behind the binding events still has to be answered from
+                // the state row that matches it, not from a stale one.
+                ResetStates();
+            }
+
             if (index < 0 || index >= Items.Count)
             {
                 throw new ArgumentOutOfRangeException(nameof(index));

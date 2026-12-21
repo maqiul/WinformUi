@@ -395,6 +395,7 @@ Controls.Add(carousel);
 - The control is focusable (a tab stop) and steps with `Left`/`Right`; the cursor becomes `Hand` over arrows and dots.
 - The control does not own slide images: after removing items or clearing the collection, the caller must still dispose the assigned `Image` objects.
 - The auto-play timer is re-armed when every changeover animation finishes, so the interval is counted from the end of the animation and playback does not stall permanently after the first slide; `AutoScroll` set before the handle exists starts as soon as the handle is created, and the timer stops while the control is hidden and resumes once it is visible again.
+- Setting `Image`, `Title` or `Description` on a slide repaints the carousel immediately: each item keeps a reference to its host, so the collection no longer has to be rebuilt to force a refresh. `Tag` is not painted, so assigning it does not repaint.
 
 ## FluentCoverFlow
 
@@ -530,6 +531,7 @@ Controls.Add(view);
 - Adding the first tile auto-selects index 0; removing tiles clamps an out-of-range selection back to the last tile and raises `SelectedIndexChanged`; the control does not own tile images.
 - Default size is 480×320.
 - A wheel delta smaller than one notch (below 120) counts as a full notch, so trackpad nudges scroll a whole row instead of being swallowed by integer division.
+- Editing a cover item's painted fields (image, caption, description) repaints its host: covers use the same host-reference mechanism as the carousel, so `Items` does not have to be reassigned.
 
 ## FluentCodeBlock
 
@@ -1063,3 +1065,4 @@ Controls.Add(cell);
 - Stroke width, column gap, corner radius, and insets are all recorded in DIP and multiplied by the control's DPI at paint time, so the proportions on a high-DPI screen match 96 DPI exactly.
 - Where the colors come from: with an empty `StrokeColor` the plot takes `Palette.SystemAccentColorPrimary`; with `AutoTrendColor` on, a last value above the first takes `Palette.SystemFillSuccess`, below takes `Palette.SystemFillCritical`, and equal keeps the accent.
 - The constructor sets `TabStop = false` and clears `ControlStyles.Selectable`, so the control never joins the Tab order or handles keys; theme reskinning is handled by the base-class subscription, and the control exposes no events of its own.
+- Resolved values are cached in one array and dropped when `ItemsSource` or `ValuePath` changes; repaints such as resize or a theme switch reuse the cache instead of reflecting over every item.

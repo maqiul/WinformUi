@@ -15,6 +15,12 @@ namespace WinformUi.Controls
     /// </summary>
     public class FluentTimePicker : Control
     {
+        /// <summary>Reports as a combo box that drops down a list.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.ComboBox);
+        }
+
         private ThemeSubscription _themeSubscription;
         private TimeSpan _selectedTime = DateTime.Now.TimeOfDay;
         private bool _hovered;
@@ -181,6 +187,9 @@ namespace WinformUi.Controls
     [System.ComponentModel.ToolboxItem(true)]
     public class FluentColorPicker : FluentControlBase
     {
+        /// <summary>Reports as a button that opens a drop-down.</summary>
+        protected override AccessibleRole DefaultAccessibleRole => AccessibleRole.ButtonDropDown;
+
         private float _hue;
         private float _saturation = 1f;
         private float _value = 1f;
@@ -230,7 +239,6 @@ namespace WinformUi.Controls
                 }
 
                 RgbToHsv(value, out _hue, out _saturation, out _value);
-                InvalidateSpectrum();
                 UpdateHexText();
                 OnColorChanged(EventArgs.Empty);
                 Invalidate();
@@ -263,7 +271,15 @@ namespace WinformUi.Controls
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
-            InvalidateSpectrum();
+            // The build depends only on the spectrum box, so a resize that keeps those dimensions
+            // intact should not discard the cache; the paint compares the cached size.
+            if (_spectrumCache != null
+                && (_spectrumCache.Width != Math.Max(1, (int)SpectrumRect.Width)
+                    || _spectrumCache.Height != Math.Max(1, (int)SpectrumRect.Height)))
+            {
+                InvalidateSpectrum();
+            }
+
             LayoutHexBox();
         }
 
@@ -313,17 +329,16 @@ namespace WinformUi.Controls
             int w = Math.Max(1, (int)SpectrumRect.Width);
             int h = Math.Max(1, (int)SpectrumRect.Height);
             var bitmap = new Bitmap(w, h);
-
-            for (int x = 0; x < w; x++)
+            using (var g = Graphics.FromImage(bitmap))
             {
-                float hue = x / (float)Math.Max(1, w - 1) * 360f;
-                Color pure = HsvToRgb(hue, 1f, 1f);
-                // Full saturation at the top and white at the bottom, which is the order both the
-                // click mapping and the marker below read the band in.
-                using (var brush = new System.Drawing.Drawing2D.LinearGradientBrush(
-                    new Rectangle(x, 0, 1, h), pure, Color.White, System.Drawing.Drawing2D.LinearGradientMode.Vertical))
+                for (int x = 0; x < w; x++)
                 {
-                    using (var g = Graphics.FromImage(bitmap))
+                    float hue = x / (float)Math.Max(1, w - 1) * 360f;
+                    Color pure = HsvToRgb(hue, 1f, 1f);
+                    // Full saturation at the top and white at the bottom, which is the order both the
+                    // click mapping and the marker below read the band in.
+                    using (var brush = new System.Drawing.Drawing2D.LinearGradientBrush(
+                        new Rectangle(x, 0, 1, h), pure, Color.White, System.Drawing.Drawing2D.LinearGradientMode.Vertical))
                     {
                         g.FillRectangle(brush, x, 0, 1, h);
                     }
@@ -421,8 +436,11 @@ namespace WinformUi.Controls
 
             // Spectrum
             RectangleF spectrum = SpectrumRect;
-            if (_spectrumCache == null)
+            if (_spectrumCache == null
+                || _spectrumCache.Width != Math.Max(1, (int)spectrum.Width)
+                || _spectrumCache.Height != Math.Max(1, (int)spectrum.Height))
             {
+                InvalidateSpectrum();
                 _spectrumCache = BuildSpectrum();
             }
 

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
@@ -22,6 +22,12 @@ namespace WinformUi.Controls
     [Description("Empty-state placeholder: glyph, title, description and an action row.")]
     public class FluentEmptyState : Panel
     {
+        /// <summary>The placeholder keeps its own title and actions reachable as the children of a pane.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.Pane);
+        }
+
         /// <summary>Upper bound of <see cref="GlyphSize"/>, in DIP.</summary>
         public const int MaxGlyphSize = 512;
 
@@ -180,7 +186,7 @@ namespace WinformUi.Controls
 
         private int Scale(int value)
         {
-            return (int)Math.Round(value * (ControlHelper.DpiOf(this) / 96f));
+            return ControlHelper.Scale(this, value);
         }
 
         protected override void OnHandleCreated(EventArgs e)

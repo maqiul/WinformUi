@@ -25,6 +25,7 @@ namespace WinformUi.Controls
         }
 
         /// <summary>The text to search for.</summary>
+        [Description("The text to search for.")]
         public string Keyword { get; private set; }
     }
 
@@ -63,6 +64,7 @@ namespace WinformUi.Controls
         /// <summary>Whether a clear (dismiss) button appears while the box holds text.</summary>
         [DefaultValue(true)]
         [Category("Fluent")]
+        [Description("Whether a clear (dismiss) button appears while the box holds text.")]
         public bool ShowClearButton
         {
             get { return _showClearButton; }
@@ -78,6 +80,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(FluentSearchMode.EnterKey)]
         [Category("Behavior")]
+        [Description("What invokes the search: Enter only, or every pause in typing.")]
         public FluentSearchMode SearchMode
         {
             get { return _searchMode; }
@@ -94,6 +97,7 @@ namespace WinformUi.Controls
         /// <summary>Milliseconds of typing silence before Suggest mode invokes the search.</summary>
         [DefaultValue(300)]
         [Category("Behavior")]
+        [Description("Milliseconds of typing silence before Suggest mode invokes the search.")]
         public int SuggestDelay
         {
             get { return _suggestDelay; }
@@ -153,7 +157,9 @@ namespace WinformUi.Controls
 
         private bool ClearButtonVisible
         {
-            get { return _showClearButton && !ReadOnly && Text.Length > 0; }
+            // A disabled box is not editable, so the clear affordance has nothing to do: it used to
+            // stay drawn and keep wiping the text on click.
+            get { return _showClearButton && Enabled && !ReadOnly && Text.Length > 0; }
         }
 
         protected override void OnMouseDown(MouseEventArgs e)

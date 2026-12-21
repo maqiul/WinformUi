@@ -16,6 +16,9 @@ namespace WinformUi.Controls
     [System.ComponentModel.ToolboxItem(true)]
     public class FluentCalendar : FluentControlBase
     {
+        /// <summary>Reports as a layout region rather than an unlabelled client area.</summary>
+        protected override AccessibleRole DefaultAccessibleRole => AccessibleRole.Pane;
+
         private DateTime _displayMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
         private DateTime? _selectedDate;
         private int _hoverDay; // day number in displayed month, 0 = none
@@ -305,6 +308,12 @@ namespace WinformUi.Controls
     /// </summary>
     public class FluentCalendarDatePicker : Control
     {
+        /// <summary>Reports as a combo box that drops down a list.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.ComboBox);
+        }
+
         private ThemeSubscription _themeSubscription;
         private DateTime? _selectedDate;
         private bool _hovered;
@@ -345,6 +354,7 @@ namespace WinformUi.Controls
 
         [DefaultValue("Pick a date")]
         [Category("Fluent")]
+        [Description("Text shown while no date is picked.")]
         public string PlaceholderText
         {
             get { return _placeholderText; }
@@ -490,12 +500,23 @@ namespace WinformUi.Controls
     /// Fluent date picker: day / month / year segments,
     /// each opening a flyout list.
     /// </summary>
-    public class FluentDatePicker : Control
+    public class FluentDatePicker : Control, IFluentAccessibleState
     {
+        /// <summary>Reports as a combo box that drops down a list.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.ComboBox);
+        }
+
+        AccessibleStates IFluentAccessibleState.AccessibleStateExtras
+        {
+            get { return _popup != null ? AccessibleStates.Expanded : AccessibleStates.Collapsed; }
+        }
         private ThemeSubscription _themeSubscription;
         private DateTime _selectedDate = DateTime.Today;
         private FluentPopupForm _popup;
         private int _hoverSegment; // 0 none, 1 day, 2 month, 3 year
+        private int _activeSegment = 1;
 
         public event EventHandler DateSelected;
 
@@ -588,9 +609,108 @@ namespace WinformUi.Controls
                 int segment = SegmentAt(e.Location);
                 if (segment > 0)
                 {
+                    _activeSegment = segment;
+                    Invalidate();
                     OpenSegment(segment);
                 }
             }
+        }
+
+        protected override bool IsInputKey(Keys keyData)
+        {
+            switch (keyData & Keys.KeyCode)
+            {
+                case Keys.Up:
+                case Keys.Down:
+                case Keys.Left:
+                case Keys.Right:
+                case Keys.Enter:
+                case Keys.Space:
+                case Keys.F4:
+                case Keys.Escape:
+                    return true;
+                default:
+                    return base.IsInputKey(keyData);
+            }
+        }
+
+        /// <summary>
+        /// Segments step in place with the arrows and open their flyout with the same keys a mouse
+        /// uses. Without this the control only answered the Tab key, so a keyboard user could reach
+        /// it but never change the date it shows.
+        /// </summary>
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (!Enabled)
+            {
+                return;
+            }
+
+            switch (e.KeyCode)
+            {
+                case Keys.Left:
+                    SelectSegment(Math.Max(1, _activeSegment - 1));
+                    e.Handled = true;
+                    break;
+                case Keys.Right:
+                    SelectSegment(Math.Min(3, _activeSegment + 1));
+                    e.Handled = true;
+                    break;
+                case Keys.Up:
+                    ShiftSegment(_activeSegment, 1);
+                    e.Handled = true;
+                    break;
+                case Keys.Down:
+                    ShiftSegment(_activeSegment, -1);
+                    e.Handled = true;
+                    break;
+                case Keys.F4:
+                case Keys.Enter:
+                case Keys.Space:
+                    OpenSegment(_activeSegment);
+                    e.Handled = true;
+                    break;
+                case Keys.Escape:
+                    if (_popup != null)
+                    {
+                        _popup.Close();
+                        e.Handled = true;
+                    }
+
+                    break;
+            }
+        }
+
+        private void SelectSegment(int segment)
+        {
+            if (_activeSegment != segment)
+            {
+                _activeSegment = segment;
+                Invalidate();
+            }
+        }
+
+        private void ShiftSegment(int segment, int delta)
+        {
+            DateTime date = _selectedDate;
+            if (segment == 1)
+            {
+                // Day is bounded by the month it belongs to, so stepping off the end rolls the
+                // month instead of throwing on a nonexistent day.
+                date = date.AddDays(delta);
+            }
+            else if (segment == 2)
+            {
+                date = date.AddMonths(delta);
+            }
+            else
+            {
+                date = date.AddYears(delta);
+            }
+
+            SelectedDate = date;
+            Invalidate();
         }
 
         private void OpenSegment(int segment)
@@ -692,7 +812,7 @@ namespace WinformUi.Controls
                 for (int i = 1; i <= 3; i++)
                 {
                     RectangleF rect = SegmentRect(i);
-                    if (Enabled && _hoverSegment == i)
+                    if (Enabled && (_hoverSegment == i || (Focused && _activeSegment == i)))
                     {
                         using (var brush = new SolidBrush(ControlHelper.BlendOverParent(this, Palette.ControlFillSecondary)))
                         {
@@ -749,6 +869,12 @@ namespace WinformUi.Controls
     [DefaultProperty("SelectedDateTime")]
     public class FluentDateTimePicker : Control
     {
+        /// <summary>Reports as a combo box that drops down a list.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.ComboBox);
+        }
+
         private const int CalendarWidth = 280;
         private const int CalendarHeight = 292;
         private const int ColumnWidth = 56;
@@ -1129,6 +1255,28 @@ namespace WinformUi.Controls
                 Pad * 2 + CalendarHeight + FooterGap + ButtonHeight);
             _popup.Controls.AddRange(parts.ToArray());
             _popup.FormClosed += (s, e) => OnDropDownClosed();
+
+            // The columns and the calendar keep focus inside the flyout, so Enter and Escape have to
+            // be read there. Without preview they reached the list box first and a keyboard user had
+            // to leave the flyout and click the button.
+            _popup.KeyPreview = true;
+            _popup.KeyDown += (s, e) =>
+            {
+                // A column list commits its own highlighted row with Enter, so the dialog only
+                // takes the key when focus is not sitting on one of them.
+                bool onColumn = _popup.ActiveControl is FluentDropDownList;
+                if (e.KeyCode == Keys.Space || (e.KeyCode == Keys.Enter && !onColumn))
+                {
+                    OnConfirmClick(confirm, EventArgs.Empty);
+                    e.Handled = true;
+                }
+                else if (e.KeyCode == Keys.Escape)
+                {
+                    OnCancelClick(cancel, EventArgs.Empty);
+                    e.Handled = true;
+                }
+            };
+
             _popup.ShowBelow(this, _popup.Height, _popup.ClientSize.Width);
             Invalidate();
         }

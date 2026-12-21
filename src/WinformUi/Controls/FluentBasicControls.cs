@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
@@ -33,6 +33,7 @@ namespace WinformUi.Controls
         /// <summary>Use the secondary text token (default) instead of primary.</summary>
         [DefaultValue(true)]
         [Category("Fluent")]
+        [Description("Use the secondary text token (default) instead of primary.")]
         public bool UseSecondaryColor
         {
             get { return _useSecondaryColor; }
@@ -83,6 +84,12 @@ namespace WinformUi.Controls
     /// <summary>Fluent divider line.</summary>
     public class FluentSeparator : Control
     {
+        /// <summary>Reports as a separator between neighbouring controls.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.Separator);
+        }
+
         private ThemeSubscription _themeSubscription;
         private Orientation _orientation = Orientation.Horizontal;
 
@@ -98,6 +105,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(Orientation.Horizontal)]
         [Category("Fluent")]
+        [Description("Which way the rule is drawn: horizontally across, or vertically down.")]
         public Orientation Orientation
         {
             get { return _orientation; }
@@ -149,6 +157,13 @@ namespace WinformUi.Controls
     /// <summary>Fluent hyperlink button: accent text on subtle hover fill.</summary>
     public class FluentHyperlinkButton : FluentButton
     {
+        /// <summary>Reports as a hyperlink.</summary>
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            AccessibleRole = AccessibleRole.Link;
+            base.OnHandleCreated(e);
+        }
+
         private string _navigateUri;
 
         public FluentHyperlinkButton()
@@ -160,6 +175,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(null)]
         [Category("Fluent")]
+        [Description("Address the shell opens when the link is clicked.")]
         public string NavigateUri
         {
             get { return _navigateUri; }
@@ -198,12 +214,20 @@ namespace WinformUi.Controls
     /// <summary>Fluent toggle button: accent fill while checked.</summary>
     public class FluentToggleButton : FluentButton
     {
+        /// <summary>Reports as a checkable button.</summary>
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            AccessibleRole = AccessibleRole.CheckButton;
+            base.OnHandleCreated(e);
+        }
+
         private bool _checked;
 
         public event EventHandler CheckedChanged;
 
         [DefaultValue(false)]
         [Category("Fluent")]
+        [Description("Whether the button is latched down.")]
         public bool Checked
         {
             get { return _checked; }

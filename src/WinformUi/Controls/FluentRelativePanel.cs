@@ -80,6 +80,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(FluentRelativeAnchor.PanelStart)]
         [Category("Layout")]
+        [Description("Which edge or sibling the child's left edge is pinned to.")]
         public FluentRelativeAnchor Left
         {
             get { return _left; }
@@ -92,6 +93,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(FluentRelativeAnchor.None)]
         [Category("Layout")]
+        [Description("Which edge or sibling the child's right edge is pinned to.")]
         public FluentRelativeAnchor Right
         {
             get { return _right; }
@@ -104,6 +106,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(FluentRelativeAnchor.PanelStart)]
         [Category("Layout")]
+        [Description("Which edge or sibling the child's top edge is pinned to.")]
         public FluentRelativeAnchor Top
         {
             get { return _top; }
@@ -116,6 +119,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(FluentRelativeAnchor.None)]
         [Category("Layout")]
+        [Description("Which edge or sibling the child's bottom edge is pinned to.")]
         public FluentRelativeAnchor Bottom
         {
             get { return _bottom; }
@@ -390,6 +394,12 @@ namespace WinformUi.Controls
     [ToolboxItem(true)]
     public class FluentRelativePanel : Panel
     {
+        /// <summary>A layout host is a pane, so its children are reached without the shell being read as content.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.Pane);
+        }
+
         private const int Unset = int.MinValue;
 
         private readonly Dictionary<Control, FluentRelativePlacement> _placements =

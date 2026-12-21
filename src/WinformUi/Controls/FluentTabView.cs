@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -14,6 +14,12 @@ namespace WinformUi.Controls
     [ToolboxItem(false)]
     public class FluentTabViewPage : Panel
     {
+        /// <summary>Reports as one tab page.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.PageTab);
+        }
+
         private SymbolRegular _icon = SymbolRegular.Empty;
         private bool _isClosable = true;
 
@@ -32,6 +38,7 @@ namespace WinformUi.Controls
 
         [Category("Appearance")]
         [DefaultValue(SymbolRegular.Empty)]
+        [Description("Symbol drawn before the tab caption.")]
         public SymbolRegular Icon
         {
             get { return _icon; }
@@ -44,6 +51,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(true)]
+        [Description("Whether the tab offers its own close button.")]
         public bool IsClosable
         {
             get { return _isClosable; }
@@ -81,6 +89,7 @@ namespace WinformUi.Controls
             Page = page;
         }
 
+        [Description("The page that is about to get a tab.")]
         public FluentTabViewPage Page { get; internal set; }
     }
 
@@ -92,6 +101,7 @@ namespace WinformUi.Controls
             Page = page;
         }
 
+        [Description("The page whose tab is being closed.")]
         public FluentTabViewPage Page { get; internal set; }
     }
 
@@ -303,6 +313,11 @@ namespace WinformUi.Controls
     [DefaultEvent("SelectedIndexChanged")]
     public class FluentTabView : FluentControlBase
     {
+        /// <summary>Reports as a tab strip.</summary>
+        protected override AccessibleRole DefaultAccessibleRole => AccessibleRole.PageTabList;
+
+        private const int MaximumCachedBrushes = 64;
+
         private readonly FluentTabViewPageCollection _pages;
         private readonly List<Rectangle> _tabRects = new List<Rectangle>();
         private readonly List<Rectangle> _closeRects = new List<Rectangle>();
@@ -320,6 +335,18 @@ namespace WinformUi.Controls
         private Rectangle _stripBounds;
         private int _tabHeight = 36;
 
+        // A strip edit re-runs layout, so the scratch surface for text metrics is held for the control.
+        private Bitmap _measureCanvas;
+        private Graphics _measureGraphics;
+        private readonly StringFormat _tabFormat = new StringFormat(StringFormatFlags.NoWrap)
+        {
+            Alignment = StringAlignment.Near,
+            LineAlignment = StringAlignment.Center,
+            Trimming = StringTrimming.EllipsisCharacter
+        };
+        private readonly Dictionary<int, SolidBrush> _brushes = new Dictionary<int, SolidBrush>();
+        private Pen _dividerPen;
+
         public FluentTabView()
         {
             Size = new Size(400, 240);
@@ -334,10 +361,12 @@ namespace WinformUi.Controls
         /// </summary>
         [Category("Appearance")]
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Content)]
+        [Description("The pages, one tab each; adding a page parents it to the control.")]
         public FluentTabViewPageCollection Pages => _pages;
 
         [Category("Behavior")]
         [DefaultValue(true)]
+        [Description("Whether dragging a tab moves it along the strip.")]
         public bool CanReorderTabs
         {
             get { return _canReorderTabs; }
@@ -346,6 +375,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(true)]
+        [Description("Whether the strip offers the add button.")]
         public bool CanAddTabs
         {
             get { return _canAddTabs; }
@@ -359,6 +389,7 @@ namespace WinformUi.Controls
 
         [Category("Appearance")]
         [DefaultValue(36)]
+        [Description("Height of the tab row, in device pixels, with a 24 pixel floor.")]
         public int TabHeight
         {
             get { return _tabHeight; }
@@ -372,6 +403,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(-1)]
+        [Description("Position of the selected tab; -1 selects none.")]
         public int SelectedIndex
         {
             get { return _selected; }
@@ -548,38 +580,34 @@ namespace WinformUi.Controls
             int rightReserve = CanAddTabs ? Scale(36) + Scale(4) : Scale(4);
             int maxRight = Width - rightReserve;
 
-            using (var measure = new Bitmap(1, 1))
-            using (Graphics mg = Graphics.FromImage(measure))
+            Graphics mg = MeasureSurface();
+            Font font = FluentTypography.Body;
+            for (int i = 0; i < _pages.Count; i++)
             {
-                FluentGraphics.SetupGraphics(mg);
-                Font font = FluentTypography.Body;
-                for (int i = 0; i < _pages.Count; i++)
+                FluentTabViewPage page = _pages[i];
+                Size text = Size.Round(mg.MeasureString(page.Text ?? string.Empty, font));
+                int width = Scale(12);
+                if (page.Icon != SymbolRegular.Empty)
                 {
-                    FluentTabViewPage page = _pages[i];
-                    Size text = Size.Round(mg.MeasureString(page.Text ?? string.Empty, font));
-                    int width = Scale(12);
-                    if (page.Icon != SymbolRegular.Empty)
-                    {
-                        width += Scale(16) + Scale(4);
-                    }
-
-                    width += Math.Max(Scale(48), text.Width) + Scale(4);
-                    if (page.IsClosable)
-                    {
-                        width += Scale(24);
-                    }
-
-                    if (x > Scale(4) && x + width > maxRight)
-                    {
-                        x = Scale(4);
-                        y += rowHeight;
-                    }
-
-                    _tabRects.Add(new Rectangle(x, y, width, rowHeight - Scale(2)));
-                    int closeLeft = x + width - Scale(24);
-                    _closeRects.Add(new Rectangle(closeLeft, y + (rowHeight - Scale(2) - Scale(20)) / 2, Scale(20), Scale(20)));
-                    x += width + Scale(1);
+                    width += Scale(16) + Scale(4);
                 }
+
+                width += Math.Max(Scale(48), text.Width) + Scale(4);
+                if (page.IsClosable)
+                {
+                    width += Scale(24);
+                }
+
+                if (x > Scale(4) && x + width > maxRight)
+                {
+                    x = Scale(4);
+                    y += rowHeight;
+                }
+
+                _tabRects.Add(new Rectangle(x, y, width, rowHeight - Scale(2)));
+                int closeLeft = x + width - Scale(24);
+                _closeRects.Add(new Rectangle(closeLeft, y + (rowHeight - Scale(2) - Scale(20)) / 2, Scale(20), Scale(20)));
+                x += width + Scale(1);
             }
 
             int stripBottom = _pages.Count == 0 ? y : y + rowHeight;
@@ -589,6 +617,75 @@ namespace WinformUi.Controls
                 : Rectangle.Empty;
 
             LayoutPages(stripBottom);
+        }
+
+        private Graphics MeasureSurface()
+        {
+            if (_measureGraphics == null)
+            {
+                _measureCanvas = new Bitmap(1, 1);
+                _measureGraphics = Graphics.FromImage(_measureCanvas);
+                FluentGraphics.SetupGraphics(_measureGraphics);
+            }
+
+            return _measureGraphics;
+        }
+
+        private SolidBrush BrushFor(Color color)
+        {
+            int key = color.ToArgb();
+            SolidBrush brush;
+            if (_brushes.TryGetValue(key, out brush))
+            {
+                return brush;
+            }
+
+            brush = new SolidBrush(color);
+            _brushes[key] = brush;
+            return brush;
+        }
+
+        private Pen CachedPen(ref Pen slot, Color color, float width)
+        {
+            if (slot != null && slot.Color.ToArgb() == color.ToArgb() && slot.Width == width)
+            {
+                return slot;
+            }
+
+            Pen previous = slot;
+            slot = new Pen(color, width);
+            if (previous != null)
+            {
+                previous.Dispose();
+            }
+
+            return slot;
+        }
+
+        private void ClearBrushes()
+        {
+            foreach (SolidBrush cached in _brushes.Values)
+            {
+                cached.Dispose();
+            }
+
+            _brushes.Clear();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                ClearBrushes();
+                _tabFormat.Dispose();
+                _dividerPen?.Dispose();
+                _measureGraphics?.Dispose();
+                _measureGraphics = null;
+                _measureCanvas?.Dispose();
+                _measureCanvas = null;
+            }
+
+            base.Dispose(disposing);
         }
 
         private void LayoutPages(int stripBottom)
@@ -658,6 +755,12 @@ namespace WinformUi.Controls
             ControlHelper.PaintFullBackground(this, g);
             FluentGraphics.SetupGraphics(g);
 
+            // Retiring the table between paints keeps a churning palette bounded without disposing a live brush.
+            if (_brushes.Count > MaximumCachedBrushes)
+            {
+                ClearBrushes();
+            }
+
             // Unselected tabs first, then the selected one so its border overlaps neighbors.
             for (int i = 0; i < _tabRects.Count; i++)
             {
@@ -680,10 +783,9 @@ namespace WinformUi.Controls
             // Content border: 1px hairline with bottom corners rounded.
             var bounds = new RectangleF(_stripBounds.Right - _stripBounds.Width + 0.5f, _stripBounds.Bottom + 0.5f,
                 Width - 1f, Height - _stripBounds.Bottom - 1f);
-            using (var pen = new Pen(Palette.DividerStrokeDefault, 1f))
             using (var path = RoundedContentPath(bounds))
             {
-                g.DrawPath(pen, path);
+                g.DrawPath(CachedPen(ref _dividerPen, Palette.DividerStrokeDefault, 1f), path);
             }
         }
 
@@ -730,23 +832,14 @@ namespace WinformUi.Controls
             {
                 if (fill.A > 0 && fill != Color.Transparent)
                 {
-                    using (var brush = new SolidBrush(fill))
-                    {
-                        g.FillPath(brush, path);
-                    }
+                    g.FillPath(BrushFor(fill), path);
                 }
 
                 if (selected)
                 {
-                    using (var pen = new Pen(Palette.DividerStrokeDefault, 1f))
-                    {
-                        g.DrawPath(pen, path);
-                    }
-
-                    using (var brush = new SolidBrush(Palette.SystemAccentColorPrimary))
-                    {
-                        g.FillRectangle(brush, bounds.X + radius, bounds.Y - 0.5f, bounds.Width - radius * 2, Scale(2));
-                    }
+                    g.DrawPath(CachedPen(ref _dividerPen, Palette.DividerStrokeDefault, 1f), path);
+                    g.FillRectangle(BrushFor(Palette.SystemAccentColorPrimary),
+                        bounds.X + radius, bounds.Y - 0.5f, bounds.Width - radius * 2, Scale(2));
                 }
             }
 
@@ -760,15 +853,8 @@ namespace WinformUi.Controls
             }
 
             var textRect = new RectangleF(x, rect.Y, rect.Right - (page.IsClosable ? Scale(24) : Scale(6)) - x, rect.Height);
-            using (var format = new StringFormat(StringFormatFlags.NoWrap))
-            {
-                format.Alignment = StringAlignment.Near;
-                format.LineAlignment = StringAlignment.Center;
-                format.Trimming = StringTrimming.EllipsisCharacter;
-                FluentGraphics.DrawText(g, page.Text, FluentTypography.Body,
-                    Enabled ? textColor : Palette.TextFillDisabled,
-                    textRect, format);
-            }
+            FluentGraphics.DrawText(g, page.Text, FluentTypography.Body,
+                Enabled ? textColor : Palette.TextFillDisabled, textRect, _tabFormat);
 
             if (page.IsClosable)
             {
@@ -780,10 +866,7 @@ namespace WinformUi.Controls
                     Color buttonFill = index == _pressedTab
                         ? ControlHelper.BlendOverParent(this, Palette.SubtleFillTertiary)
                         : ControlHelper.BlendOverParent(this, Palette.SubtleFillSecondary);
-                    using (var brush = new SolidBrush(buttonFill))
-                    {
-                        FluentGraphics.FillRoundedRect(g, brush, box, Scale(4));
-                    }
+                    FluentGraphics.FillRoundedRect(g, BrushFor(buttonFill), box, Scale(4));
                 }
 
                 FluentGraphics.DrawGlyph(g, FluentGraphics.Glyph(0xE711), FluentTypography.Icon(8f),
@@ -816,10 +899,7 @@ namespace WinformUi.Controls
                 Color fill = _addPressed
                     ? ControlHelper.BlendOverParent(this, Palette.SubtleFillTertiary)
                     : ControlHelper.BlendOverParent(this, Palette.SubtleFillSecondary);
-                using (var brush = new SolidBrush(fill))
-                {
-                    FluentGraphics.FillRoundedRect(g, brush, bounds, Scale(4));
-                }
+                FluentGraphics.FillRoundedRect(g, BrushFor(fill), bounds, Scale(4));
             }
 
             FluentGraphics.DrawGlyph(g, FluentGraphics.Glyph(0xE710), FluentTypography.IconRegular(12f),

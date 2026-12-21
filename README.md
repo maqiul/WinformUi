@@ -243,6 +243,27 @@ Gallery 左侧导航覆盖全部控件分类,Settings 页可切换浅色 / 深�
 
 ## 版本说明
 
+### 1.10.0
+
+一轮按六路审计落地的收敛:无障碍、属性面板帮助、绘制期分配、DPI 与交互一致性,没有新增控件。
+
+- **UIA 角色与状态补齐**:自绘控件全部交出讲述人能读懂的身份——列表 / 树 / 网格报 `List` / `Outline` / `Table`,
+  选项卡报 `PageTabList`,进度报 `ProgressBar`,时钟报 `Clock`,提示条报 `Alert`,徽标与标题报 `StaticText` / `TitleBar`;
+  勾选、展开、只读、禁用、焦点等状态经 `IFluentAccessibleState` 与 `FluentAccessibleObject` 上报,不再只剩默认 `Client`。
+- **属性面板逐条帮助**:`[Description]` 从 84 处补到 519 处,覆盖 80 个控件文件的公开面;分类、智能标记与设计器序列化
+  守卫仍与原生控件同款,`[Browsable(false)]` 与 Hidden 成员不挂帮助。
+- **绘制期不再反复分配**:笔刷与画笔走上限 64 的 LRU 槽,淘汰时不销毁宿主仍在使用的对象;日历、时钟、翻页时钟、
+  树与标签视图的 `StringFormat` 提为字段;迷你趋势图按数据缓存一份取值数组,色带缓存位图,标题栏缓存按钮布局,
+  导航视图缓存命中带——缩放或主题一类的重绘不再逐项反射取值。
+- **DPI**:列表与树的行高、缩进、表头偏移改走 `Scale(...)`,125% 与 150% 下脏矩形和命中带仍然对齐整行。
+- **交互与观感修正**:`FluentTabControl` 进入 Tab 顺序,方向键与 Home / End 翻页,焦点框随获得或失去焦点立即重绘;
+  `FluentSkeleton` 的轮廓填充换到 `ControlAltFill` 阶梯,浅色卡片上不再等于没画;轮播、封面、表格列与树网格列的
+  对象字段一改就重绘宿主,不必重排集合;卡片退订被移除子控件的 `SizeChanged`,复选列表按对象而不是槽位跟踪勾选。
+- **设计器契约**:四个数据类控件公开 `ShouldSerializeItems()`,绑定 `DataSource` 之后设计器不再把 Items 字面量写进
+  `.Designer.cs`,重新加载窗体也不会在绑定项之上再叠一份。
+- 中英手册同步;`_test` 的 19 个 harness 全绿(新增的 kbd26 覆盖键盘导航、焦点重绘、单行脏矩形与骨架可视性),
+  sync25 的 63 项渲染像素断言全过,九个目标框架构建 0 error 0 warning。
+
 ### 1.9.0
 
 一次功能同步:新增五个控件,外加三处**只有抓真屏才会暴露**的渲染缺陷。
@@ -456,6 +477,39 @@ FluentWrapPanel / FluentUniformGrid / FluentGridView / FluentTreeGrid / FluentTi
 Gallery 补充小组件与布局页,工具箱清单与中英文参考手册同步。
 
 ## Release notes
+
+### 1.10.0
+
+A convergence round from a six-way audit: accessibility, property-grid help, paint-time allocation, DPI and
+interaction consistency, with no new controls.
+
+- **UIA roles and states filled in.** Every self-drawn control now reports an identity a screen reader can use:
+  list, tree and grid report `List` / `Outline` / `Table`, the tab strip reports `PageTabList`, progress reports
+  `ProgressBar`, clocks report `Clock`, banners report `Alert`, badges and captions report `StaticText` / `TitleBar`;
+  checked, expanded, read-only, disabled and focused states reach the tree through `IFluentAccessibleState` and
+  `FluentAccessibleObject` instead of leaving every control on the default `Client`.
+- **Property-grid help for every surface.** `[Description]` grows from 84 to 519 attributes across the public face of
+  80 control files; categorisation, smart tags and serialization guards stay identical to the native controls, and no
+  help is attached to a `[Browsable(false)]` or Hidden member.
+- **Painting stops re-allocating.** Brushes and pens come from least-recently-used slots capped at 64, and an evicted
+  slot is never disposed while the host still holds it; the `StringFormat` objects for the calendar, clock, flip
+  clock, tree and tab view are fields rather than per-frame constructions; the sparkline caches its resolved values
+  per data set, the spectrum caches its bitmap, the title bar caches its button layout and the navigation view
+  caches its hit bands, so a resize or theme repaint no longer reflects over every item.
+- **DPI.** Row height, indent and header offset for the list and tree now go through `Scale(...)`, so at 125 and 150
+  percent the dirty rectangles and hit bands still line up with whole rows.
+- **Interaction and appearance fixes.** `FluentTabControl` joins the tab order, pages move with the arrow keys and
+  Home / End, and its focus ring repaints the moment focus arrives or leaves; `FluentSkeleton` fills its silhouette
+  from the `ControlAltFill` ramp so it no longer disappears on a light card; editing a field on a carousel slide, a
+  cover item, a grid column or a tree-grid column repaints its host without rebuilding the collection; a card
+  unsubscribes `SizeChanged` from a content child it loses, and the checked list tracks a check by item identity
+  rather than by slot.
+- **Designer contract.** Four data controls expose a public `ShouldSerializeItems()`, so with a `DataSource` bound the
+  designer writes no Items literals into `.Designer.cs` and reloading the form cannot stack them on the bound items.
+- The Chinese manual and its English mirror are updated in step; all 19 harnesses under `_test` pass (the new kbd26
+  covers keyboard navigation, focus-driven repaint, the single-row dirty rectangle and skeleton visibility), all 63
+  rendered-pixel assertions in sync25 pass, and the Release build is clean with 0 errors and 0 warnings on all nine
+  target frameworks.
 
 ### 1.9.0
 

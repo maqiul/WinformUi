@@ -13,6 +13,12 @@ namespace WinformUi.Controls
     /// </summary>
     public class FluentCard : Panel
     {
+        /// <summary>Reports as a group of related controls.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.Grouping);
+        }
+
         private ThemeSubscription _themeSubscription;
         private float _cornerRadius = FluentGraphics.ControlCornerRadius;
 
@@ -28,6 +34,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(FluentGraphics.ControlCornerRadius)]
         [Category("Fluent")]
+        [Description("Roundness of the card surface, in device-independent pixels.")]
         public float CornerRadius
         {
             get { return _cornerRadius; }
@@ -177,8 +184,18 @@ namespace WinformUi.Controls
     /// Fluent expander: clickable header row with
     /// chevron, collapsible content panel. Add children to <see cref="ContentPanel"/>.
     /// </summary>
-    public class FluentExpander : Control
+    public class FluentExpander : Control, IFluentAccessibleState
     {
+        /// <summary>Reports as a group of related controls.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.Grouping);
+        }
+
+        AccessibleStates IFluentAccessibleState.AccessibleStateExtras
+        {
+            get { return _isExpanded ? AccessibleStates.Expanded : AccessibleStates.Collapsed; }
+        }
         private ThemeSubscription _themeSubscription;
         private string _header = "Header";
         private SymbolRegular _headerIcon = SymbolRegular.Empty;
@@ -193,7 +210,7 @@ namespace WinformUi.Controls
 
         public FluentExpander()
         {
-            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint | ControlStyles.SupportsTransparentBackColor, true);
             Font = FluentTypography.Body;
             Size = new Size(Scale(300), Scale(48));
 
@@ -203,7 +220,61 @@ namespace WinformUi.Controls
                 Visible = false,
                 Padding = new Padding(Scale(12), Scale(8), Scale(12), Scale(12))
             };
+            _contentPanel.ControlAdded += (s, e) => OnContentChanged(e.Control);
+            _contentPanel.ControlRemoved += (s, e) => OnContentRemoved(e.Control);
+            _contentPanel.Layout += (s, e) => RelayoutContent();
             Controls.Add(_contentPanel);
+        }
+
+        private bool _syncingContent;
+
+        private void OnContentChanged(Control added)
+        {
+            if (added != null)
+            {
+                added.SizeChanged += OnContentChildSizeChanged;
+            }
+
+            RelayoutContent();
+        }
+
+        private void OnContentRemoved(Control removed)
+        {
+            if (removed == null)
+            {
+                return;
+            }
+
+            removed.SizeChanged -= OnContentChildSizeChanged;
+            RelayoutContent();
+        }
+
+        private void OnContentChildSizeChanged(object sender, EventArgs e)
+        {
+            RelayoutContent();
+        }
+
+        /// <summary>
+        /// Grows the card to the content that arrived after it was expanded. Height is only ever
+        /// raised here: the collapsed card keeps its own size, and the panel bounds this method writes
+        /// would otherwise re-enter through the panel Layout event.
+        /// </summary>
+        private void RelayoutContent()
+        {
+            if (!_isExpanded || _syncingContent)
+            {
+                return;
+            }
+
+            _syncingContent = true;
+            try
+            {
+                UpdateLayout();
+            }
+            finally
+            {
+                _syncingContent = false;
+            }
         }
 
         /// <summary>Host for the expandable content.</summary>
@@ -213,6 +284,7 @@ namespace WinformUi.Controls
 
         [DefaultValue("Header")]
         [Category("Fluent")]
+        [Description("Caption drawn on the header row.")]
         public string Header
         {
             get { return _header; }
@@ -221,6 +293,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(SymbolRegular.Empty)]
         [Category("Fluent")]
+        [Description("Symbol drawn before the header caption.")]
         public SymbolRegular HeaderIcon
         {
             get { return _headerIcon; }
@@ -229,6 +302,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(false)]
         [Category("Fluent")]
+        [Description("Whether the content panel is open below the header.")]
         public bool IsExpanded
         {
             get { return _isExpanded; }
@@ -254,7 +328,7 @@ namespace WinformUi.Controls
 
         private int Scale(int value)
         {
-            return (int)Math.Round(value * (ControlHelper.DpiOf(this) / 96f));
+            return ControlHelper.Scale(this, value);
         }
 
         protected virtual void OnExpandedChanged(EventArgs e)

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -12,25 +12,72 @@ namespace WinformUi.Controls
     /// <summary>A column definition for <see cref="FluentTreeGrid"/>.</summary>
     public class FluentTreeGridColumn
     {
+        private string _title = string.Empty;
+        private int _width;
+        private HorizontalAlignment _textAlign = HorizontalAlignment.Left;
+
+        internal FluentTreeGrid Owner;
+
         public FluentTreeGridColumn()
         {
         }
 
         public FluentTreeGridColumn(string title, int width = 0)
         {
-            Title = title ?? string.Empty;
-            Width = width;
+            _title = title ?? string.Empty;
+            _width = width;
         }
 
+        /// <summary>Header text drawn in the column band.</summary>
         [DefaultValue("")]
-        public string Title { get; set; } = string.Empty;
+        [Category("Appearance")]
+        [Description("Header text drawn above the column.")]
+        public string Title
+        {
+            get { return _title; }
+            set
+            {
+                _title = value ?? string.Empty;
+                Refresh();
+            }
+        }
 
         /// <summary>Column width in DIP; 0 shares the remaining width with other fill columns.</summary>
         [DefaultValue(0)]
-        public int Width { get; set; }
+        [Category("Appearance")]
+        [Description("Column width in DIP. 0 shares the remaining width with the other fill columns.")]
+        public int Width
+        {
+            get { return _width; }
+            set
+            {
+                _width = value;
+                Refresh();
+            }
+        }
 
+        /// <summary>Horizontal alignment of the header and its cells.</summary>
         [DefaultValue(HorizontalAlignment.Left)]
-        public HorizontalAlignment TextAlign { get; set; } = HorizontalAlignment.Left;
+        [Category("Appearance")]
+        [Description("Aligns the header and the cells of this column.")]
+        public HorizontalAlignment TextAlign
+        {
+            get { return _textAlign; }
+            set
+            {
+                _textAlign = value;
+                Refresh();
+            }
+        }
+
+        /// <summary>The grid lays columns out while it paints, so a changed column only needs a repaint.</summary>
+        private void Refresh()
+        {
+            if (Owner != null && !Owner.IsDisposed)
+            {
+                Owner.Invalidate();
+            }
+        }
     }
 
     /// <summary>Child nodes of a <see cref="FluentTreeGridNode"/>, and the root list of the grid.</summary>
@@ -128,23 +175,53 @@ namespace WinformUi.Controls
         protected override void InsertItem(int index, FluentTreeGridColumn item)
         {
             base.InsertItem(index, item);
+            if (item != null)
+            {
+                item.Owner = _owner;
+            }
+
             _owner.ColumnsChanged();
         }
 
         protected override void RemoveItem(int index)
         {
+            FluentTreeGridColumn item = this[index];
             base.RemoveItem(index);
+            if (item != null)
+            {
+                item.Owner = null;
+            }
+
             _owner.ColumnsChanged();
         }
 
         protected override void SetItem(int index, FluentTreeGridColumn item)
         {
+            FluentTreeGridColumn previous = this[index];
             base.SetItem(index, item);
+            if (previous != null)
+            {
+                previous.Owner = null;
+            }
+
+            if (item != null)
+            {
+                item.Owner = _owner;
+            }
+
             _owner.ColumnsChanged();
         }
 
         protected override void ClearItems()
         {
+            foreach (FluentTreeGridColumn item in this)
+            {
+                if (item != null)
+                {
+                    item.Owner = null;
+                }
+            }
+
             base.ClearItems();
             _owner.ColumnsChanged();
         }
@@ -230,17 +307,22 @@ namespace WinformUi.Controls
         }
 
         [DefaultValue("")]
+        [Description("Value drawn in the first column of the row.")]
         public string Text { get; set; } = string.Empty;
 
         [DefaultValue(SymbolRegular.Empty)]
+        [Description("Glyph drawn before the row value.")]
         public SymbolRegular Icon { get; set; } = SymbolRegular.Empty;
 
+        [Description("Application data carried with the node.")]
         public object Tag { get; set; }
 
         /// <summary>Cell values for columns after the first; column 0 falls back to Text.</summary>
+        [Description("Cell values for columns after the first; column 0 falls back to Text.")]
         public FluentTreeGridCellCollection Cells => _cells;
 
         [DefaultValue(false)]
+        [Description("Whether the node shows the children under it.")]
         public bool IsExpanded
         {
             get { return _isExpanded; }
@@ -255,6 +337,7 @@ namespace WinformUi.Controls
         }
 
         /// <summary>Child nodes; adding or removing one re-flattens the grid that owns this node.</summary>
+        [Description("Child nodes; adding or removing one re-flattens the grid that owns this node.")]
         public FluentTreeNodeCollection Nodes => _nodes;
 
         internal FluentTreeGridNode Parent;
@@ -347,6 +430,9 @@ namespace WinformUi.Controls
     [DefaultEvent("SelectedNodeChanged")]
     public class FluentTreeGrid : FluentControlBase
     {
+        /// <summary>Reports as a collapsible tree outline.</summary>
+        protected override AccessibleRole DefaultAccessibleRole => AccessibleRole.Outline;
+
         // An empty node owns the root list: adoption and repainting then run through the same
         // collection the nested nodes use, at any depth.
         private readonly FluentTreeGridNode _root = new FluentTreeGridNode();
@@ -370,10 +456,12 @@ namespace WinformUi.Controls
 
         [Category("Appearance")]
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Content)]
+        [Description("The columns, ordered left to right.")]
         public FluentTreeGridColumnCollection Columns => _columns;
 
         [Category("Data")]
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Content)]
+        [Description("The top-level nodes the rows are flattened from.")]
         public FluentTreeNodeCollection RootNodes => _root.Nodes;
 
         internal void ColumnsChanged()

@@ -32,6 +32,7 @@ namespace WinformUi.Controls
         }
 
         /// <summary>The item the user activated.</summary>
+        [Description("The item the user activated.")]
         public FluentRibbonItem Item { get; private set; }
     }
 
@@ -69,6 +70,7 @@ namespace WinformUi.Controls
         [DefaultValue("")]
         [Category("Appearance")]
         [Localizable(true)]
+        [Description("Caption drawn under or beside the icon.")]
         public string Text
         {
             get { return _text; }
@@ -80,6 +82,7 @@ namespace WinformUi.Controls
         [Category("Appearance")]
         [RefreshProperties(RefreshProperties.Repaint)]
         [Localizable(false)]
+        [Description("Glyph drawn above or before the caption.")]
         public Image Image
         {
             get { return _image; }
@@ -89,6 +92,7 @@ namespace WinformUi.Controls
         /// <summary>Whether the item takes the tall tile or a row in the stacked column.</summary>
         [DefaultValue(true)]
         [Category("Layout")]
+        [Description("Whether the item takes the tall tile or a row in the stacked column.")]
         public bool Large
         {
             get { return _large; }
@@ -98,6 +102,7 @@ namespace WinformUi.Controls
         /// <summary>Whether the item is a plain command, a latched toggle or a divider.</summary>
         [DefaultValue(FluentRibbonItemKind.Button)]
         [Category("Behavior")]
+        [Description("Whether the item is a plain command, a latched toggle or a divider.")]
         public FluentRibbonItemKind Kind
         {
             get { return _kind; }
@@ -107,6 +112,7 @@ namespace WinformUi.Controls
         /// <summary>Greys the item out and ignores its clicks.</summary>
         [DefaultValue(true)]
         [Category("Behavior")]
+        [Description("Greys the item out and ignores its clicks.")]
         public bool Enabled
         {
             get { return _enabled; }
@@ -116,6 +122,7 @@ namespace WinformUi.Controls
         /// <summary>Latched state, meaningful for <see cref="FluentRibbonItemKind.Toggle"/>.</summary>
         [DefaultValue(false)]
         [Category("Behavior")]
+        [Description("Latched state, meaningful for FluentRibbonItemKind.Toggle.")]
         public bool Checked
         {
             get { return _checked; }
@@ -126,6 +133,7 @@ namespace WinformUi.Controls
         [DefaultValue("")]
         [Category("Appearance")]
         [Localizable(true)]
+        [Description("Text the ribbon can show while the item is hovered.")]
         public string Description
         {
             get { return _description; }
@@ -136,6 +144,7 @@ namespace WinformUi.Controls
         [DefaultValue(null)]
         [Category("Data")]
         [Localizable(false)]
+        [Description("Free-form payload.")]
         public object Tag
         {
             get { return _tag; }
@@ -289,6 +298,7 @@ namespace WinformUi.Controls
         [DefaultValue("")]
         [Category("Appearance")]
         [Localizable(true)]
+        [Description("Caption drawn under the block.")]
         public string Title
         {
             get { return _title; }
@@ -297,6 +307,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(true)]
         [Category("Behavior")]
+        [Description("Whether the block is offered on its page.")]
         public bool Visible
         {
             get { return _visible; }
@@ -306,6 +317,7 @@ namespace WinformUi.Controls
         /// <summary>The commands in this block.</summary>
         [Category("Fluent")]
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Content)]
+        [Description("The commands in this block.")]
         public FluentRibbonItemCollection Items
         {
             get { return _items; }
@@ -427,6 +439,7 @@ namespace WinformUi.Controls
         [DefaultValue("")]
         [Category("Appearance")]
         [Localizable(true)]
+        [Description("Caption drawn on the tab header.")]
         public string Text
         {
             get { return _text; }
@@ -437,6 +450,7 @@ namespace WinformUi.Controls
         [DefaultValue(null)]
         [Category("Appearance")]
         [Localizable(false)]
+        [Description("Optional icon drawn before the caption.")]
         public Image Image
         {
             get { return _image; }
@@ -446,6 +460,7 @@ namespace WinformUi.Controls
         /// <summary>Whether the header is offered.</summary>
         [DefaultValue(true)]
         [Category("Behavior")]
+        [Description("Whether the header is offered.")]
         public bool Visible
         {
             get { return _visible; }
@@ -464,6 +479,7 @@ namespace WinformUi.Controls
         /// <summary>The groups laid out on this page.</summary>
         [Category("Fluent")]
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Content)]
+        [Description("The groups laid out on this page.")]
         public FluentRibbonGroupCollection Groups
         {
             get { return _groups; }
@@ -577,6 +593,12 @@ namespace WinformUi.Controls
     [DefaultProperty("Tabs")]
     public class FluentRibbon : FluentControlBase
     {
+        /// <summary>The row of headers selects the command panel below it.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.PageTabList; }
+        }
+
         private const int TabStripHeight = 32;
         private const int TitleHeight = 18;
         private const int GroupPadding = 8;
@@ -630,6 +652,7 @@ namespace WinformUi.Controls
         /// <summary>Index of the shown tab among the visible tabs; -1 when the ribbon is empty. Hidden tabs are skipped, so this is not the position within <see cref="Tabs"/>.</summary>
         [DefaultValue(-1)]
         [Category("Behavior")]
+        [Description("Index of the shown tab among the visible tabs; -1 when the ribbon is empty.")]
         public int SelectedIndex
         {
             get { return _selectedIndex; }
@@ -657,6 +680,7 @@ namespace WinformUi.Controls
         /// <summary>Whether the panel scrolls sideways when its groups do not fit.</summary>
         [DefaultValue(true)]
         [Category("Behavior")]
+        [Description("Whether the panel scrolls sideways when its groups do not fit.")]
         public bool ShowScrollButtons
         {
             get { return _showScrollButtons; }
@@ -680,6 +704,7 @@ namespace WinformUi.Controls
         /// </summary>
         [DefaultValue(92)]
         [Category("Fluent")]
+        [Description("Pixel height of the command panel below the headers.")]
         public int CommandHeight
         {
             get { return _panelHeight; }
@@ -694,6 +719,7 @@ namespace WinformUi.Controls
         [DefaultValue("")]
         [Category("Appearance")]
         [Localizable(true)]
+        [Description("Caption of the optional status strip along the bottom edge.")]
         public string StatusText
         {
             get { return _statusText; }

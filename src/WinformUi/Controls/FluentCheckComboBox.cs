@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -17,8 +17,18 @@ namespace WinformUi.Controls
     [Designer(typeof(WinformUi.Design.FluentListControlDesigner))]
     [DefaultEvent("CheckedItemsChanged")]
     [DefaultProperty("CheckedItems")]
-    public class FluentCheckComboBox : Control
+    public class FluentCheckComboBox : Control, IFluentAccessibleState
     {
+        /// <summary>Reports as a combo box that drops down a list.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.ComboBox);
+        }
+
+        AccessibleStates IFluentAccessibleState.AccessibleStateExtras
+        {
+            get { return _droppedDown ? AccessibleStates.Expanded : AccessibleStates.Collapsed; }
+        }
         private readonly List<object> _checked = new List<object>();
         private readonly ListBinding _binding;
         private IList _items = new List<object>();
@@ -53,7 +63,11 @@ namespace WinformUi.Controls
             _binding.ListChanged += OnBindingListChanged;
         }
 
-        private bool ShouldSerializeItems()
+        /// <summary>
+        /// Keeps the designer from writing item code into a control whose list comes from
+        /// <see cref="DataSource"/>: reloading the form would otherwise add those items on top of the bound ones.
+        /// </summary>
+        public bool ShouldSerializeItems()
         {
             return DataSource == null && Items.Count > 0;
         }
@@ -62,6 +76,7 @@ namespace WinformUi.Controls
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Content)]
         [Localizable(true)]
         [Editor("System.Windows.Forms.Design.ListControlStringCollectionEditor, System.Design, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a", "System.Drawing.Design.UITypeEditor")]
+        [Description("The checkable items shown while no DataSource is bound.")]
         public IList Items
         {
             get { return _items; }
@@ -91,6 +106,7 @@ namespace WinformUi.Controls
         [RefreshProperties(RefreshProperties.Repaint)]
         [AttributeProvider(typeof(IListSource))]
         [TypeConverter(typeof(WinformUi.Design.DataSourceReferenceConverter))]
+        [Description("Bindable list source (IList, IListSource, BindingSource, DataTable, DataSet...).")]
         public object DataSource
         {
             get { return _binding.DataSource; }
@@ -107,6 +123,7 @@ namespace WinformUi.Controls
         [Category("Data")]
         [DefaultValue("")]
         [RefreshProperties(RefreshProperties.Repaint)]
+        [Description("Member of a bound DataSet or ITypedList source to take the items from.")]
         public string DataMember
         {
             get { return _binding.DataMember; }
@@ -122,6 +139,7 @@ namespace WinformUi.Controls
 
         [Category("Data")]
         [DefaultValue("")]
+        [Description("Property of the items used as display text.")]
         public string DisplayMember
         {
             get { return _binding.DisplayMember; }
@@ -135,6 +153,7 @@ namespace WinformUi.Controls
 
         [Category("Data")]
         [DefaultValue("")]
+        [Description("Property of the items used as SelectedValue.")]
         public string ValueMember
         {
             get { return _binding.ValueMember; }
@@ -153,6 +172,7 @@ namespace WinformUi.Controls
         [DefaultValue(", ")]
         [Category("Fluent")]
         [Localizable(true)]
+        [Description("Text between checked items inside the shell.")]
         public string Separator
         {
             get { return _separator; }
@@ -167,6 +187,7 @@ namespace WinformUi.Controls
         [DefaultValue("")]
         [Category("Fluent")]
         [Localizable(true)]
+        [Description("Text shown while nothing is checked.")]
         public string PlaceholderText
         {
             get { return _placeholderText; }
@@ -176,6 +197,7 @@ namespace WinformUi.Controls
         /// <summary>Pixel cap for the drop-down; the list scrolls beyond it.</summary>
         [DefaultValue(320)]
         [Category("Fluent")]
+        [Description("Pixel cap for the drop-down; the list scrolls beyond it.")]
         public int MaxDropDownHeight
         {
             get { return _maxDropDownHeight; }
@@ -185,6 +207,7 @@ namespace WinformUi.Controls
         /// <summary>How many checked items are named in the shell before the summary collapses to "+N"; 0 lists all.</summary>
         [DefaultValue(0)]
         [Category("Fluent")]
+        [Description("How many checked items are named in the shell before the summary collapses; 0 lists all.")]
         public int MaxSelectedItemsDisplay
         {
             get { return _maxSelectedItemsDisplay; }
@@ -194,6 +217,7 @@ namespace WinformUi.Controls
         /// <summary>Whether the drop-down closes after an item is ticked.</summary>
         [DefaultValue(true)]
         [Category("Behavior")]
+        [Description("Whether the drop-down closes after an item is ticked.")]
         public bool KeepDropDownOpen
         {
             get { return _keepDropDownOpen; }
@@ -289,6 +313,7 @@ namespace WinformUi.Controls
         }
 
         /// <summary>The shell text: checked items joined with <see cref="Separator"/>, or the placeholder.</summary>
+        [Description("The shell text: checked items joined with Separator, or the placeholder.")]
         public string SummaryText
         {
             get

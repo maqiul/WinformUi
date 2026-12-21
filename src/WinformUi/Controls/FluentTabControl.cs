@@ -28,6 +28,7 @@ namespace WinformUi.Controls
         }
 
         /// <summary>Header caption; editing a page that is already in a tab strip repaints it.</summary>
+        [Description("Header caption; editing a page that is already in a tab strip repaints it.")]
         public string Text
         {
             get { return _text; }
@@ -45,6 +46,7 @@ namespace WinformUi.Controls
         /// The surface shown while this page is selected; assigning it to a page that is already
         /// in a tab strip puts the new control under the strip and hides the old one.
         /// </summary>
+        [Description("The control shown while this page is selected.")]
         public Control Content
         {
             get { return _content; }
@@ -59,6 +61,7 @@ namespace WinformUi.Controls
             }
         }
 
+        [Description("Application data carried with the page.")]
         public object Tag { get; set; }
     }
 
@@ -127,6 +130,12 @@ namespace WinformUi.Controls
     /// </summary>
     public class FluentTabControl : Control
     {
+        /// <summary>The strip of headers selects a page, which is the page tab list role.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.PageTabList);
+        }
+
         private const int HeaderHeight = 36;
 
         private readonly FluentTabPageCollection _tabPages;
@@ -145,6 +154,7 @@ namespace WinformUi.Controls
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
             Font = FluentTypography.Body;
             Size = new Size(400, 250);
+            TabStop = true;
         }
 
         /// <summary>The pages; adding one puts its content under the header and selecting it shows it.</summary>
@@ -154,6 +164,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(-1)]
         [Category("Fluent")]
+        [Description("Position of the shown page; -1 shows none.")]
         public int SelectedIndex
         {
             get { return _selectedIndex; }
@@ -384,6 +395,11 @@ namespace WinformUi.Controls
             base.OnMouseDown(e);
             if (e.Button == MouseButtons.Left)
             {
+                if (!Focused)
+                {
+                    Focus();
+                }
+
                 for (int i = 0; i < _headerRects.Count; i++)
                 {
                     if (_headerRects[i].Contains(e.Location))
@@ -393,6 +409,72 @@ namespace WinformUi.Controls
                     }
                 }
             }
+        }
+
+        protected override bool IsInputKey(Keys keyData)
+        {
+            switch (keyData & Keys.KeyCode)
+            {
+                case Keys.Left:
+                case Keys.Right:
+                case Keys.Up:
+                case Keys.Down:
+                case Keys.Home:
+                case Keys.End:
+                    return true;
+                default:
+                    return base.IsInputKey(keyData);
+            }
+        }
+
+        /// <summary>
+        /// Arrow keys walk the header strip like the native tab control: the selection moves with
+        /// focus, so a keyboard user never has to reach the mouse to change pages.
+        /// </summary>
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            int count = _tabPages.Count;
+            if (count == 0)
+            {
+                return;
+            }
+
+            int current = _selectedIndex;
+            switch (e.KeyCode)
+            {
+                case Keys.Right:
+                case Keys.Down:
+                    SelectedIndex = current < 0 ? 0 : (current + 1) % count;
+                    e.Handled = true;
+                    break;
+                case Keys.Left:
+                case Keys.Up:
+                    SelectedIndex = current < 0 ? count - 1 : (current - 1 + count) % count;
+                    e.Handled = true;
+                    break;
+                case Keys.Home:
+                    SelectedIndex = 0;
+                    e.Handled = true;
+                    break;
+                case Keys.End:
+                    SelectedIndex = count - 1;
+                    e.Handled = true;
+                    break;
+            }
+        }
+
+        /// <summary>The focus ring is painted, so the strip has to repaint when focus arrives or leaves.</summary>
+        protected override void OnGotFocus(EventArgs e)
+        {
+            base.OnGotFocus(e);
+            Invalidate();
+        }
+
+        protected override void OnLostFocus(EventArgs e)
+        {
+            base.OnLostFocus(e);
+            Invalidate();
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -467,6 +549,11 @@ namespace WinformUi.Controls
 
                     Color textColor = selected ? Palette.TextFillPrimary : Palette.TextFillSecondary;
                     FluentGraphics.DrawText(g, _tabPages[i].Text ?? string.Empty, selected ? FluentTypography.BodyStrong : Font, textColor, rect, format);
+
+                    if (Focused && ShowFocusCues && selected)
+                    {
+                        FluentGraphics.DrawFocusVisual(g, new RectangleF(rect.X + 2f, rect.Y + 2f, rect.Width - 4f, rect.Height - 4f), FluentGraphics.ControlCornerRadius, Palette);
+                    }
                 }
             }
         }
@@ -536,6 +623,12 @@ namespace WinformUi.Controls
     [System.ComponentModel.ToolboxItem(true)]
     public class FluentBreadcrumbBar : FluentControlBase
     {
+        /// <summary>A trail of locations is a list of links.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.List; }
+        }
+
         private readonly FluentBreadcrumbItemCollection _items;
         private int _hoverIndex = -1;
         private readonly List<RectangleF> _itemRects = new List<RectangleF>();
@@ -642,6 +735,12 @@ namespace WinformUi.Controls
     /// <summary>Fluent status bar: bottom strip with divider.</summary>
     public class FluentStatusBar : Panel
     {
+        /// <summary>A status area has its own role; a bare panel is read as an unlabelled client area.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.StatusBar);
+        }
+
         private ThemeSubscription _themeSubscription;
 
         protected override void OnPaintBackground(PaintEventArgs e) => ControlHelper.PaintFullBackground(this, e.Graphics);

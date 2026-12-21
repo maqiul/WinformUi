@@ -10,8 +10,19 @@ namespace WinformUi.Controls
 {
     /// <summary>Fluent progress bar: 4px rounded track, determinate or indeterminate.</summary>
     [System.ComponentModel.ToolboxItem(true)]
-    public class FluentProgressBar : FluentControlBase
+    public class FluentProgressBar : FluentControlBase, IFluentAccessibleState
     {
+        /// <summary>Completion is a value against a range, announced as progress.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.ProgressBar; }
+        }
+
+        AccessibleStates IFluentAccessibleState.AccessibleStateExtras
+        {
+            get { return _isIndeterminate ? AccessibleStates.Indeterminate : AccessibleStates.None; }
+        }
+
         private double _minimum;
         private double _maximum = 100;
         private double _value;
@@ -38,6 +49,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(0d)]
         [Category("Fluent")]
+        [Description("Value the bar reads as completely empty.")]
         public double Minimum
         {
             get { return _minimum; }
@@ -46,6 +58,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(100d)]
         [Category("Fluent")]
+        [Description("Value the bar reads as completely full.")]
         public double Maximum
         {
             get { return _maximum; }
@@ -54,6 +67,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(0d)]
         [Category("Fluent")]
+        [Description("How far the bar is filled, clamped between Minimum and Maximum.")]
         public double Value
         {
             get { return _value; }
@@ -70,6 +84,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(false)]
         [Category("Fluent")]
+        [Description("Whether the bar runs its animation instead of showing a value.")]
         public bool IsIndeterminate
         {
             get { return _isIndeterminate; }
@@ -155,8 +170,20 @@ namespace WinformUi.Controls
 
     /// <summary>Fluent progress ring: rotating accent arc.</summary>
     [System.ComponentModel.ToolboxItem(true)]
-    public class FluentProgressRing : FluentControlBase
+    public class FluentProgressRing : FluentControlBase, IFluentAccessibleState
     {
+        /// <summary>A ring reports progress, and the indeterminate state says it carries no value.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.ProgressBar; }
+        }
+
+        // The ring never carries a value while it turns, so the state is constant rather than tracked.
+        AccessibleStates IFluentAccessibleState.AccessibleStateExtras
+        {
+            get { return AccessibleStates.Indeterminate; }
+        }
+
         private bool _isActive = true;
         private readonly Timer _timer;
         private float _angle;
@@ -175,6 +202,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(true)]
         [Category("Fluent")]
+        [Description("Whether the ring is turning.")]
         public bool IsActive
         {
             get { return _isActive; }

@@ -17,6 +17,12 @@ namespace WinformUi.Controls
     [DefaultEvent("Scroll")]
     public class FluentScrollBar : FluentControlBase
     {
+        /// <summary>A standalone thumb is announced as a scroll bar, not as a pane.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.ScrollBar; }
+        }
+
         private Orientation _orientation = Orientation.Vertical;
         private int _minimum;
         private int _maximum = 100;
@@ -45,6 +51,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(Orientation.Vertical)]
+        [Description("Whether the bar runs horizontally or vertically.")]
         public Orientation Orientation
         {
             get { return _orientation; }
@@ -87,6 +94,7 @@ namespace WinformUi.Controls
 
         [Category("Data")]
         [DefaultValue(0)]
+        [Description("Value at the near end of the channel.")]
         public int Minimum
         {
             get { return _minimum; }
@@ -104,6 +112,7 @@ namespace WinformUi.Controls
 
         [Category("Data")]
         [DefaultValue(100)]
+        [Description("Value the far end reports, less the span the thumb itself covers.")]
         public int Maximum
         {
             get { return _maximum; }
@@ -123,6 +132,7 @@ namespace WinformUi.Controls
         [RefreshProperties(RefreshProperties.Repaint)]
         [DefaultValue(0)]
         [TypeConverter(typeof(Int32Converter))]
+        [Description("Position of the thumb, clamped to the channel.")]
         public int Value
         {
             get { return _value; }
@@ -140,6 +150,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(1)]
+        [Description("Step taken by a click on an arrow button or a key press.")]
         public int SmallChange
         {
             get { return _smallChange; }
@@ -148,6 +159,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(10)]
+        [Description("Span the thumb covers, and the step a click in the channel takes.")]
         public int LargeChange
         {
             get { return _largeChange; }

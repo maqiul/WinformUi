@@ -18,6 +18,9 @@ namespace WinformUi.Controls
     [System.ComponentModel.Designer(typeof(WinformUi.Design.FluentListControlDesigner))]
     public class FluentListBox : FluentControlBase
     {
+        /// <summary>Reports as a list whose rows an assistive reader can walk.</summary>
+        protected override AccessibleRole DefaultAccessibleRole => AccessibleRole.List;
+
         private IList _items = new List<object>();
         private readonly ListBinding _binding;
         private readonly HashSet<int> _selectedIndices = new HashSet<int>();
@@ -42,7 +45,11 @@ namespace WinformUi.Controls
             _binding.PositionChanged += (s, e) => SelectedIndex = _binding.Position;
         }
 
-        private bool ShouldSerializeItems()
+        /// <summary>
+        /// Keeps the designer from writing item code into a control whose list comes from
+        /// <see cref="DataSource"/>: reloading the form would otherwise add those items on top of the bound ones.
+        /// </summary>
+        public bool ShouldSerializeItems()
         {
             return DataSource == null && Items.Count > 0;
         }
@@ -51,6 +58,7 @@ namespace WinformUi.Controls
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Content)]
         [Localizable(true)]
         [Editor("System.Windows.Forms.Design.ListControlStringCollectionEditor, System.Design, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a", "System.Drawing.Design.UITypeEditor")]
+        [Description("The rows listed while no DataSource is bound.")]
         public virtual IList Items
         {
             get { return _items; }
@@ -79,6 +87,7 @@ namespace WinformUi.Controls
         [RefreshProperties(RefreshProperties.Repaint)]
         [AttributeProvider(typeof(IListSource))]
         [TypeConverter(typeof(WinformUi.Design.DataSourceReferenceConverter))]
+        [Description("Bindable list source (IList, IListSource, BindingSource, DataTable, DataSet...).")]
         public object DataSource
         {
             get { return _binding.DataSource; }
@@ -96,6 +105,7 @@ namespace WinformUi.Controls
         [Category("Data")]
         [DefaultValue("")]
         [RefreshProperties(RefreshProperties.Repaint)]
+        [Description("Member of a DataSet/ITypedList source to bind (e.g. a table name).")]
         public string DataMember
         {
             get { return _binding.DataMember; }
@@ -112,6 +122,7 @@ namespace WinformUi.Controls
         /// <summary>Property of the items used as display text.</summary>
         [Category("Data")]
         [DefaultValue("")]
+        [Description("Property of the items used as display text.")]
         public string DisplayMember
         {
             get { return _binding.DisplayMember; }
@@ -125,6 +136,7 @@ namespace WinformUi.Controls
         /// <summary>Property of the items used as <see cref="SelectedValue"/>.</summary>
         [Category("Data")]
         [DefaultValue("")]
+        [Description("Property of the items used as SelectedValue.")]
         public string ValueMember
         {
             get { return _binding.ValueMember; }
@@ -170,6 +182,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(false)]
         [Category("Fluent")]
+        [Description("Whether several rows can be selected at once.")]
         public bool MultiSelect
         {
             get { return _multiSelect; }
@@ -242,7 +255,8 @@ namespace WinformUi.Controls
             ItemClicked?.Invoke(this, e);
         }
 
-        public virtual int ItemHeight => 32;
+        [Description("Height of one row, in device pixels.")]
+        public virtual int ItemHeight => Scale(32);
 
         /// <summary>Height of any fixed header area above the scrollable rows.</summary>
         protected virtual int RowsTop => 0;
@@ -349,16 +363,45 @@ namespace WinformUi.Controls
             int index = IndexAt(e.Location);
             if (_hoverIndex != index)
             {
+                int previous = _hoverIndex;
                 _hoverIndex = index;
-                Invalidate();
+                InvalidateHover(previous);
+                InvalidateHover(index);
             }
         }
 
         protected override void OnMouseLeave(EventArgs e)
         {
             base.OnMouseLeave(e);
+            int previous = _hoverIndex;
             _hoverIndex = -1;
-            Invalidate();
+            InvalidateHover(previous);
+        }
+
+        /// <summary>
+        /// Hover only touches one row's pill, so the repaint stops at that row instead of walking
+        /// every visible row on each mouse message.
+        /// </summary>
+        private void InvalidateHover(int index)
+        {
+            if (index < 0 || index >= _items.Count)
+            {
+                return;
+            }
+
+            int row = ItemHeight;
+            int top = RowsTop + index * row - _scrollOffset;
+            if (top >= Height)
+            {
+                return;
+            }
+
+            if (top < 0)
+            {
+                top = 0;
+            }
+
+            Invalidate(new Rectangle(0, top, Width, Math.Min(row, Height - top)));
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
@@ -475,6 +518,20 @@ namespace WinformUi.Controls
             }
         }
 
+        // The focus ring is painted from Focused, and nothing repaints on its own when the caret
+        // arrives through Tab, so the ring used to appear only after an unrelated redraw.
+        protected override void OnGotFocus(EventArgs e)
+        {
+            base.OnGotFocus(e);
+            Invalidate();
+        }
+
+        protected override void OnLostFocus(EventArgs e)
+        {
+            base.OnLostFocus(e);
+            Invalidate();
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             ControlHelper.PaintFullBackground(this, e.Graphics);
@@ -545,6 +602,7 @@ namespace WinformUi.Controls
     public sealed class FluentListViewColumnCollection : Collection<string>
     {
         private readonly FluentListView _owner;
+        private int _batch;
 
         internal FluentListViewColumnCollection(FluentListView owner)
         {
@@ -559,34 +617,53 @@ namespace WinformUi.Controls
                 return;
             }
 
-            foreach (string column in columns)
+            _batch++;
+            try
             {
-                Add(column);
+                foreach (string column in columns)
+                {
+                    Add(column);
+                }
             }
+            finally
+            {
+                _batch--;
+            }
+
+            _owner.Invalidate();
         }
 
         protected override void InsertItem(int index, string item)
         {
             base.InsertItem(index, item);
-            _owner.Invalidate();
+            Repaint();
         }
 
         protected override void RemoveItem(int index)
         {
             base.RemoveItem(index);
-            _owner.Invalidate();
+            Repaint();
         }
 
         protected override void SetItem(int index, string item)
         {
             base.SetItem(index, item);
-            _owner.Invalidate();
+            Repaint();
         }
 
         protected override void ClearItems()
         {
             base.ClearItems();
-            _owner.Invalidate();
+            Repaint();
+        }
+
+        /// <summary>Rows added in a batch paint once at the end of the batch, not once per row.</summary>
+        private void Repaint()
+        {
+            if (_batch == 0)
+            {
+                _owner.Invalidate();
+            }
         }
     }
 
@@ -596,6 +673,9 @@ namespace WinformUi.Controls
     /// </summary>
     public class FluentListView : FluentListBox
     {
+        /// <summary>Reports as a table of rows and columns.</summary>
+        protected override AccessibleRole DefaultAccessibleRole => AccessibleRole.Table;
+
         private readonly FluentListViewColumnCollection _columns;
         private Func<object, string[]> _subItemSelector;
         private bool _detailsView;
@@ -621,17 +701,19 @@ namespace WinformUi.Controls
 
         [DefaultValue(false)]
         [Category("Fluent")]
+        [Description("Whether items are drawn as detail rows under the column header.")]
         public bool DetailsView
         {
             get { return _detailsView; }
             set { _detailsView = value; Invalidate(); }
         }
 
-        public override int ItemHeight => _detailsView ? 30 : base.ItemHeight;
+        [Description("Height of one row; a detail view uses shorter rows.")]
+        public override int ItemHeight => _detailsView ? Scale(30) : base.ItemHeight;
 
         private bool HasHeader => _detailsView && _columns.Count > 0;
 
-        protected override int RowsTop => HasHeader ? 30 : 0;
+        protected override int RowsTop => HasHeader ? Scale(30) : 0;
 
         protected override void OnPaint(PaintEventArgs e)
         {

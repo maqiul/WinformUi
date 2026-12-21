@@ -41,6 +41,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(0d)]
         [Category("Fluent")]
+        [Description("Number the box holds, clamped between Minimum and Maximum.")]
         public double Value
         {
             get { return _value; }
@@ -74,6 +75,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(double.MinValue)]
         [Category("Fluent")]
+        [Description("Lowest value the box accepts.")]
         public double Minimum
         {
             get { return _minimum; }
@@ -99,6 +101,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(double.MaxValue)]
         [Category("Fluent")]
+        [Description("Highest value the box accepts.")]
         public double Maximum
         {
             get { return _maximum; }
@@ -121,6 +124,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(1d)]
         [Category("Fluent")]
+        [Description("Step taken by the spin buttons, the wheel and the up and down keys.")]
         public double SmallChange
         {
             get { return _smallChange; }
@@ -129,6 +133,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(10d)]
         [Category("Fluent")]
+        [Description("Step taken by PageUp and PageDown.")]
         public double LargeChange
         {
             get { return _largeChange; }
@@ -306,6 +311,12 @@ namespace WinformUi.Controls
     [System.ComponentModel.ToolboxItem(true)]
     public class FluentAutoSuggestBox : FluentTextInputBase
     {
+        /// <summary>An edit that opens a filtered list of suggestions is read as a combo box.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.ComboBox; }
+        }
+
         private IList<string> _items = new List<string>();
         private FluentPopupForm _popup;
         private FluentDropDownList _list;

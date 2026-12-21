@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 
@@ -28,6 +28,7 @@ namespace WinformUi.Theming
         // never disposed: a control still drawing with one holds its own reference, and the
         // collector takes the handle back once nothing does.
         private const int CacheCap = 128;
+        private const float SizeStep = 0.25f;
         private static readonly Dictionary<string, long> Touched = new Dictionary<string, long>();
         private static long _clock;
 
@@ -70,7 +71,7 @@ namespace WinformUi.Theming
 
         public static Font Icon(float sizePt = 12f)
         {
-            return Get("Icon_" + sizePt.ToString(System.Globalization.CultureInfo.InvariantCulture), sizePt, FontStyle.Regular, ResolvedIconFamily);
+            return Get("Icon", sizePt, FontStyle.Regular, ResolvedIconFamily);
         }
 
         /// <summary>Font for SymbolRegular codepoints (embedded FluentSystemIcons).</summary>
@@ -134,7 +135,14 @@ namespace WinformUi.Theming
                 return 1f;
             }
 
-            return sizePt > 1024f ? 1024f : sizePt;
+            if (sizePt > 1024f)
+            {
+                sizePt = 1024f;
+            }
+
+            // Icon sizes come out of control geometry and dpi, so an exact key would keep one font per
+            // pixel of a resized window. A quarter point is below what the rasteriser distinguishes.
+            return (float)Math.Round(sizePt / SizeStep) * SizeStep;
         }
 
         private static void Remember(string key, Font font)
@@ -146,19 +154,27 @@ namespace WinformUi.Theming
                 return;
             }
 
-            string oldest = null;
-            long oldestStamp = long.MaxValue;
-            foreach (KeyValuePair<string, long> pair in Touched)
+            // Releasing a quarter of the table at once, rather than one entry per insert, keeps the
+            // scan off every new size that follows the overflow.
+            int victims = Cache.Count - CacheCap * 3 / 4;
+            for (int round = 0; round < victims; round++)
             {
-                if (pair.Value < oldestStamp)
+                string oldest = null;
+                long oldestStamp = long.MaxValue;
+                foreach (KeyValuePair<string, long> pair in Touched)
                 {
-                    oldestStamp = pair.Value;
-                    oldest = pair.Key;
+                    if (pair.Value < oldestStamp)
+                    {
+                        oldestStamp = pair.Value;
+                        oldest = pair.Key;
+                    }
                 }
-            }
 
-            if (oldest != null)
-            {
+                if (oldest == null)
+                {
+                    break;
+                }
+
                 Touched.Remove(oldest);
                 Cache.Remove(oldest);
             }

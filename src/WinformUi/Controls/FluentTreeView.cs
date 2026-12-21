@@ -47,6 +47,7 @@ namespace WinformUi.Controls
         }
 
         /// <summary>Row label; editing it repaints the tree that owns this node.</summary>
+        [Description("Row label; editing it repaints the tree that owns this node.")]
         public string Text
         {
             get { return _text; }
@@ -61,6 +62,7 @@ namespace WinformUi.Controls
         }
 
         /// <summary>Row glyph; editing it repaints the tree that owns this node.</summary>
+        [Description("Row glyph; editing it repaints the tree that owns this node.")]
         public SymbolRegular Icon
         {
             get { return _icon; }
@@ -74,9 +76,11 @@ namespace WinformUi.Controls
             }
         }
 
+        [Description("Application data carried with the node.")]
         public object Tag { get; set; }
 
         [DefaultValue(false)]
+        [Description("Whether the node shows the children under it.")]
         public bool IsExpanded
         {
             get { return _isExpanded; }
@@ -91,6 +95,7 @@ namespace WinformUi.Controls
         }
 
         /// <summary>Child nodes; adding or removing one re-flattens the tree that owns this node.</summary>
+        [Description("Child nodes; adding or removing one re-flattens the tree that owns this node.")]
         public FluentTreeViewNodeCollection Nodes => _nodes;
 
         /// <summary>Whether the given node sits somewhere below this one.</summary>
@@ -259,8 +264,11 @@ namespace WinformUi.Controls
     [System.ComponentModel.ToolboxItem(true)]
     public class FluentTreeView : FluentControlBase
     {
-        private const int RowHeight = 30;
-        private const int Indent = 18;
+        private int RowHeight => Scale(30);
+        private int Indent => Scale(18);
+
+        /// <summary>Tree rows report as an outline so assistive tools read the nesting.</summary>
+        protected override AccessibleRole DefaultAccessibleRole => AccessibleRole.Outline;
 
         // An empty node owns the root list: adoption and repainting then run through the same
         // collection the nested nodes use, at any depth.
@@ -269,6 +277,16 @@ namespace WinformUi.Controls
         private FluentTreeNode _selectedNode;
         private int _hoverIndex = -1;
         private int _scrollOffset;
+        private readonly StringFormat _rowFormat = new StringFormat
+        {
+            LineAlignment = StringAlignment.Center,
+            FormatFlags = StringFormatFlags.NoWrap,
+            Trimming = StringTrimming.EllipsisCharacter
+        };
+        private SolidBrush _pillBrush;
+        private SolidBrush _barBrush;
+        private readonly Font _chevronFont = FluentTypography.Icon(7f);
+        private readonly Font _nodeIconFont = FluentTypography.IconRegular(11f);
 
         public event EventHandler SelectedNodeChanged;
         public event EventHandler NodeExpandedChanged;
@@ -392,16 +410,45 @@ namespace WinformUi.Controls
             int index = RowIndexAt(e.Y);
             if (_hoverIndex != index)
             {
+                int previous = _hoverIndex;
                 _hoverIndex = index;
-                Invalidate();
+                InvalidateHover(previous);
+                InvalidateHover(index);
             }
         }
 
         protected override void OnMouseLeave(EventArgs e)
         {
             base.OnMouseLeave(e);
+            int previous = _hoverIndex;
             _hoverIndex = -1;
-            Invalidate();
+            InvalidateHover(previous);
+        }
+
+        /// <summary>
+        /// Hover only touches one row's pill, so the repaint stops at that row instead of walking
+        /// every visible node on each mouse message.
+        /// </summary>
+        private void InvalidateHover(int index)
+        {
+            if (index < 0 || index >= _visible.Count)
+            {
+                return;
+            }
+
+            int row = RowHeight;
+            int top = index * row - _scrollOffset;
+            if (top >= Height)
+            {
+                return;
+            }
+
+            if (top < 0)
+            {
+                top = 0;
+            }
+
+            Invalidate(new Rectangle(0, top, Width, Math.Min(row, Height - top)));
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
@@ -496,6 +543,19 @@ namespace WinformUi.Controls
             }
         }
 
+        protected override void OnGotFocus(EventArgs e)
+        {
+            base.OnGotFocus(e);
+            Invalidate();
+        }
+
+        protected override void OnLostFocus(EventArgs e)
+        {
+            base.OnLostFocus(e);
+            _hoverIndex = -1;
+            Invalidate();
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             ControlHelper.PaintFullBackground(this, e.Graphics);
@@ -524,18 +584,14 @@ namespace WinformUi.Controls
 
                 if (selected || hovered)
                 {
-                    using (var brush = new SolidBrush(AccentColor.Blend(p.SubtleFillSecondary, background)))
-                    {
-                        FluentGraphics.FillRoundedRect(g, brush, rect, FluentGraphics.ControlCornerRadius);
-                    }
+                    FluentGraphics.FillRoundedRect(g, CachedBrush(ref _pillBrush, AccentColor.Blend(p.SubtleFillSecondary, background)),
+                        rect, FluentGraphics.ControlCornerRadius);
                 }
 
                 if (selected)
                 {
-                    using (var brush = new SolidBrush(p.SystemAccentColorPrimary))
-                    {
-                        FluentGraphics.FillRoundedRect(g, brush, new RectangleF(rect.X + 2, rect.Y + (rect.Height - 14) / 2f, 3, 14), 1.5f);
-                    }
+                    FluentGraphics.FillRoundedRect(g, CachedBrush(ref _barBrush, p.SystemAccentColorPrimary),
+                        new RectangleF(rect.X + 2, rect.Y + (rect.Height - 14) / 2f, 3, 14), 1.5f);
                 }
 
                 float x = 4 + entry.Value * Indent;
@@ -543,22 +599,65 @@ namespace WinformUi.Controls
                 if (node.Nodes.Count > 0)
                 {
                     int chevron = node.IsExpanded ? 0xE70D : 0xE76C;
-                    FluentGraphics.DrawGlyph(g, FluentGraphics.Glyph(chevron), FluentTypography.Icon(7f), p.TextFillSecondary, new RectangleF(x, y + (RowHeight - 14) / 2f, 14, 14));
+                    FluentGraphics.DrawGlyph(g, FluentGraphics.Glyph(chevron), _chevronFont, p.TextFillSecondary, new RectangleF(x, y + (RowHeight - 14) / 2f, 14, 14));
                 }
 
                 x += 18;
 
                 if (node.Icon != SymbolRegular.Empty)
                 {
-                    FluentGraphics.DrawGlyph(g, FluentGraphics.Glyph((int)node.Icon), FluentTypography.IconRegular(11f), p.TextFillSecondary, new RectangleF(x, y + (RowHeight - 16) / 2f, 16, 16));
+                    FluentGraphics.DrawGlyph(g, FluentGraphics.Glyph((int)node.Icon), _nodeIconFont, p.TextFillSecondary, new RectangleF(x, y + (RowHeight - 16) / 2f, 16, 16));
                     x += 22;
                 }
 
-                using (var format = new StringFormat { LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter })
+                FluentGraphics.DrawText(g, node.Text ?? string.Empty, Font, p.TextFillPrimary,
+                    new RectangleF(x, y, Width - x - 6, RowHeight), _rowFormat);
+            }
+
+            // The arrow keys move a selection that was otherwise only marked by a pill and a bar, so
+            // a keyboard user could not see where they were. Same ring the list box draws.
+            if (Focused && ShowFocusCues && _selectedNode != null)
+            {
+                int selected = _visible.FindIndex(entry => ReferenceEquals(entry.Key, _selectedNode));
+                if (selected >= 0)
                 {
-                    FluentGraphics.DrawText(g, node.Text ?? string.Empty, Font, p.TextFillPrimary, new RectangleF(x, y, Width - x - 6, RowHeight), format);
+                    float y = selected * RowHeight - _scrollOffset;
+                    if (y >= -RowHeight && y < Height)
+                    {
+                        FluentGraphics.DrawFocusVisual(g, new RectangleF(2, y + 2, Width - 4, RowHeight - 4), FluentGraphics.ControlCornerRadius, p);
+                    }
                 }
             }
+        }
+
+        private SolidBrush CachedBrush(ref SolidBrush slot, Color color)
+        {
+            // Keying the slot on its color refits it on the next paint, so no theme hook is needed.
+            if (slot != null && slot.Color.ToArgb() == color.ToArgb())
+            {
+                return slot;
+            }
+
+            SolidBrush previous = slot;
+            slot = new SolidBrush(color);
+            if (previous != null)
+            {
+                previous.Dispose();
+            }
+
+            return slot;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _rowFormat.Dispose();
+                _pillBrush?.Dispose();
+                _barBrush?.Dispose();
+            }
+
+            base.Dispose(disposing);
         }
     }
 }

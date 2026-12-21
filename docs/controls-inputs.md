@@ -884,6 +884,7 @@ Controls.Add(tableCombo);
 - 选中跟着列表走:换上一份更短的 `Items`、或绑定列表删项把选中挤到界外时,清理一律走 `SelectedIndex` 属性,所以选中真的变了就一定有一次 `SelectedIndexChanged` 到达宿主,而不是让外面继续读一项自己没选过的内容;给 `SelectedValue` 赋 `null` 或一个没有任何项携带的值同样把选中清成 -1 并发出通知,赋一个能匹配上的值则选中它所在的那一行。整体换掉 `DataSource` 时位置交给新数据源的货币管理器:刚绑上落在第 0 项,新列表为空则是未选中,索引因此变化同样经 `SelectedIndex` 属性通知一次,没变化就不重复发事件。
 - `Items` 集合是 `FluentItemList`:逐项增删改和 `AddRange`/`InsertRange`/`RemoveRange`/`Sort` 等批量方法都会上报给控件,整批只上报一次,批量填充只产生一次重绘与状态校对;这仅限控件自带的列表,给 `Items` 赋值的外部列表其修改无法被感知,改完调用公开方法 `RefreshItems()` 让控件重读列表并做选中清理与重绘。
 - 设计器智能标记与原生 ComboBox 同款:选中控件点右上角小箭头,"使用数据绑定项"勾选切换两种模式。未勾选为"未绑定模式",提供"编辑项..."打开字符串集合编辑器(Items 可在设计器编辑并随窗体序列化);勾选为"绑定模式",提供"选择数据源"下拉(列出本窗体上的 BindingSource/DataSet 等数据组件,.NET Framework 与 .NET 6/8/10 进程外设计器均支持)及 DataMember/DisplayMember/ValueMember 直填项;取消勾选会清掉 DataSource 并恢复未绑定 Items。属性窗格 DataSource 的下拉与智能标记等价。.NET Framework 项目绑定模式另含"添加项目数据源..."打开数据源窗口;.NET 项目新建数据源请用 VS 菜单"视图→其他窗口→数据源"。
+- `ShouldSerializeItems()` 是公开方法:绑了 `DataSource` 就返回 false,设计器因此不会把 Items 的字面量写进 .Designer.cs——重新加载窗体时不会在绑定项之上再叠一份同样的内容。
 
 ## FluentCheckComboBox
 

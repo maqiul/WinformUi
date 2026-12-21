@@ -15,6 +15,12 @@ namespace WinformUi.Controls
     [DefaultEvent("ValueChanged")]
     public class FluentCompareSlider : FluentControlBase
     {
+        /// <summary>The draggable divider is one value held between two images.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.Slider; }
+        }
+
         private const float DividerWidth = 2f;
         private const float HandleDiameter = 30f;
 
@@ -36,6 +42,7 @@ namespace WinformUi.Controls
         [Category("Data")]
         [DefaultValue(null)]
         [Localizable(false)]
+        [Description("Picture revealed to the left of the divider.")]
         public Image BeforeImage
         {
             get { return _beforeImage; }
@@ -45,6 +52,7 @@ namespace WinformUi.Controls
         [Category("Data")]
         [DefaultValue(null)]
         [Localizable(false)]
+        [Description("Picture shown to the right of the divider.")]
         public Image AfterImage
         {
             get { return _afterImage; }
@@ -54,6 +62,7 @@ namespace WinformUi.Controls
         /// <summary>Divider position as a percentage of the width.</summary>
         [DefaultValue(50d)]
         [Category("Fluent")]
+        [Description("Divider position as a percentage of the width.")]
         public double Value
         {
             get { return _value; }
@@ -71,6 +80,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(PictureBoxSizeMode.Zoom)]
         [Category("Fluent")]
+        [Description("How both pictures are fitted into the surface.")]
         public PictureBoxSizeMode ImageLayout
         {
             get { return _imageLayout; }
@@ -79,6 +89,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(FluentGraphics.ControlCornerRadius)]
         [Category("Fluent")]
+        [Description("Roundness of the slider surface, in device-independent pixels.")]
         public float CornerRadius
         {
             get { return _cornerRadius; }
@@ -293,6 +304,12 @@ namespace WinformUi.Controls
     [DefaultEvent("ValueChanged")]
     public class FluentPreviewSlider : FluentControlBase
     {
+        /// <summary>Scrubbing a frame strip moves a value along a track.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.Slider; }
+        }
+
         private const float ThumbSize = 14f;
         private const float TrackHeight = 4f;
         private const float TrackStripHeight = 28f;
@@ -322,6 +339,7 @@ namespace WinformUi.Controls
 
         [Category("Data")]
         [DefaultValue(null)]
+        [Description("Picture the thumb drags across, taken as the whole sheet when FrameCount is 1.")]
         public Image Image
         {
             get { return _image; }
@@ -340,6 +358,7 @@ namespace WinformUi.Controls
         /// <summary>Frames laid out horizontally inside <see cref="Image"/>; 1 previews the whole image.</summary>
         [DefaultValue(1)]
         [Category("Fluent")]
+        [Description("Frames laid out horizontally inside Image; 1 previews the whole image.")]
         public int FrameCount
         {
             get { return _frameCount; }
@@ -348,6 +367,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(0d)]
         [Category("Fluent")]
+        [Description("Value read at the near end of the track.")]
         public double Minimum
         {
             get { return _minimum; }
@@ -356,6 +376,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(100d)]
         [Category("Fluent")]
+        [Description("Value read at the far end of the track.")]
         public double Maximum
         {
             get { return _maximum; }
@@ -364,6 +385,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(0d)]
         [Category("Fluent")]
+        [Description("Position of the thumb along the track, clamped to the range.")]
         public double Value
         {
             get { return _value; }
@@ -386,6 +408,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(160)]
         [Category("Fluent")]
+        [Description("Width of the frame drawn while the thumb is held, in pixels.")]
         public int PreviewWidth
         {
             get { return _previewWidth; }
@@ -394,6 +417,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(90)]
         [Category("Fluent")]
+        [Description("Height of the frame drawn while the thumb is held, in pixels.")]
         public int PreviewHeight
         {
             get { return _previewHeight; }

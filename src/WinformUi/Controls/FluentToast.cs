@@ -22,13 +22,17 @@ namespace WinformUi.Controls
             Severity = InfoBarSeverity.Informational;
         }
 
+        [Description("Head line drawn on the card.")]
         public string Title { get; set; }
 
+        [Description("Body line under the head line.")]
         public string Message { get; set; }
 
+        [Description("Severity colour and icon of the card.")]
         public InfoBarSeverity Severity { get; set; }
 
         /// <summary>Visible time before auto-dismiss; pauses while the pointer is over the toast.</summary>
+        [Description("Visible time before auto-dismiss; pauses while the pointer is over the toast.")]
         public TimeSpan Duration { get; set; }
 
         /// <summary>Shows the toast and returns the hosting window for advanced handling.</summary>

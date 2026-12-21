@@ -62,6 +62,7 @@ namespace WinformUi.Controls
         /// <summary>Distance travelled per activation, in device pixels.</summary>
         [DefaultValue(96)]
         [Category("Fluent")]
+        [Description("Distance travelled per activation, in device pixels.")]
         public int Step
         {
             get { return _step; }
@@ -71,6 +72,7 @@ namespace WinformUi.Controls
         /// <summary>Glide length in milliseconds; 0 jumps at once.</summary>
         [DefaultValue(220)]
         [Category("Fluent")]
+        [Description("Glide length in milliseconds; 0 jumps at once.")]
         public int Duration
         {
             get { return _duration; }
@@ -83,6 +85,7 @@ namespace WinformUi.Controls
         /// </summary>
         [DefaultValue(FluentGotoTopDirection.Up)]
         [Category("Fluent")]
+        [Description("Which end the button walks towards.")]
         public FluentGotoTopDirection Direction
         {
             get { return _direction; }

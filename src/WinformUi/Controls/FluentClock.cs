@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -18,10 +18,35 @@ namespace WinformUi.Controls
     [DefaultProperty("Time")]
     public class FluentClock : FluentControlBase
     {
+        /// <summary>Reports as a time display.</summary>
+        protected override AccessibleRole DefaultAccessibleRole => AccessibleRole.Clock;
+
         private const int SystemTick = 1000;
         private const int SweepTick = 60;
 
         private readonly Timer _timer = new Timer();
+        private static readonly string[] Numerals = { "12", "3", "6", "9" };
+
+        private readonly StringFormat _numeralFormat = new StringFormat
+        {
+            Alignment = StringAlignment.Center,
+            LineAlignment = StringAlignment.Center
+        };
+        private readonly StringFormat _digitalFormat = new StringFormat
+        {
+            Alignment = StringAlignment.Center,
+            LineAlignment = StringAlignment.Center,
+            FormatFlags = StringFormatFlags.NoWrap
+        };
+        private SolidBrush _faceBrush;
+        private SolidBrush _inkBrush;
+        private Pen _ringPen;
+        private Pen _minorTickPen;
+        private Pen _majorTickPen;
+        private Pen _hourHandPen;
+        private Pen _minuteHandPen;
+        private Pen _secondHandPen;
+
         private DateTime _time = DateTime.Now;
         private bool _useSystemTime = true;
         private bool _showSeconds = true;
@@ -87,6 +112,7 @@ namespace WinformUi.Controls
         /// <summary>Whether the hands follow <see cref="DateTime.Now"/>.</summary>
         [DefaultValue(true)]
         [Category("Behavior")]
+        [Description("Whether the hands follow DateTime.Now.")]
         public bool UseSystemTime
         {
             get { return _useSystemTime; }
@@ -106,6 +132,7 @@ namespace WinformUi.Controls
         /// <summary>Whether the second hand is drawn.</summary>
         [DefaultValue(true)]
         [Category("Appearance")]
+        [Description("Whether the second hand is drawn.")]
         public bool ShowSeconds
         {
             get { return _showSeconds; }
@@ -120,6 +147,7 @@ namespace WinformUi.Controls
         /// <summary>Whether the second hand glides instead of stepping once a second.</summary>
         [DefaultValue(false)]
         [Category("Appearance")]
+        [Description("Whether the second hand glides instead of stepping once a second.")]
         public bool SweepSeconds
         {
             get { return _sweepSeconds; }
@@ -134,6 +162,7 @@ namespace WinformUi.Controls
         /// <summary>Whether the twelve, three, six and nine sit inside the ring.</summary>
         [DefaultValue(true)]
         [Category("Appearance")]
+        [Description("Whether the twelve, three, six and nine sit inside the ring.")]
         public bool ShowNumerals
         {
             get { return _showNumerals; }
@@ -147,6 +176,7 @@ namespace WinformUi.Controls
         /// <summary>Whether the time is repeated as text under the dial.</summary>
         [DefaultValue(true)]
         [Category("Appearance")]
+        [Description("Whether the time is repeated as text under the dial.")]
         public bool ShowDigital
         {
             get { return _showDigital; }
@@ -159,6 +189,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(true)]
         [Category("Appearance")]
+        [Description("Whether the digital line runs 00-23 or 1-12 with AM and PM.")]
         public bool Is24Hour
         {
             get { return _is24Hour; }
@@ -172,6 +203,7 @@ namespace WinformUi.Controls
         /// <summary>Thickness of the accent ring, in device-independent pixels.</summary>
         [DefaultValue(3)]
         [Category("Appearance")]
+        [Description("Thickness of the accent ring, in device-independent pixels.")]
         public int RingThickness
         {
             get { return _ringThickness; }
@@ -259,19 +291,14 @@ namespace WinformUi.Controls
             var ring = new RectangleF(face.Left + inset / 2f, face.Top + inset / 2f,
                 face.Width - inset, face.Height - inset);
             Color surface = ControlHelper.BlendOverParent(this, Palette.ControlAltFillSecondary);
-            using (var brush = new SolidBrush(surface))
-            {
-                g.FillEllipse(brush, ring);
-            }
+            g.FillEllipse(CachedBrush(ref _faceBrush, surface), ring);
 
             if (_ringThickness > 0)
             {
-                using (var pen = new Pen(Palette.AccentFillDefault, ScaleF(_ringThickness)))
-                {
-                    g.DrawEllipse(pen, new RectangleF(face.Left + ScaleF(_ringThickness) / 2f,
+                g.DrawEllipse(CachedPen(ref _ringPen, Palette.AccentFillDefault, ScaleF(_ringThickness)),
+                    new RectangleF(face.Left + ScaleF(_ringThickness) / 2f,
                         face.Top + ScaleF(_ringThickness) / 2f,
                         face.Width - ScaleF(_ringThickness), face.Height - ScaleF(_ringThickness)));
-                }
             }
 
             Point centre = CentreOf(face);
@@ -295,6 +322,8 @@ namespace WinformUi.Controls
         {
             Color minor = Enabled ? Palette.TextFillTertiary : Palette.TextFillDisabled;
             Color major = Enabled ? Palette.TextFillPrimary : Palette.TextFillDisabled;
+            Pen minorPen = CachedPen(ref _minorTickPen, minor, 1f);
+            Pen majorPen = CachedPen(ref _majorTickPen, major, ScaleF(2f));
             for (int i = 0; i < 60; i++)
             {
                 bool quarter = i % 15 == 0;
@@ -304,10 +333,7 @@ namespace WinformUi.Controls
                     centre.Y - (float)Math.Cos(angle) * inner);
                 var to = new PointF(centre.X + (float)Math.Sin(angle) * radius,
                     centre.Y - (float)Math.Cos(angle) * radius);
-                using (var pen = new Pen(quarter ? major : minor, quarter ? ScaleF(2f) : 1f))
-                {
-                    g.DrawLine(pen, from, to);
-                }
+                g.DrawLine(quarter ? majorPen : minorPen, from, to);
             }
         }
 
@@ -315,21 +341,13 @@ namespace WinformUi.Controls
         {
             Color color = Enabled ? Palette.TextFillPrimary : Palette.TextFillDisabled;
             float distance = radius - ScaleF(20f);
-            string[] labels = { "12", "3", "6", "9" };
-            for (int i = 0; i < labels.Length; i++)
+            SolidBrush brush = CachedBrush(ref _inkBrush, color);
+            for (int i = 0; i < Numerals.Length; i++)
             {
                 double angle = i * 90d * Math.PI / 180d;
                 var point = new PointF(centre.X + (float)Math.Sin(angle) * distance,
                     centre.Y - (float)Math.Cos(angle) * distance);
-                using (var format = new StringFormat
-                {
-                    Alignment = StringAlignment.Center,
-                    LineAlignment = StringAlignment.Center
-                })
-                using (var brush = new SolidBrush(color))
-                {
-                    g.DrawString(labels[i], FluentTypography.BodyStrong, brush, point, format);
-                }
+                g.DrawString(Numerals[i], FluentTypography.BodyStrong, brush, point, _numeralFormat);
             }
         }
 
@@ -338,36 +356,30 @@ namespace WinformUi.Controls
             double seconds = _time.Second + (_sweepSeconds ? _time.Millisecond / 1000d : 0d);
             double minutes = _time.Minute + seconds / 60d;
             double hours = (_time.Hour % 12) + minutes / 60d;
+            Color ink = Enabled ? Palette.TextFillPrimary : Palette.TextFillDisabled;
 
-            DrawHand(g, centre, hours / 12d * 360d, radius * 0.55f, ScaleF(5f),
-                Enabled ? Palette.TextFillPrimary : Palette.TextFillDisabled);
-            DrawHand(g, centre, minutes / 60d * 360d, radius * 0.8f, ScaleF(3.5f),
-                Enabled ? Palette.TextFillPrimary : Palette.TextFillDisabled);
+            DrawHand(g, CachedPen(ref _hourHandPen, ink, ScaleF(5f)), centre, hours / 12d * 360d, radius * 0.55f);
+            DrawHand(g, CachedPen(ref _minuteHandPen, ink, ScaleF(3.5f)), centre, minutes / 60d * 360d, radius * 0.8f);
             if (_showSeconds)
             {
-                DrawHand(g, centre, seconds / 60d * 360d, radius * 0.9f, ScaleF(1.5f), Palette.AccentFillDefault);
+                DrawHand(g, CachedPen(ref _secondHandPen, Palette.AccentFillDefault, ScaleF(1.5f)), centre,
+                    seconds / 60d * 360d, radius * 0.9f);
             }
 
-            using (var brush = new SolidBrush(Enabled ? Palette.TextFillPrimary : Palette.TextFillDisabled))
-            {
-                float cap = ScaleF(4f);
-                g.FillEllipse(brush, centre.X - cap, centre.Y - cap, cap * 2f, cap * 2f);
-            }
+            float cap = ScaleF(4f);
+            g.FillEllipse(CachedBrush(ref _inkBrush, ink), centre.X - cap, centre.Y - cap, cap * 2f, cap * 2f);
         }
 
-        private void DrawHand(Graphics g, Point centre, double degrees, float length, float thickness, Color color)
+        private void DrawHand(Graphics g, Pen pen, Point centre, double degrees, float length)
         {
             double angle = degrees * Math.PI / 180d;
             var tip = new PointF(centre.X + (float)Math.Sin(angle) * length,
                 centre.Y - (float)Math.Cos(angle) * length);
             var tail = new PointF(centre.X - (float)Math.Sin(angle) * length * 0.16f,
                 centre.Y + (float)Math.Cos(angle) * length * 0.16f);
-            using (var pen = new Pen(color, thickness))
-            {
-                pen.StartCap = LineCap.Round;
-                pen.EndCap = LineCap.Round;
-                g.DrawLine(pen, tail, tip);
-            }
+            pen.StartCap = LineCap.Round;
+            pen.EndCap = LineCap.Round;
+            g.DrawLine(pen, tail, tip);
         }
 
         private void PaintDigital(Graphics g, RectangleF face)
@@ -377,17 +389,43 @@ namespace WinformUi.Controls
                 : _time.ToString(_showSeconds ? "hh:mm:ss tt" : "hh:mm tt");
             Color color = Enabled ? Palette.TextFillPrimary : Palette.TextFillDisabled;
             int top = (int)Math.Round(face.Bottom) + Scale(2);
-            using (var format = new StringFormat
+            g.DrawString(text, FluentTypography.Title, CachedBrush(ref _inkBrush, color),
+                new RectangleF(0, top, Width, Scale(24)), _digitalFormat);
+        }
+
+        // A palette switch reaches the next paint as a different color, which refits the slot.
+        private SolidBrush CachedBrush(ref SolidBrush slot, Color color)
+        {
+            if (slot != null && slot.Color.ToArgb() == color.ToArgb())
             {
-                Alignment = StringAlignment.Center,
-                LineAlignment = StringAlignment.Center,
-                FormatFlags = StringFormatFlags.NoWrap
-            })
-            using (var brush = new SolidBrush(color))
-            {
-                g.DrawString(text, FluentTypography.Title, brush,
-                    new RectangleF(0, top, Width, Scale(24)), format);
+                return slot;
             }
+
+            SolidBrush previous = slot;
+            slot = new SolidBrush(color);
+            if (previous != null)
+            {
+                previous.Dispose();
+            }
+
+            return slot;
+        }
+
+        private Pen CachedPen(ref Pen slot, Color color, float width)
+        {
+            if (slot != null && slot.Color.ToArgb() == color.ToArgb() && slot.Width == width)
+            {
+                return slot;
+            }
+
+            Pen previous = slot;
+            slot = new Pen(color, width);
+            if (previous != null)
+            {
+                previous.Dispose();
+            }
+
+            return slot;
         }
 
         protected override void Dispose(bool disposing)
@@ -395,6 +433,16 @@ namespace WinformUi.Controls
             if (disposing)
             {
                 _timer.Dispose();
+                _numeralFormat.Dispose();
+                _digitalFormat.Dispose();
+                _faceBrush?.Dispose();
+                _inkBrush?.Dispose();
+                _ringPen?.Dispose();
+                _minorTickPen?.Dispose();
+                _majorTickPen?.Dispose();
+                _hourHandPen?.Dispose();
+                _minuteHandPen?.Dispose();
+                _secondHandPen?.Dispose();
             }
 
             base.Dispose(disposing);

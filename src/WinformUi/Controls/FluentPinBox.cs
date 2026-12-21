@@ -13,8 +13,23 @@ namespace WinformUi.Controls
     /// </summary>
     [ToolboxItem(true)]
     [DefaultProperty("Password")]
-    public class FluentPinBox : FluentTextInputBase
+    public class FluentPinBox : FluentTextInputBase, IFluentAccessibleState
     {
+        /// <summary>The field is confidential while it is masking, which the reveal latch turns off.</summary>
+        AccessibleStates IFluentAccessibleState.AccessibleStateExtras
+        {
+            get
+            {
+                AccessibleStates states = ReadOnly ? AccessibleStates.ReadOnly : AccessibleStates.None;
+                if (Masked)
+                {
+                    states |= AccessibleStates.Protected;
+                }
+
+                return states;
+            }
+        }
+
         private const int RevealButtonWidth = 30;
 
         private bool _isPassword = true;
@@ -38,6 +53,7 @@ namespace WinformUi.Controls
         [Localizable(false)]
         [Category("Data")]
         [DefaultValue("")]
+        [Description("The secret text; same value as Control.Text.")]
         public string Password
         {
             get { return Text; }
@@ -47,6 +63,7 @@ namespace WinformUi.Controls
         /// <summary>Whether the text is masked when the box is neither focused nor pinned.</summary>
         [DefaultValue(true)]
         [Category("Fluent")]
+        [Description("Whether the text is masked when the box is neither focused nor pinned.")]
         public bool IsPassword
         {
             get { return _isPassword; }
@@ -56,6 +73,7 @@ namespace WinformUi.Controls
         /// <summary>Shows the plain text while the caret is inside the box.</summary>
         [DefaultValue(true)]
         [Category("Fluent")]
+        [Description("Shows the plain text while the caret is inside the box.")]
         public bool RevealOnFocus
         {
             get { return _revealOnFocus; }
@@ -65,6 +83,7 @@ namespace WinformUi.Controls
         /// <summary>Shows the trailing eye button that pins the text visible.</summary>
         [DefaultValue(true)]
         [Category("Fluent")]
+        [Description("Shows the trailing eye button that pins the text visible.")]
         public bool ShowRevealButton
         {
             get { return _showRevealButton; }
@@ -133,6 +152,7 @@ namespace WinformUi.Controls
             get { return new Rectangle(Width - RevealButtonWidth, 0, RevealButtonWidth, Height); }
         }
 
+        [Description("Digits held by the box; the same value as Password.")]
         public override string Text
         {
             get { return base.Text; }
@@ -151,7 +171,7 @@ namespace WinformUi.Controls
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
-            if (e.Button == MouseButtons.Left && _showRevealButton && RevealButtonBounds.Contains(e.Location))
+            if (e.Button == MouseButtons.Left && Enabled && _showRevealButton && RevealButtonBounds.Contains(e.Location))
             {
                 _pinned = !_pinned;
                 UpdateMask();
@@ -164,7 +184,7 @@ namespace WinformUi.Controls
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            if (!_showRevealButton)
+            if (!_showRevealButton || !Enabled)
             {
                 return;
             }

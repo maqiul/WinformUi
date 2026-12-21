@@ -225,6 +225,12 @@ namespace WinformUi.Controls
     [DefaultProperty("StepIndex")]
     public class FluentStepBar : FluentControlBase
     {
+        /// <summary>The walk reads as a group of steps; the markers themselves are drawn.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.Grouping; }
+        }
+
         private const int MarkerSize = 28;
         private const float MarkerFontSize = 11f;
 
@@ -271,6 +277,7 @@ namespace WinformUi.Controls
         /// </summary>
         [DefaultValue(0)]
         [Category("Data")]
+        [Description("Zero-based index of the current step; earlier steps read as finished.")]
         public int StepIndex
         {
             get { return _stepIndex; }
@@ -284,6 +291,7 @@ namespace WinformUi.Controls
         /// <summary>How the current step is marked.</summary>
         [DefaultValue(FluentStepStatus.Progress)]
         [Category("Fluent")]
+        [Description("How the current step is marked.")]
         public FluentStepStatus Status
         {
             get { return _status; }
@@ -292,6 +300,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(FluentStepBarOrientation.Horizontal)]
         [Category("Fluent")]
+        [Description("Whether the steps run sideways or top to bottom.")]
         public FluentStepBarOrientation Orientation
         {
             get { return _orientation; }
@@ -301,6 +310,7 @@ namespace WinformUi.Controls
         /// <summary>Paints the description line where one was supplied.</summary>
         [DefaultValue(true)]
         [Category("Fluent")]
+        [Description("Paints the description line where one was supplied.")]
         public bool ShowDescriptions
         {
             get { return _showDescriptions; }

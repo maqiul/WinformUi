@@ -45,6 +45,7 @@ namespace WinformUi.Controls
 
         [Category("Appearance")]
         [DefaultValue(null)]
+        [Description("Bitmap drawn beside a control that has an error; starts as the system error icon.")]
         public Image Icon
         {
             get { return _icon; }
@@ -75,6 +76,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(2)]
         [Category("Fluent")]
+        [Description("Space left between the error icon and the control it marks.")]
         public int IconPadding
         {
             get { return _iconPadding; }
@@ -100,6 +102,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(System.Windows.Forms.ErrorBlinkStyle.BlinkIfDifferentError)]
         [Category("Fluent")]
+        [Description("Whether the icon stays lit, blinks once, or blinks until the error clears.")]
         public System.Windows.Forms.ErrorBlinkStyle BlinkStyle
         {
             get { return _blinkStyle; }
@@ -425,6 +428,7 @@ namespace WinformUi.Controls
             Control = control;
         }
 
+        [Description("The control whose error state was written or cleared.")]
         public Control Control { get; private set; }
     }
 }

@@ -11,8 +11,30 @@ namespace WinformUi.Controls
 {
     /// <summary>Fluent text input with native mask validation and editing behavior.</summary>
     [DefaultEvent("MaskInputRejected")]
-    public class FluentMaskedTextBox : ContainerControl
+    public class FluentMaskedTextBox : ContainerControl, IFluentAccessibleState
     {
+        /// <summary>
+        /// The hosted masked edit is the field, so the shell only names the kind of control it is.
+        /// </summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentEditableAccessibleObject(this, AccessibleRole.Text);
+        }
+
+        AccessibleStates IFluentAccessibleState.AccessibleStateExtras
+        {
+            get
+            {
+                AccessibleStates states = ReadOnly ? AccessibleStates.ReadOnly : AccessibleStates.None;
+                if (UseSystemPasswordChar || PasswordChar != '\0')
+                {
+                    states |= AccessibleStates.Protected;
+                }
+
+                return states;
+            }
+        }
+
         private readonly MaskedTextBox _inner;
         private ThemeSubscription _themeSubscription;
         private SymbolRegular _icon = SymbolRegular.Empty;
@@ -51,6 +73,10 @@ namespace WinformUi.Controls
             _inner.KeyUp += (s, e) => OnKeyUp(e);
             _inner.Validating += (s, e) => OnValidating(e);
             _inner.MaskInputRejected += (s, e) => OnMaskInputRejected(e);
+            // Setting the mask or a password character rebuilds the native edit window, and the cue
+            // banner lives on that window: without re-sending it, the placeholder disappears for good
+            // the first time the host toggles masking.
+            _inner.HandleCreated += (s, e) => UpdateCueBanner();
             Controls.Add(_inner);
         }
 
@@ -62,6 +88,7 @@ namespace WinformUi.Controls
 
         [Category("Fluent")]
         [DefaultValue("")]
+        [Description("Ghost text shown while the field is empty.")]
         public string PlaceholderText
         {
             get { return _placeholderText; }
@@ -76,6 +103,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(SymbolRegular.Empty)]
         [Category("Fluent")]
+        [Description("Symbol drawn inside the field before the text.")]
         public SymbolRegular Icon
         {
             get { return _icon; }
@@ -89,6 +117,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue("")]
+        [Description("Input mask the field enforces.")]
         public string Mask
         {
             get { return _inner.Mask; }
@@ -97,6 +126,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue('_')]
+        [Description("Character standing in for a position the mask has not filled.")]
         public char PromptChar
         {
             get { return _inner.PromptChar; }
@@ -105,6 +135,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(true)]
+        [Description("Whether a rejected keystroke sounds the system beep.")]
         public bool BeepOnError
         {
             get { return _inner.BeepOnError; }
@@ -113,6 +144,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(MaskFormat.IncludePromptAndLiterals)]
+        [Description("Which mask characters and prompt positions the Text property returns.")]
         public MaskFormat TextMaskFormat
         {
             get { return _inner.TextMaskFormat; }
@@ -121,6 +153,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(MaskFormat.IncludeLiterals)]
+        [Description("Which mask characters cut and copy put on the clipboard.")]
         public MaskFormat CutCopyMaskFormat
         {
             get { return _inner.CutCopyMaskFormat; }
@@ -129,6 +162,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(InsertKeyMode.Default)]
+        [Description("Whether typed characters push the mask along or overwrite it.")]
         public InsertKeyMode InsertKeyMode
         {
             get { return _inner.InsertKeyMode; }
@@ -137,6 +171,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(true)]
+        [Description("Whether typing jumps over literal characters that do not match.")]
         public bool SkipLiterals
         {
             get { return _inner.SkipLiterals; }
@@ -145,6 +180,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(true)]
+        [Description("Whether typing the prompt character resets that position.")]
         public bool ResetOnPrompt
         {
             get { return _inner.ResetOnPrompt; }
@@ -153,6 +189,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(true)]
+        [Description("Whether a space resets the position it lands on.")]
         public bool ResetOnSpace
         {
             get { return _inner.ResetOnSpace; }
@@ -161,6 +198,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(false)]
+        [Description("Whether validation stops at the first failing position instead of reporting all.")]
         public bool RejectInputOnFirstFailure
         {
             get { return _inner.RejectInputOnFirstFailure; }
@@ -169,6 +207,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(false)]
+        [Description("Whether the prompt character may be typed as input for a position.")]
         public bool AllowPromptAsInput
         {
             get { return _inner.AllowPromptAsInput; }
@@ -177,6 +216,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(false)]
+        [Description("Whether characters above 127 are refused.")]
         public bool AsciiOnly
         {
             get { return _inner.AsciiOnly; }
@@ -185,6 +225,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(null)]
+        [Description("Type a completed value is parsed and range checked against.")]
         public Type ValidatingType
         {
             get { return _inner.ValidatingType; }
@@ -193,6 +234,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(null)]
+        [Description("Culture used when the validating type is parsed.")]
         public CultureInfo Culture
         {
             get { return _inner.Culture; }
@@ -201,6 +243,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(false)]
+        [Description("Whether input is masked with the operating system password character.")]
         public bool UseSystemPasswordChar
         {
             get { return _inner.UseSystemPasswordChar; }
@@ -209,6 +252,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue('\0')]
+        [Description("Character every typed position is masked with.")]
         public char PasswordChar
         {
             get { return _inner.PasswordChar; }
@@ -217,6 +261,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(false)]
+        [Description("Whether the text can be edited by the user.")]
         public bool ReadOnly
         {
             get { return _inner.ReadOnly; }
@@ -225,6 +270,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(32767)]
+        [Description("Most characters the field accepts; 0 means no limit.")]
         public int MaxLength
         {
             get { return _inner.MaxLength; }
@@ -233,6 +279,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(HorizontalAlignment.Left)]
+        [Description("How the text is aligned inside the field.")]
         public HorizontalAlignment TextAlign
         {
             get { return _inner.TextAlign; }
@@ -249,6 +296,7 @@ namespace WinformUi.Controls
         public event TypeValidationEventHandler TypeValidationCompleted;
         public event MaskInputRejectedEventHandler MaskInputRejected;
 
+        [Description("Text held by the field, cut according to TextMaskFormat.")]
         public override string Text
         {
             get { return _inner.Text; }

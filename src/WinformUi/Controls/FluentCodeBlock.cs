@@ -55,6 +55,7 @@ namespace WinformUi.Controls
         [Browsable(true)]
         [Localizable(true)]
         [DefaultValue("")]
+        [Description("The source to display. Assigning re-runs the colorizer.")]
         public string Code
         {
             get { return base.Text; }
@@ -71,6 +72,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(SyntaxLanguage.Autodetect)]
+        [Description("Language the source is colorized for.")]
         public SyntaxLanguage Language
         {
             get { return _language; }
@@ -220,7 +222,10 @@ namespace WinformUi.Controls
             else if (language == SyntaxLanguage.CSharp)
             {
                 AddMatches(tokens, text, @"//.*|/\*[\s\S]*?\*/", CommentColor(dark));
-                AddMatches(tokens, text, @"""(?:\\.|[^""\\])*""|@\\w*""(?:[^""\\]|"""")*""|'(?:\\.|[^'\\])*'", StringColor(dark));
+                // The verbatim branch needs the at-sign immediately followed by a real quote: the
+                // previous pattern required a literal backslash there, so @"…" never highlighted and
+                // the doubled quotes inside the group desynchronised the whole alternation.
+                AddMatches(tokens, text, @"""(?:\\.|[^""\\])*""|@""(?:[^""]|"""")*""|'(?:\\.|[^'\\])*'", StringColor(dark));
                 AddMatches(tokens, text, @"\b\d+(?:\.\d+)?[fFdDmMuUlL]?\b", NumberColor(dark));
                 foreach (string keyword in CSharpKeywords)
                 {

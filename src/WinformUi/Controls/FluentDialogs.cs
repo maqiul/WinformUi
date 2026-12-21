@@ -40,6 +40,7 @@ namespace WinformUi.Controls
             private readonly MessageBoxIcon _icon;
             private readonly List<FluentButton> _buttons = new List<FluentButton>();
             private readonly ThemeSubscription _themeSubscription;
+            private readonly float _dpiScale;
             private Region _roundedRegion;
 
             public MessageDialogForm(string text, string title, MessageBoxButtons buttons, MessageBoxIcon icon)
@@ -47,6 +48,10 @@ namespace WinformUi.Controls
                 _text = text ?? string.Empty;
                 _title = title ?? string.Empty;
                 _icon = icon;
+
+                // One snapshot taken before any child is sized: the layout in the constructor and the
+                // paint later must not read different DPI values for the same dialog.
+                _dpiScale = ControlHelper.DpiOf(this) / 96f;
 
                 FormBorderStyle = FormBorderStyle.None;
                 ShowInTaskbar = false;
@@ -112,6 +117,11 @@ namespace WinformUi.Controls
                 }
             }
 
+            private int Scale(int value)
+            {
+                return (int)Math.Round(value * _dpiScale);
+            }
+
             private void AddButton(string text, DialogResult result, bool primary)
             {
                 var button = new FluentButton
@@ -119,7 +129,7 @@ namespace WinformUi.Controls
                     Text = text,
                     Appearance = primary ? ControlAppearance.Primary : ControlAppearance.Secondary,
                     DialogResult = result,
-                    Size = new Size(110, 32)
+                    Size = new Size(Scale(110), Scale(32))
                 };
                 button.Click += (s, e) => { DialogResult = result; Close(); };
                 _buttons.Add(button);
@@ -137,14 +147,16 @@ namespace WinformUi.Controls
 
             private void LayoutDialog()
             {
-                const int width = 440;
-                const int pad = 24;
+                // The rows are measured with device-scaled fonts, so the fixed bands they share the
+                // client with have to scale too or the footer clips them at high DPI.
+                int width = Scale(440);
+                int pad = Scale(24);
 
                 SizeF textSize = TextRenderer.MeasureText(_text, FluentTypography.Body, new Size(width - pad * 2, int.MaxValue), TextFormatFlags.WordBreak);
 
-                int headerHeight = string.IsNullOrEmpty(_title) && _icon == MessageBoxIcon.None ? 0 : 40;
-                int contentHeight = (int)Math.Ceiling(textSize.Height) + 8;
-                int footerHeight = 64;
+                int headerHeight = string.IsNullOrEmpty(_title) && _icon == MessageBoxIcon.None ? 0 : Scale(40);
+                int contentHeight = (int)Math.Ceiling(textSize.Height) + Scale(8);
+                int footerHeight = Scale(64);
                 int height = pad + headerHeight + contentHeight + footerHeight;
 
                 ClientSize = new Size(width, height);
@@ -153,8 +165,8 @@ namespace WinformUi.Controls
                 for (int i = _buttons.Count - 1; i >= 0; i--)
                 {
                     buttonX -= _buttons[i].Width;
-                    _buttons[i].Location = new Point((int)buttonX, height - footerHeight + 16);
-                    buttonX -= 8;
+                    _buttons[i].Location = new Point((int)buttonX, height - footerHeight + Scale(16));
+                    buttonX -= Scale(8);
                 }
 
                 RegionOwner.Apply(this, ref _roundedRegion, new RectangleF(0, 0, Width, Height), FluentGraphics.PopupCornerRadius);
@@ -177,7 +189,7 @@ namespace WinformUi.Controls
                 FluentGraphics.SetupGraphics(g);
                 FluentPalette p = ApplicationThemeManager.Palette;
 
-                const int pad = 24;
+                int pad = Scale(24);
                 float y = pad;
 
                 if (_icon != MessageBoxIcon.None || !string.IsNullOrEmpty(_title))
@@ -198,27 +210,27 @@ namespace WinformUi.Controls
                                 glyph = 0xE946; color = p.SystemFillAttention; break;
                         }
 
-                        FluentGraphics.DrawGlyph(g, FluentGraphics.Glyph(glyph), FluentTypography.Icon(18f), color, new RectangleF(pad, y, 28, 28));
+                        FluentGraphics.DrawGlyph(g, FluentGraphics.Glyph(glyph), FluentTypography.Icon(18f), color, new RectangleF(pad, y, Scale(28), Scale(28)));
                     }
 
                     if (!string.IsNullOrEmpty(_title))
                     {
-                        float titleX = _icon != MessageBoxIcon.None ? pad + 38 : pad;
+                        float titleX = _icon != MessageBoxIcon.None ? pad + Scale(38) : pad;
                         using (var format = new StringFormat { LineAlignment = StringAlignment.Center })
                         {
-                            FluentGraphics.DrawText(g, _title, FluentTypography.Subtitle, p.TextFillPrimary, new RectangleF(titleX, y - 4, Width - titleX - pad, 36), format);
+                            FluentGraphics.DrawText(g, _title, FluentTypography.Subtitle, p.TextFillPrimary, new RectangleF(titleX, y - Scale(4), Width - titleX - pad, Scale(36)), format);
                         }
                     }
 
-                    y += 40;
+                    y += Scale(40);
                 }
 
-                FluentGraphics.DrawText(g, _text, FluentTypography.Body, p.TextFillPrimary, new RectangleF(pad, y, Width - pad * 2, Height - y - 64), null);
+                FluentGraphics.DrawText(g, _text, FluentTypography.Body, p.TextFillPrimary, new RectangleF(pad, y, Width - pad * 2, Height - y - Scale(64)), null);
 
                 // Footer divider
                 using (var pen = new Pen(p.CardStrokeDefault, 1f))
                 {
-                    g.DrawLine(pen, 0, Height - 64, Width, Height - 64);
+                    g.DrawLine(pen, 0, Height - Scale(64), Width, Height - Scale(64));
                 }
 
                 using (var pen = new Pen(p.SurfaceStrokeDefault, 1f))
@@ -242,10 +254,15 @@ namespace WinformUi.Controls
         private Control _focusedBefore;
         private ThemeSubscription _themeSubscription;
 
+        [Description("Head line drawn across the top of the dialog.")]
         public string Title { get; set; }
+        [Description("Control hosted in the body of the dialog.")]
         public Control Content { get; set; }
+        [Description("Caption of the primary button; empty leaves the button out.")]
         public string PrimaryButtonText { get; set; }
+        [Description("Caption of the secondary button; empty leaves the button out.")]
         public string SecondaryButtonText { get; set; }
+        [Description("Caption of the close button; empty leaves the button out.")]
         public string CloseButtonText { get; set; } = "Close";
 
         public event EventHandler PrimaryButtonClick;
@@ -262,6 +279,7 @@ namespace WinformUi.Controls
 
             _owner = owner;
             FluentPalette p = ApplicationThemeManager.Palette;
+            float scale = ControlHelper.DpiOf(owner) / 96f;
 
             _overlay = new Panel
             {
@@ -280,12 +298,14 @@ namespace WinformUi.Controls
                 _overlay.Invalidate(true);
             });
 
+            int footerBand = Scaled(scale, 64);
             _dialog = new DialogSurface
             {
                 BackColor = p.SolidBackgroundFillBase,
+                FooterHeight = footerBand,
                 // A narrow owner would otherwise yield a zero or negative width here and the
                 // layout arithmetic below runs off it.
-                Size = new Size(Math.Max(240, Math.Min(520, owner.ClientSize.Width - 48)), 200)
+                Size = new Size(Math.Max(240, Math.Min(520, owner.ClientSize.Width - Scaled(scale, 48))), 200)
             };
 
             var titleLabel = new FluentLabel
@@ -294,13 +314,13 @@ namespace WinformUi.Controls
                 Font = FluentTypography.Subtitle,
                 UseSecondaryColor = false,
                 AutoSize = false,
-                Bounds = new Rectangle(24, 20, _dialog.Width - 48, 32),
+                Bounds = new Rectangle(Scaled(scale, 24), Scaled(scale, 20), _dialog.Width - Scaled(scale, 48), Scaled(scale, 32)),
                 TextAlign = ContentAlignment.MiddleLeft
             };
             _dialog.Controls.Add(titleLabel);
 
-            int contentTop = 60;
-            int footerHeight = 64;
+            int contentTop = Scaled(scale, 60);
+            int footerHeight = footerBand;
             int contentHeight = 100;
 
             if (Content != null)
@@ -311,13 +331,13 @@ namespace WinformUi.Controls
                 // the content surface real alpha.
                 typeof(Control).GetProperty("DoubleBuffered", BindingFlags.Instance | BindingFlags.NonPublic)
                     ?.SetValue(Content, true);
-                contentHeight = Math.Max(Content.Height, 60);
-                Content.Location = new Point(24, contentTop);
-                Content.Width = _dialog.Width - 48;
+                contentHeight = Math.Max(Content.Height, Scaled(scale, 60));
+                Content.Location = new Point(Scaled(scale, 24), contentTop);
+                Content.Width = _dialog.Width - Scaled(scale, 48);
                 _dialog.Controls.Add(Content);
             }
 
-            _dialog.Height = contentTop + contentHeight + 16 + footerHeight;
+            _dialog.Height = contentTop + contentHeight + Scaled(scale, 16) + footerHeight;
 
             var buttons = new List<FluentButton>();
             if (!string.IsNullOrEmpty(PrimaryButtonText))
@@ -341,13 +361,13 @@ namespace WinformUi.Controls
                 buttons.Add(b);
             }
 
-            float totalWidth = buttons.Count * 130 + (buttons.Count - 1) * 8;
+            float totalWidth = buttons.Count * Scaled(scale, 130) + (buttons.Count - 1) * Scaled(scale, 8);
             float x = (_dialog.Width - totalWidth) / 2f;
             foreach (var b in buttons)
             {
-                b.Size = new Size(130, 32);
-                b.Location = new Point((int)x, _dialog.Height - footerHeight + 16);
-                x += 138;
+                b.Size = new Size(Scaled(scale, 130), Scaled(scale, 32));
+                b.Location = new Point((int)x, _dialog.Height - footerHeight + Scaled(scale, 16));
+                x += Scaled(scale, 138);
                 _dialog.Controls.Add(b);
             }
 
@@ -422,6 +442,11 @@ namespace WinformUi.Controls
         {
             Close();
         }
+
+        private static int Scaled(float scale, int value)
+        {
+            return (int)Math.Round(value * scale);
+        }
     }
 
     /// <summary>Fluent flyout: arbitrary content in a rounded popup.</summary>
@@ -429,6 +454,7 @@ namespace WinformUi.Controls
     {
         private FluentPopupForm _popup;
 
+        [Description("Control hosted inside the flyout.")]
         public Control Content { get; set; }
         public event EventHandler Closed;
 
@@ -476,6 +502,12 @@ namespace WinformUi.Controls
     /// <summary>Fluent loading screen: full overlay with progress ring.</summary>
     public class FluentLoadingScreen : Control
     {
+        /// <summary>Reports as a decorative graphic.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.Graphic);
+        }
+
         private readonly FluentProgressRing _ring;
         private string _text = "Loading...";
 
@@ -553,7 +585,10 @@ namespace WinformUi.Controls
     /// <summary>ContentDialog surface: buffered so border and divider survive the backdrop blit.</summary>
     internal sealed class DialogSurface : Panel
     {
-        public const int FooterHeight = 64;
+        /// <summary>Footer band the divider sits on; the dialog sets it to its DPI-scaled value.</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public int FooterHeight { get; set; } = 64;
 
         public DialogSurface()
         {

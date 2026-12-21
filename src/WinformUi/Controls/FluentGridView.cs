@@ -18,7 +18,9 @@ namespace WinformUi.Controls
             Item = item;
         }
 
+        [Description("Position of the tile that was clicked.")]
         public int Index { get; }
+        [Description("The item behind the clicked tile.")]
         public object Item { get; }
     }
 
@@ -30,8 +32,15 @@ namespace WinformUi.Controls
     /// </summary>
     [ToolboxItem(true)]
     [DefaultEvent("SelectedIndexChanged")]
+    [Designer(typeof(WinformUi.Design.FluentListControlDesigner))]
     public class FluentGridView : FluentControlBase
     {
+        /// <summary>Tiles form a selectable collection, which is what the list role conveys.</summary>
+        protected override AccessibleRole DefaultAccessibleRole
+        {
+            get { return AccessibleRole.List; }
+        }
+
         private readonly ListBinding _binding;
         private IList _items = new List<object>();
         private Func<object, string> _textSelector;
@@ -94,6 +103,7 @@ namespace WinformUi.Controls
         [Category("Data")]
         [DefaultValue(null)]
         [RefreshProperties(RefreshProperties.All)]
+        [Description("Bindable source the tiles are built from.")]
         public object DataSource
         {
             get { return _binding.DataSource; }
@@ -109,6 +119,7 @@ namespace WinformUi.Controls
 
         [Category("Data")]
         [DefaultValue("")]
+        [Description("Member of a bound DataSet or ITypedList source to take the items from.")]
         public string DataMember
         {
             get { return _binding.DataMember; }
@@ -124,6 +135,7 @@ namespace WinformUi.Controls
 
         [Category("Data")]
         [DefaultValue("")]
+        [Description("Property of the items used as the tile caption.")]
         public string DisplayMember
         {
             get { return _binding.DisplayMember; }
@@ -136,6 +148,7 @@ namespace WinformUi.Controls
 
         [Category("Data")]
         [DefaultValue("")]
+        [Description("Property of the items used as SelectedValue.")]
         public string ValueMember
         {
             get { return _binding.ValueMember; }
@@ -198,6 +211,7 @@ namespace WinformUi.Controls
 
         [Category("Layout")]
         [DefaultValue(typeof(Size), "88, 88")]
+        [Description("Size of one tile, with a 24 pixel floor on both sides.")]
         public Size TileSize
         {
             get { return _tileSize; }
@@ -212,6 +226,7 @@ namespace WinformUi.Controls
 
         [Category("Layout")]
         [DefaultValue(6)]
+        [Description("Gap kept between neighbouring tiles, in device pixels.")]
         public int Spacing
         {
             get { return _spacing; }
@@ -241,6 +256,7 @@ namespace WinformUi.Controls
 
         [Category("Behavior")]
         [DefaultValue(-1)]
+        [Description("Position of the selected tile; -1 selects none.")]
         public int SelectedIndex
         {
             get { return _selectedIndex; }

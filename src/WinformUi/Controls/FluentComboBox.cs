@@ -14,8 +14,18 @@ namespace WinformUi.Controls
     /// flyout list with hover fill and accent selection pill.
     /// </summary>
     [System.ComponentModel.Designer(typeof(WinformUi.Design.FluentListControlDesigner))]
-    public class FluentComboBox : Control
+    public class FluentComboBox : Control, IFluentAccessibleState
     {
+        /// <summary>Reports as a combo box that drops down a list.</summary>
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            return new FluentAccessibleObject(this, AccessibleRole.ComboBox);
+        }
+
+        AccessibleStates IFluentAccessibleState.AccessibleStateExtras
+        {
+            get { return _droppedDown ? AccessibleStates.Expanded : AccessibleStates.Collapsed; }
+        }
         private IList _items = new List<object>();
         private readonly ListBinding _binding;
         private int _selectedIndex = -1;
@@ -46,7 +56,11 @@ namespace WinformUi.Controls
             _binding.PositionChanged += (s, e) => SelectedIndex = _binding.Position;
         }
 
-        private bool ShouldSerializeItems()
+        /// <summary>
+        /// Keeps the designer from writing item code into a control whose list comes from
+        /// <see cref="DataSource"/>: reloading the form would otherwise add those items on top of the bound ones.
+        /// </summary>
+        public bool ShouldSerializeItems()
         {
             return DataSource == null && Items.Count > 0;
         }
@@ -55,6 +69,7 @@ namespace WinformUi.Controls
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Content)]
         [Localizable(true)]
         [Editor("System.Windows.Forms.Design.ListControlStringCollectionEditor, System.Design, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a", "System.Drawing.Design.UITypeEditor")]
+        [Description("The items listed while no DataSource is bound.")]
         public IList Items
         {
             get { return _items; }
@@ -83,6 +98,7 @@ namespace WinformUi.Controls
         [RefreshProperties(RefreshProperties.Repaint)]
         [AttributeProvider(typeof(IListSource))]
         [TypeConverter(typeof(WinformUi.Design.DataSourceReferenceConverter))]
+        [Description("Bindable list source (IList, IListSource, BindingSource, DataTable, DataSet...).")]
         public object DataSource
         {
             get { return _binding.DataSource; }
@@ -100,6 +116,7 @@ namespace WinformUi.Controls
         [Category("Data")]
         [DefaultValue("")]
         [RefreshProperties(RefreshProperties.Repaint)]
+        [Description("Member of a DataSet/ITypedList source to bind (e.g. a table name).")]
         public string DataMember
         {
             get { return _binding.DataMember; }
@@ -116,6 +133,7 @@ namespace WinformUi.Controls
         /// <summary>Property of the items used as display text.</summary>
         [Category("Data")]
         [DefaultValue("")]
+        [Description("Property of the items used as display text.")]
         public string DisplayMember
         {
             get { return _binding.DisplayMember; }
@@ -129,6 +147,7 @@ namespace WinformUi.Controls
         /// <summary>Property of the items used as <see cref="SelectedValue"/>.</summary>
         [Category("Data")]
         [DefaultValue("")]
+        [Description("Property of the items used as SelectedValue.")]
         public string ValueMember
         {
             get { return _binding.ValueMember; }
@@ -175,6 +194,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(-1)]
         [Category("Fluent")]
+        [Description("Position of the selected item; -1 selects none.")]
         public int SelectedIndex
         {
             get { return _selectedIndex; }
@@ -250,6 +270,8 @@ namespace WinformUi.Controls
             Invalidate();
         }
 
+        /// <summary>Display text of the selected item, resolved through <see cref="DisplayMember"/>; empty while nothing is selected.</summary>
+        [Description("Display text of the selected item, resolved through DisplayMember; empty while nothing is selected.")]
         public string SelectedText => SelectedItem == null ? string.Empty : GetItemText(SelectedItem);
 
         protected override void OnHandleCreated(EventArgs e)

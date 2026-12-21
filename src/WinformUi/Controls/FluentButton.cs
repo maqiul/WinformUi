@@ -33,6 +33,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(ControlAppearance.Secondary)]
         [Category("Fluent")]
+        [Description("Visual variant the button surface is painted in.")]
         public ControlAppearance Appearance
         {
             get { return _appearance; }
@@ -45,6 +46,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(SymbolRegular.Empty)]
         [Category("Fluent")]
+        [Description("Symbol drawn before the caption; Empty leaves the caption alone.")]
         public SymbolRegular Icon
         {
             get { return _icon; }
@@ -57,6 +59,7 @@ namespace WinformUi.Controls
 
         [DefaultValue(FluentGraphics.ControlCornerRadius)]
         [Category("Fluent")]
+        [Description("Roundness of the button corners, in device-independent pixels.")]
         public float CornerRadius
         {
             get { return _cornerRadius; }
