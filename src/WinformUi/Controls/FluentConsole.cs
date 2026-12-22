@@ -40,6 +40,7 @@ namespace WinformUi.Controls
     [DefaultEvent("LineWritten")]
     [DefaultProperty("MaxLines")]
     [Description("Streaming console pane with ANSI colour, line trimming and tail following.")]
+    [System.ComponentModel.Designer(typeof(WinformUi.Design.FluentLogControlDesigner))]
     public class FluentConsole : FluentRichTextBox
     {
         private const int WmSetRedraw = 0x000B;
@@ -68,6 +69,7 @@ namespace WinformUi.Controls
         private DateTime _rawStamp = DateTime.Now;
         private bool _replaying;
         private bool _backApplied;
+        private FluentLogLevelColorCollection _levelColors;
 
         /// <summary>One finished line as it was handed to the pane, before any escape was read.</summary>
         private struct ConsoleRecord
@@ -152,6 +154,7 @@ namespace WinformUi.Controls
         /// <summary>Builds an empty, read-only, monospaced pane that follows its own tail.</summary>
         public FluentConsole()
         {
+            _levelColors = new FluentLogLevelColorCollection(new Action(OnLevelColorsChanged));
             IsTextSelectionEnabled = true;
             ReadOnly = true;
             WordWrap = false;
@@ -196,6 +199,29 @@ namespace WinformUi.Controls
                 _maxLines = value < 0 ? 0 : value;
                 TrimIfNeeded(true);
             }
+        }
+
+        /// <summary>
+        /// Colours the severities are written in, in place of the theme tokens each level would read. Only
+        /// <see cref="FluentLogLevelColor.Foreground"/> means anything here: the pane has no row bar. Lines
+        /// already on screen are rewritten from the records the window keeps, so an override reaches the
+        /// whole history rather than only what arrives next.
+        /// </summary>
+        [Browsable(false)]
+        [Category("Appearance")]
+        [MergableProperty(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Content)]
+        [System.ComponentModel.Editor(typeof(WinformUi.Design.FluentLogLevelColorCollectionEditor), typeof(System.Drawing.Design.UITypeEditor))]
+        [Description("Per-severity overrides of the line colours; an unset colour keeps following the theme.")]
+        public FluentLogLevelColorCollection LevelColors
+        {
+            get { return _levelColors; }
+        }
+
+        /// <summary>Generated code carries the overrides only when there are any.</summary>
+        public bool ShouldSerializeLevelColors()
+        {
+            return _levelColors != null && _levelColors.Count > 0;
         }
 
         /// <summary>Puts a timestamp in front of every line.</summary>
@@ -520,9 +546,15 @@ namespace WinformUi.Controls
             inner.SelectionFont = wanted;
         }
 
-        /// <summary>The colour one severity is written in, taken from the active theme.</summary>
+        /// <summary>The colour one severity is written in: its override, or the active theme's token.</summary>
         private Color ConsoleInk(FluentLogLevel level)
         {
+            Color wanted;
+            if (_levelColors != null && _levelColors.TryForeground(level, out wanted))
+            {
+                return wanted;
+            }
+
             FluentPalette p = Palette;
             switch (level)
             {
@@ -538,6 +570,15 @@ namespace WinformUi.Controls
                 default:
                     return p.TextFillPrimary;
             }
+        }
+
+        /// <summary>
+        /// Colour is written into the document rather than looked up at paint time, so an override only
+        /// reaches the lines already on screen by replaying them, the same pass a theme change takes.
+        /// </summary>
+        private void OnLevelColorsChanged()
+        {
+            Replay();
         }
 
         private void TrimIfNeeded(bool force)

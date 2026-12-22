@@ -965,7 +965,7 @@ Controls.Add(compact);
 
 台账里的一条记录。消息里的换行会占满对应的行,宿主不必先拆;`ExceptionText` 默认折在类型名后面,读者点开才展开。
 
-四个构造函数:`FluentLogEntry()`、`FluentLogEntry(string message)`、`FluentLogEntry(string message, FluentLogLevel level)`、`FluentLogEntry(string message, FluentLogLevel level, string source)`。无参构造把时间戳定为当前本地时间、级别定为 `Info`、消息与来源与异常文本置为空串。
+四个构造函数:`FluentLogEntry()`、`FluentLogEntry(string message)`、`FluentLogEntry(string message, FluentLogLevel level)`、`FluentLogEntry(string message, FluentLogLevel level, string source)`。无参构造把时间戳定为当前本地时间、级别定为 `Info`、消息与来源与异常文本置为空串;三参构造正是设计器生成代码所用的形状。
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -978,6 +978,58 @@ Controls.Add(compact);
 | Tag | object | null | 宿主自用的挂点,控件不读不写 |
 | ExceptionType | string | 只读 | ExceptionText 的第一行非空文本,即异常类型名;没有堆栈时为空串 |
 
+`Timestamp`/`Source`/`Message`/`Level`/`ExceptionText`/`Expanded` 六个属性都实现 `INotifyPropertyChanged`(事件 `PropertyChanged`,改哪个报哪个)。视图本身不为每条常驻监听——追加是热路径,每条都订阅等于每行付一次开销;只有集合编辑器打开期间临时盯着这些条目,关窗即放。因此「在编辑器的属性面板里改一行,台账当场跟着变」成立,而常态下改动属性仍要靠 `RefreshEntries` 或集合自身的增删来重绘。
+
+`ToString()` 给出「级别 · 来源 · 消息首行」,多行消息在首行末尾补省略号,正是集合编辑器左侧一行放不下整条记录时的行标签。
+
+## FluentLogEntryCollection
+
+`FluentLogView.Entries` 的类型,即台账本身。读操作回答视图实际持有的行,写操作全部经由视图,所以从这里加进去的条目和 `Append` 交进去的一样被编号、受上限裁剪、被重新列出。除泛型 `IList<T>` 外还实现非泛型 `IList`,设计器因此能把每一行写成对集合的一次 `Add`,而不是整体替换。
+
+| 成员 | 说明 |
+| --- | --- |
+| `this[int index]` | 取第 index 条(旧到新);赋值即原地替换 |
+| Count | 台账里的条数,被过滤掉的行同样计入 |
+| IsBound | 台账是否由 `DataSource` 持有;true 时写操作一律抛 `InvalidOperationException` |
+| IsReadOnly | 与 `IsBound` 同义,给只按 `ICollection<T>` 观察的调用方 |
+| `Add(FluentLogEntry)` | 追加一条,序号与尾部跟随都按视图的规则处理 |
+| `AddRange(IEnumerable<FluentLogEntry>)` | 一次追加一批,只重排一次编号、只重绘一次 |
+| `Insert(int, FluentLogEntry)` | 在中间插入,其后的条目重新编号 |
+| `Remove` / `RemoveAt` / `Clear` | 移出条目;`Clear` 与视图的 `Clear()` 同样复位计数 |
+| `Contains` / `IndexOf` / `CopyTo` / 枚举 | 按台账顺序回答 |
+
+放进 null 抛 `ArgumentException`。绑定期间写操作抛出的消息与原生列表控件同一口径:`Entries collection cannot be modified when the DataSource property is set.`
+
+## FluentLogLevelColor
+
+一个级别所用的颜色,盖掉它本会读取的主题令牌:`Foreground` 是整行墨色,`Bar` 是行首色条。留作 `Color.Empty` 的那一路继续跟随调色板,所以给 `Warn` 指定前景不会把别的级别钉死在当前主题上。三个属性都实现 `INotifyPropertyChanged`,选色器里换一色,受影响的行当场变过去。
+
+| 成员 | 类型 | 说明 |
+| --- | --- | --- |
+| Level | FluentLogLevel | 这组颜色属于哪个级别 |
+| Foreground | Color | 整行文字颜色;`Color.Empty` 表示跟随主题 |
+| Bar | Color | 行首色条颜色;`Color.Empty` 表示跟随主题 |
+| PropertyChanged | 事件 | 级别或任一颜色变化时触发 |
+
+构造函数三个:无参(按 `Info`)、`FluentLogLevelColor(FluentLogLevel level)`、`FluentLogLevelColor(FluentLogLevel level, Color foreground, Color bar)`;第三个是设计器生成代码的形状。`ToString()` 给出级别名。
+
+## FluentLogLevelColorCollection
+
+`FluentLogView.LevelColors` 与 `FluentConsole.LevelColors` 的类型:按级别的覆盖表,同一级别最多一行——重复添加同一个级别是替换而不是叠加,编辑器因此不会就同一个问题给出两个答案。
+
+| 成员 | 说明 |
+| --- | --- |
+| `this[FluentLogLevel level]` | 该级别已配的覆盖,没有则为 null |
+| `this[int index]` | 按加入顺序取第 index 行 |
+| Count / IsReadOnly | 行数;集合本身始终可写 |
+| `Add(FluentLogLevelColor)` | 加入一行覆盖;同级别的旧覆盖被换掉 |
+| `Add(FluentLogLevel)` | 取得或新建该级别的覆盖并返回它,便于就地填颜色 |
+| `Insert(int, FluentLogLevelColor)` | 在指定位置插入一行 |
+| `Remove(FluentLogLevelColor)` / `Remove(FluentLogLevel)` / `RemoveAt` / `Clear` | 撤掉覆盖,对应级别重新跟随主题 |
+| `Contains` / `IndexOf` / `CopyTo` / 枚举 | 按加入顺序回答 |
+
+行内改颜色会立刻生效:台账按当前覆盖重新取墨色重绘,窗口重放整个文档——因为窗口的颜色是烘进富文本的,不重放就照旧。
+
 ## FluentLogView
 
 日志台账:虚拟化、全自绘的条目列表。一行四段——级别色条、时间戳、来源、消息,等宽字符网格对齐;过滤后仍然只合成看得见的行,尾部跟随按真实滚动位置判定,选择精确到字符,复制出来的就是读者划到的那段。默认尺寸 560×300、等宽 9 磅、IBeam 指针、最小 160×60;默认属性 `MaxEntries`,默认事件 `EntryActivated`。
@@ -988,7 +1040,9 @@ Controls.Add(compact);
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| Entries | IEnumerable&lt;FluentLogEntry&gt; | 空台账 | 台账内容,旧到新。赋值即绑定语义:交给它一个 ObservableCollection,之后集合的增删改会通过变更通知重读重筛,不需要再叫任何一声。流式追加请用追加系列——它们只碰变化的那几行 |
+| Entries | FluentLogEntryCollection | 只读集合 | 台账本身,旧到新。`Add`/`Insert`/`Remove`/`Clear` 走的就是追加系列的路径,序号、上限、过滤同样生效;流式追加仍推荐追加系列——它们只碰变化的那几行。设计器里由智能标记的集合编辑器修改 |
+| DataSource | object | null | 绑定路径:交给它宿主自己的集合——数组、`List`、`BindingSource`、`ObservableCollection` 都认。赋值即接管当下内容;集合报变更通知时,后续每次改动都重读重筛,不需要宿主再叫一声。置回 null 释放数据源并清空台账,因为那些条目属于调用方。集合里混进非 `FluentLogEntry` 时抛 `ArgumentException`,且台账保持原样 |
+| LevelColors | FluentLogLevelColorCollection | 只读集合 | 按级别覆盖行首色条与整行墨色;留空的字段继续跟随主题。设计器由智能标记打开编辑器 |
 | MaxEntries | int | 5000 | 环形上限,低于 1 按 1 处理;超出即丢最旧 |
 | TrimmedCount | int | 0 | 只读。自填满或清空以来被上限丢掉的条目数 |
 | PendingCount | int | 0 | 只读。视图脱离底部期间到达的条目数,即未读角标上的数字 |
@@ -1008,6 +1062,13 @@ Controls.Add(compact);
 | SelectedText | string | 只读 | 高亮范围的文本,行按屏幕上的样子分隔;折叠标记不会进剪贴板 |
 | HasSelection | bool | 只读 | 是否存在非空高亮范围 |
 | ActiveEntry | FluentLogEntry | 只读 | 行当前锚定的条目,台账为空时为 null |
+| FilterHint | string | 跟随界面语言 | 工具条过滤框内的占位文案;未显式赋值时按 UI 文化取中文或英文 |
+| LevelsHint | string | 跟随界面语言 | 级别多选里的占位文案 |
+| FollowOnText | string | 跟随界面语言 | 跟随开关咬住最新时的文案 |
+| FollowOffText | string | 跟随界面语言 | 跟随开关松开尾部时的文案 |
+| CopyText | string | 跟随界面语言 | 复制按钮的文案 |
+| ClearText | string | 跟随界面语言 | 清空按钮的文案 |
+| ExportText | string | 跟随界面语言 | 导出按钮的文案 |
 
 ### 事件
 
@@ -1073,13 +1134,39 @@ feed.Click += (s, e) =>
 };
 
 // 绑定宿主自己的集合:集合改动会自己流进视图
-log.Entries = viewModel.entries;   // ObservableCollection<FluentLogEntry>
+log.DataSource = viewModel.entries;   // ObservableCollection<FluentLogEntry>
+
+// 不绑定就直接写台账,和 Append 同一条路径
+log.Entries.Add(new FluentLogEntry("restored from disk", FluentLogLevel.Info, "store"));
+log.Entries.AddRange(viewModel.backup);
+
+// 只把警告压成琥珀色,其余级别继续跟随主题
+log.LevelColors.Add(new FluentLogLevelColor(FluentLogLevel.Warn,
+    Color.FromArgb(0x9D, 0x5D, 0x00), Color.FromArgb(0x9D, 0x5D, 0x00)));
 
 // 只要错误和致命,且消息里含 timeout
 log.VisibleLevels = FluentLogLevels.Error | FluentLogLevels.Fatal;
 log.SearchIn = FluentLogSearchIn.Message;
 log.SearchText = "timeout";
 ```
+
+### 设计器
+
+选中控件后右上角的智能标记给出这些项(界面语言为中文时显示中文,以下按英文键名说明):
+
+| 项 | 说明 |
+| --- | --- |
+| Use Data Bound Entries | 在「绑定宿主集合」与「台账自持条目」之间切换。勾上后标记里出现 Choose Data Source,放开后回到 Edit Entries… |
+| Choose Data Source | 绑定态下从本窗体的候选集合里挑数据源,即写 `DataSource` |
+| Edit Entries… | 打开条目集合编辑器 |
+| Edit Level Colours… | 打开级别配色集合编辑器 |
+| Show Toolbar / Follow the Tail | 直接改写 `ShowToolbar` 与 `IsAutoScroll` |
+
+两个编辑器都是 Fluent 风格的自绘对话框:左边列出集合现有的行,底部一排按钮(新增 / 删除 / 取色…),右边是分类排列的属性面板,改哪一行就落在那一行上。条目编辑器的行标签来自 `FluentLogEntry.ToString()`;新增按钮按无参构造交出一条空记录,填完即成为台账的一行;删除作用于选中的那一行。级别配色编辑器同一形状,一行一个级别,`Foreground`/`Bar` 可以在面板里直接键入,也可以选中那一格按「取色…」打开系统的颜色对话框——取色按钮只认当前选中的那个颜色属性,非颜色属性按下去没有反应;条目本身没有颜色可取,所以条目编辑器里这个按钮不出现。
+
+编辑期间的改动实时反映到控件上:对话框临时监听每一条的 `PropertyChanged`,并在关闭时解除;台账走 `RefreshEntries()`,窗口重放文档。因此颜色还在挑,行已经跟着变。点「取消」则整份还原:打开对话框时把每一行及其全部可写属性的原值留了档,撤销时连期间新增或删除的行一并恢复。对话框通过设计器的编辑器服务显示,宿主被关掉时它随之消失。
+
+绑定态下条目编辑器直接不接手(集合被数据源持有时判定为不可编辑),`Entries` 的写操作也照样抛异常,与原生列表控件同一规矩。生成代码方面:`Entries` 与 `LevelColors` 都是内容序列化,设计器写出的是逐条 `Add`,而不是替换集合对象;只有台账非空且未绑定时 `Entries` 才进代码,只有真配了覆盖时 `LevelColors` 才进代码。七个文案属性带 `Localizable`,.resx 里按语言各存一份即可。
 
 ### 备注
 
@@ -1091,6 +1178,8 @@ log.SearchText = "timeout";
 - 折叠的堆栈不进选择也不进复制:行末标记属于交互件,不属于日志文本。
 - 复制与导出走的是列出视图,所以过滤掉的内容不会被悄悄带出去;要整本台账请自己遍历 `Entries`。
 - 控件是文档角色(Document)的自绘面,对读屏器申报「只读 + 可选」;键盘可 Tab 聚焦,方向键与 PageUp/PageDown/Home/End 移动活动条目(按住 Shift 同时扩选),左右键横向滚动 32 DIP,回车激活,Esc 清空选择,Ctrl+A 全选,Ctrl+C 复制选择。
+- 工具条文案按界面语言取默认值:中文界面读作「筛选 / 级别 / 跟随 / 已暂停 / 复制 / 清空 / 导出」,其余界面语言取英文。宿主显式赋过值就以宿主的为准,换语言不再覆盖;显式赋值过的文案才进生成代码。
+- 级别配色只改绘制用的墨色与色条,不改条目本身:`Level` 仍是判定过滤、角标与导出的依据,清空覆盖即整套回到主题令牌。
 
 ## FluentConsole
 
@@ -1117,6 +1206,7 @@ log.SearchText = "timeout";
 | AnsiRendering | FluentAnsiRendering | Parse | 对 ANSI 转义序列的处理方式 |
 | Level | FluentLogLevel | Info | 不带级别的输出用哪个级别着色 |
 | AutoDetectLevel | bool | false | 按行首单词判定级别,让本来就写着 INFO/WARN/ERROR/EXCEPTION 的输出不用重报 |
+| LevelColors | FluentLogLevelColorCollection | 只读集合 | 按级别覆盖窗口墨色;留空的字段继续跟随主题。改覆盖会重放整个窗口,已经写过的行同样换色 |
 | LineCount | int | 只读 | 当前行数,未写完的那半行也计入 |
 
 ### 事件
@@ -1163,6 +1253,12 @@ proc.BeginOutputReadLine();
 Console.SetOut(console.AsTextWriter());
 ```
 
+### 设计器
+
+窗口的智能标记比台账少一项绑定:显示时间戳、ANSI 处理、跟随最新,以及 Edit Level Colours…(编辑级别配色…)打开同一个级别配色编辑器。三项开关分别写 `ShowTimestamp`、`AnsiRendering`、`IsAutoScroll`,取值改变即重放窗口,读者当场看到效果。
+
+生成代码只写真正被改过的东西:`LevelColors` 是内容序列化,逐行写成 `fluentConsole1.LevelColors.Add(new FluentLogLevelColor(FluentLogLevel.Error, Color.FromArgb(...), Color.FromArgb(...)))`;没有覆盖时不会在 `.Designer.cs` 里留下空集合。
+
 ### 备注
 
 - ANSI 支持 SGR 基础 16 色(前景 30–37、背景 40–47,亮色 90–97 与 100–107)、`38;5;n`/`48;5;n` 的 6×6×6 色立方与灰阶(232–255 从 8 起步、每级 +10;越界索引按 16 取模回绕)、`38;2;r;g;b`/`48;2;r;g;b` 真彩、`1`/`22` 加粗、`39`/`49` 复位前景/背景、`0` 全复位。参数无法解析时按 0 处理。OSC 序列(`ESC ]` 到 BEL 或 `ESC \`)整段吞掉,裸的 `ESC X` 成对吞掉,`\r` 丢弃——进度行不会堆出一屏控制字符。未知序列同样吃掉,不会落下方块。
@@ -1179,7 +1275,7 @@ Console.SetOut(console.AsTextWriter());
 
 ### 一:公开 API 与集合
 
-控件从不主动读任何外部源。要么直接调 `Info/Warn/Error/Fatal/Debug/Trace`、`Append`、`AppendLines`,要么把宿主自己的集合交给 `FluentLogView.Entries`——集合实现 `INotifyCollectionChanged` 时,后续改动会自动流进视图并重新过滤。配合 `EntryAdded` 可以在每条落地时同步写文件、更新状态栏。
+控件从不主动读任何外部源。要么直接调 `Info/Warn/Error/Fatal/Debug/Trace`、`Append`、`AppendLines`,要么往 `FluentLogView.Entries` 里添,要么把宿主自己的集合交给 `FluentLogView.DataSource`——后者实现 `INotifyCollectionChanged` 时,后续改动会自动流进视图并重新过滤;绑定期间 `Entries` 变成只读。配合 `EntryAdded` 可以在每条落地时同步写文件、更新状态栏。
 
 ### 二:FluentLogTextWriter
 

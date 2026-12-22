@@ -243,6 +243,17 @@ Gallery 左侧导航覆盖全部控件分类,Settings 页可切换浅色 / 深�
 
 ## 版本说明
 
+### 1.12.0
+
+把两个日志控件接进设计器:不写一行代码也能配好台账与配色,工具条文案不再钉死英文。
+
+- **`Entries` 与 `DataSource` 分家(破坏性变更)**:`Entries` 改为只读的 `FluentLogEntryCollection`——`Add`/`Insert`/`Remove`/`Clear` 走的就是追加系列的路径,序号、上限、过滤同样生效;绑定语义整体交给新的 `DataSource`(数组、`List`、`BindingSource`、`ObservableCollection` 都认,实现 `INotifyCollectionChanged` 时后续改动自动重读重筛,置回 null 即释放数据源并清空台账)。原先写 `log.Entries = 集合` 的地方请改成 `log.DataSource = 集合`。绑定期间写 `Entries` 抛 `InvalidOperationException`,与原生 `ListBox.Items` 同一规矩;数据源里混进非 `FluentLogEntry` 抛 `ArgumentException`,且台账保持原样不变。
+- **原生同款集合编辑器**:`FluentLogEntryCollection` 与新的 `FluentLogLevelColorCollection` 都实现泛型与非泛型 `IList`,配上发 `InstanceDescriptor` 的 `TypeConverter` 和 `[DesignerSerializationVisibility(Content)]`,设计器逐行写成 `logView1.Entries.Add(new FluentLogEntry("...", FluentLogLevel.Warn, "scheduler"))`,而不是替换集合对象。编辑器对话框是库内自绘的 Fluent 窗体:左列现有行,右列分类属性面板,底下一排新增 / 删除 / 取色;不依赖 `System.Design`,九个目标框架同一套行为,行类型没有颜色可取时取色按钮不出现。
+- **智能标记**:两个控件共用 `FluentLogControlDesigner`。台账给出「使用数据绑定条目 / 选择数据源 / 编辑条目… / 编辑级别配色… / 显示工具条 / 跟随最新」,窗口给出「显示时间戳 / ANSI 处理 / 跟随最新 / 编辑级别配色…」;标签文案随界面语言切换,勾上绑定即可从本窗体的候选集合里挑数据源,取消即释放。
+- **按级别的配色覆盖**:`FluentLogLevelColor` + `FluentLogView.LevelColors` / `FluentConsole.LevelColors`,同一级别只保留一行,留空的字段继续跟随主题;类型实现 `INotifyPropertyChanged`,改一色即重绘台账、重放窗口历史。`FluentLogEntry` 同样实现该接口,但由编辑器在打开期间临时监听、关窗即解除——追加是热路径,不让每行付一次订阅。
+- **工具条文案可本地化**:`FilterHint`/`LevelsHint`/`FollowOnText`/`FollowOffText`/`CopyText`/`ClearText`/`ExportText` 七个 `[Localizable(true)]` 属性,未赋值时按 `CurrentUICulture` 取中文或英文,宿主显式赋过值就以宿主的为准且换语言不再覆盖;只有显式赋值过的文案才进生成代码。
+- Gallery 的 Collections 页补上「Recolour levels / 回到主题」演示;新增 `log26` 的绑定、配色、文案、编辑器四节断言与 `BindTest` 的 15 条设计器元数据断言,集合编辑器的红→绿证据逐条留档;中英手册同步;九个目标框架构建 0 error 0 warning。
+
 ### 1.11.0
 
 补上两个日志控件:一个是留得住、查得到的台账,一个是看得清刚发生什么的窗口。
@@ -502,6 +513,17 @@ FluentWrapPanel / FluentUniformGrid / FluentGridView / FluentTreeGrid / FluentTi
 Gallery 补充小组件与布局页,工具箱清单与中英文参考手册同步。
 
 ## Release notes
+
+### 1.12.0
+
+Wires both log controls into the designer: the ledger and its colours are configurable without writing a line of code, and the toolbar no longer reads English whatever language the host speaks.
+
+- **`Entries` and `DataSource` are split (breaking change).** `Entries` is now the read-only `FluentLogEntryCollection` - `Add`/`Insert`/`Remove`/`Clear` travel the same path as the append family, with the same numbering, ceiling and filtering - and the binding story moves whole to the new `DataSource`, which accepts an array, a `List`, a `BindingSource` or an ObservableCollection, re-reads and re-filters on every later notification when the collection reports changes, and releases the source and empties the ledger when set back to null. Code that used to write `log.Entries = collection` should now write `log.DataSource = collection`. Writing `Entries` while bound throws `InvalidOperationException`, the way a bound `ListBox.Items` does; a value that is not a `FluentLogEntry` throws `ArgumentException` and leaves the ledger exactly as it stood.
+- **Native-equivalent collection editors.** `FluentLogEntryCollection` and the new `FluentLogLevelColorCollection` implement both generic and non-generic `IList`, carry a `TypeConverter` that emits an `InstanceDescriptor`, and serialize as content, so the designer writes one `logView1.Entries.Add(new FluentLogEntry("...", FluentLogLevel.Warn, "scheduler"))` per row instead of replacing the collection object. The editor dialog is a self-drawn Fluent window from this library - rows on the left, a categorized settings pane on the right, Add / Delete / Colour along the bottom - with no dependency on `System.Design`, so all nine target frameworks behave the same, and the colour button is left out when the row type has no colour to take.
+- **Smart tags.** Both controls share `FluentLogControlDesigner`. The ledger offers "Use Data Bound Entries / Choose Data Source / Edit Entries... / Edit Level Colours... / Show Toolbar / Follow the Tail", the window offers "Show Timestamp / ANSI Handling / Follow the Tail / Edit Level Colours..."; the labels follow the interface language, and ticking the binding switch picks a source from the collections on the form and releases it when unticked.
+- **Per-severity colour overrides.** `FluentLogLevelColor` behind `FluentLogView.LevelColors` and `FluentConsole.LevelColors`, one row per severity, with a colour left unset still following the theme. The type implements `INotifyPropertyChanged`, so choosing a shade repaints the ledger and replays the window's history. `FluentLogEntry` implements it too, but only the editor listens while it is open and unsubscribes on close - appending is the hot path and is not charged a subscription per line.
+- **Localizable captions.** Seven `[Localizable(true)]` properties - `FilterHint`, `LevelsHint`, `FollowOnText`, `FollowOffText`, `CopyText`, `ClearText`, `ExportText` - read Chinese or English from `CurrentUICulture` until the host names one, after which the host's wording survives a culture change; only captions actually set reach generated code.
+- The Gallery Collections page gained a "Recolour levels / Back to the theme" demo, `log26` gained the binding, colour, caption and editor sections alongside 15 designer-metadata assertions in `BindTest`, with each new assertion proven red before its fix, the Chinese manual and its English mirror updated in step, and the Release build clean on all nine target frameworks.
 
 ### 1.11.0
 
@@ -871,7 +893,7 @@ dotnet pack src/WinformUi/WinformUi.csproj -c Release
 发布到 nuget.org(需要自己的账号与 API Key):
 
 ```bash
-dotnet nuget push src/WinformUi/bin/Release/WinformUi.1.11.0.nupkg \
+dotnet nuget push src/WinformUi/bin/Release/WinformUi.1.12.0.nupkg \
     --api-key <YOUR_API_KEY> --source https://api.nuget.org/v3/index.json
 ```
 

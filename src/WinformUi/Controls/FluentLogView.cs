@@ -1,8 +1,10 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Drawing;
+using System.Drawing.Design;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -82,7 +84,8 @@ namespace WinformUi.Controls
     /// per line, so a caller never has to split a report before handing it over, and
     /// <see cref="ExceptionText"/> rides along folded until the reader asks for it.
     /// </summary>
-    public sealed class FluentLogEntry
+    [TypeConverter(typeof(FluentLogEntryConverter))]
+    public sealed class FluentLogEntry : INotifyPropertyChanged
     {
         /// <summary>Creates an information entry stamped with the current local time.</summary>
         public FluentLogEntry()
@@ -115,6 +118,30 @@ namespace WinformUi.Controls
             Source = source ?? string.Empty;
         }
 
+        private DateTime _timestamp;
+        private string _source;
+        private string _message;
+        private FluentLogLevel _level;
+        private string _exceptionText;
+        private bool _expanded;
+
+        /// <summary>
+        /// Raised when a setting the ledger paints is changed. A view listens while it lists the entry, so
+        /// an edit made in the collection editor shows up without the caller having to refresh anything.
+        /// </summary>
+        [Browsable(false)]
+        [Description("Raised when the message, level, source, timestamp, payload or expansion is changed.")]
+        public event PropertyChangedEventHandler PropertyChanged;
+
+        private void RaiseChanged(string name)
+        {
+            PropertyChangedEventHandler handler = PropertyChanged;
+            if (handler != null)
+            {
+                handler(this, new PropertyChangedEventArgs(name));
+            }
+        }
+
         /// <summary>
         /// Row identity inside a view: the view hands a message and its stack trace over as several
         /// rows, and a selection has to keep pointing at the same text while rows ahead of it are
@@ -124,30 +151,96 @@ namespace WinformUi.Controls
 
         /// <summary>When the event happened; drives the timestamp column.</summary>
         [Description("When the event happened; the timestamp column shows it in the view's format.")]
-        public DateTime Timestamp { get; set; }
+        public DateTime Timestamp
+        {
+            get { return _timestamp; }
+            set
+            {
+                if (_timestamp != value)
+                {
+                    _timestamp = value;
+                    RaiseChanged("Timestamp");
+                }
+            }
+        }
 
         /// <summary>Where the entry came from: a module, a category, a service name.</summary>
         [Description("Where the entry came from: a module, a category or a service name.")]
-        public string Source { get; set; }
+        public string Source
+        {
+            get { return _source; }
+            set
+            {
+                if (!string.Equals(_source, value, StringComparison.Ordinal))
+                {
+                    _source = value;
+                    RaiseChanged("Source");
+                }
+            }
+        }
 
         /// <summary>The log body. Embedded newlines split the entry over several rows.</summary>
         [Description("The log body. Embedded newlines split the entry over several rows.")]
-        public string Message { get; set; }
+        public string Message
+        {
+            get { return _message; }
+            set
+            {
+                if (!string.Equals(_message, value, StringComparison.Ordinal))
+                {
+                    _message = value;
+                    RaiseChanged("Message");
+                }
+            }
+        }
 
         /// <summary>Severity, which decides the row colour, the level tag and the filter.</summary>
         [Description("Severity, which decides the row colour, the level tag and the filter.")]
-        public FluentLogLevel Level { get; set; }
+        public FluentLogLevel Level
+        {
+            get { return _level; }
+            set
+            {
+                if (_level != value)
+                {
+                    _level = value;
+                    RaiseChanged("Level");
+                }
+            }
+        }
 
         /// <summary>
         /// Stack trace or any long payload attached to the entry. While <see cref="Expanded"/> is false
         /// it stays hidden behind the type name shown at the end of the last message row.
         /// </summary>
         [Description("Stack trace or long payload, folded behind the type name until Expanded is set.")]
-        public string ExceptionText { get; set; }
+        public string ExceptionText
+        {
+            get { return _exceptionText; }
+            set
+            {
+                if (!string.Equals(_exceptionText, value, StringComparison.Ordinal))
+                {
+                    _exceptionText = value;
+                    RaiseChanged("ExceptionText");
+                }
+            }
+        }
 
         /// <summary>Shows the lines of <see cref="ExceptionText"/> under the entry.</summary>
         [Description("Shows the lines of ExceptionText under the entry.")]
-        public bool Expanded { get; set; }
+        public bool Expanded
+        {
+            get { return _expanded; }
+            set
+            {
+                if (_expanded != value)
+                {
+                    _expanded = value;
+                    RaiseChanged("Expanded");
+                }
+            }
+        }
 
         /// <summary>Anything the host wants back when the entry is activated, such as a file and line.</summary>
         [Browsable(false)]
@@ -192,6 +285,32 @@ namespace WinformUi.Controls
                 return string.Empty;
             }
         }
+
+        /// <summary>
+        /// Severity, source and the first line of the message, which is what a collection editor has room
+        /// to list one entry under.
+        /// </summary>
+        public override string ToString()
+        {
+            string message = Message ?? string.Empty;
+            int breakAt = message.IndexOf('\n');
+            if (breakAt >= 0)
+            {
+                message = message.Substring(0, breakAt).TrimEnd() + " …";
+            }
+
+            if (message.Length > 48)
+            {
+                message = message.Substring(0, 45) + "…";
+            }
+
+            if (string.IsNullOrEmpty(Source))
+            {
+                return "[" + Level + "] " + message;
+            }
+
+            return "[" + Level + "] " + Source + " · " + message;
+        }
     }
 
     /// <summary>Carries the entry behind an activated or freshly added row.</summary>
@@ -228,6 +347,7 @@ namespace WinformUi.Controls
     [DefaultEvent("EntryActivated")]
     [DefaultProperty("MaxEntries")]
     [Description("Virtualised log ledger with level colours, filtering, tail following and character-level copy.")]
+    [System.ComponentModel.Designer(typeof(WinformUi.Design.FluentLogControlDesigner))]
     public class FluentLogView : FluentControlBase, IFluentAccessibleState
     {
         /// <summary>A scrollable text surface is announced as a document.</summary>
@@ -301,6 +421,16 @@ namespace WinformUi.Controls
         private bool _showToolbar = true;
         private bool _autoScroll = true;
         private string _newEntriesFormat = "{0} new";
+        private string _filterHint;
+        private string _levelsHint;
+        private string _followOnText;
+        private string _followOffText;
+        private string _copyText;
+        private string _clearText;
+        private string _exportText;
+        private FluentLogEntryCollection _entryCollection;
+        private FluentLogLevelColorCollection _levelColors;
+        private object _dataSource;
 
         private INotifyCollectionChanged _source;
         private Graphics _measure;
@@ -339,56 +469,66 @@ namespace WinformUi.Controls
             Size = new Size(560, 300);
             MinimumSize = new Size(160, 60);
             Cursor = Cursors.IBeam;
+            _entryCollection = new FluentLogEntryCollection(this);
+            _levelColors = new FluentLogLevelColorCollection(new Action(OnLevelColorsChanged));
             BuildToolbar();
         }
 
         // ------------------------------------------------------------------ public surface
 
         /// <summary>
-        /// The entries listed, oldest first. Assigning a source is the binding path: a collection that
-        /// changes in place is re-read and re-filtered through its change notification, so handing over
-        /// an ObservableCollection and appending to it works without any further call. Use the append
-        /// methods to stream, because they only touch the rows that change.
+        /// The entries listed, oldest first. This is the ledger the control owns: adding to it, removing
+        /// from it or clearing it re-lists the rows exactly as <see cref="Append(FluentLogEntry)"/> does,
+        /// and the designer edits it through the collection editor behind the smart tag. While a
+        /// <see cref="DataSource"/> is set the entries belong to the caller and every write throws.
         /// </summary>
         [Browsable(false)]
-        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-        [Description("The entries listed, oldest first. Assigning an ObservableCollection keeps the view in step with it.")]
-        public IEnumerable<FluentLogEntry> Entries
+        [Category("Data")]
+        [MergableProperty(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Content)]
+        [Editor(typeof(WinformUi.Design.FluentLogEntryCollectionEditor), typeof(UITypeEditor))]
+        [Description("The entries listed, oldest first. Edit them here while unbound, or set DataSource.")]
+        public FluentLogEntryCollection Entries
         {
-            get { return _entries; }
+            get { return _entryCollection; }
+        }
+
+        /// <summary>Generated code carries the ledger only while nothing else owns it.</summary>
+        public bool ShouldSerializeEntries()
+        {
+            return _dataSource == null && _entries.Count > 0;
+        }
+
+        /// <summary>
+        /// The caller's collection of entries to list. Assigning it is the binding path: whatever it holds
+        /// now is taken over, and when it notifies of changes every later change is re-read and re-filtered,
+        /// so an ObservableCollection needs nothing further from the host. Setting it back to null releases
+        /// the source and leaves the ledger empty, because those entries belong to the caller.
+        /// </summary>
+        [Category("Data")]
+        [DefaultValue(null)]
+        [RefreshProperties(RefreshProperties.All)]
+        [AttributeProvider(typeof(IListSource))]
+        [Description("A collection of entries on the form or in the caller: an array, a List, a BindingSource or an ObservableCollection.")]
+        public object DataSource
+        {
+            get { return _dataSource; }
             set
             {
+                // Read the whole source before anything is given up, so a collection that holds something
+                // else leaves the ledger exactly as it stood.
+                List<FluentLogEntry> taken = ReadSource(value);
                 DetachSource();
-                _entries.Clear();
-                _lines.Clear();
-                _headSequence = 0;
-                _nextSequence = 0;
-                _trimmed = 0;
-                _pendingEntries = 0;
-                _activeSequence = -1;
-                SetSelection(Endpoint.None, Endpoint.None);
-                ResetScroll();
-
-                if (value != null)
-                {
-                    foreach (FluentLogEntry entry in value)
-                    {
-                        if (entry == null)
-                        {
-                            continue;
-                        }
-
-                        entry.Sequence = _nextSequence++;
-                        _entries.Add(entry);
-                    }
-                }
-
-                while (_entries.Count > _maxEntries)
-                {
-                    DropOldest();
-                }
+                _dataSource = value;
+                ResetLedger();
+                Adopt(taken);
 
                 _source = value as INotifyCollectionChanged;
+                if (_source == null)
+                {
+                    _source = SourceOf(value) as INotifyCollectionChanged;
+                }
+
                 if (_source != null)
                 {
                     _source.CollectionChanged += OnSourceChanged;
@@ -401,6 +541,182 @@ namespace WinformUi.Controls
                 }
 
                 Invalidate();
+            }
+        }
+
+        /// <summary>
+        /// Takes over what the bound collection holds now, in order, and applies the ceiling. A value that
+        /// is not an entry is refused the same way here as it is when the collection changes later.
+        /// </summary>
+        private static List<FluentLogEntry> ReadSource(object source)
+        {
+            var taken = new List<FluentLogEntry>();
+            IEnumerable sequence = SourceOf(source);
+            if (sequence == null)
+            {
+                return taken;
+            }
+
+            foreach (object item in sequence)
+            {
+                FluentLogEntry entry = item as FluentLogEntry;
+                if (entry == null)
+                {
+                    throw new ArgumentException("Only FluentLogEntry values can be bound to a FluentLogView.", "value");
+                }
+
+                taken.Add(entry);
+            }
+
+            return taken;
+        }
+
+        /// <summary>Lists what the source held, under the ceiling the ledger keeps.</summary>
+        private void Adopt(List<FluentLogEntry> taken)
+        {
+            for (int i = 0; i < taken.Count; i++)
+            {
+                taken[i].Sequence = _headSequence + _entries.Count;
+                _entries.Add(taken[i]);
+            }
+
+            _nextSequence = _headSequence + _entries.Count;
+            while (_entries.Count > _maxEntries)
+            {
+                DropOldest();
+            }
+        }
+
+        /// <summary>Forgets the ledger without touching what the caller still owns.</summary>
+        private void ResetLedger()
+        {
+            _entries.Clear();
+            _lines.Clear();
+            _headSequence = 0;
+            _nextSequence = 0;
+            _trimmed = 0;
+            _pendingEntries = 0;
+            _activeSequence = -1;
+            SetSelection(Endpoint.None, Endpoint.None);
+            ResetScroll();
+        }
+
+        /// <summary>The bound collection, kept for the designer.</summary>
+        public bool ShouldSerializeDataSource()
+        {
+            return _dataSource != null;
+        }
+
+        /// <summary>
+        /// Colours the severities are drawn with, in place of the theme tokens each level would read. A
+        /// colour left unset keeps following the palette, so an override does not freeze that level
+        /// against the current theme. The smart tag opens the editor.
+        /// </summary>
+        [Browsable(false)]
+        [Category("Appearance")]
+        [MergableProperty(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Content)]
+        [Editor(typeof(WinformUi.Design.FluentLogLevelColorCollectionEditor), typeof(UITypeEditor))]
+        [Description("Per-severity overrides of the text and row bar colours; an unset colour keeps following the theme.")]
+        public FluentLogLevelColorCollection LevelColors
+        {
+            get { return _levelColors; }
+        }
+
+        /// <summary>Generated code carries the overrides only when there are any.</summary>
+        public bool ShouldSerializeLevelColors()
+        {
+            return _levelColors != null && _levelColors.Count > 0;
+        }
+
+        /// <summary>
+        /// A BindingSource, a DataSet table or a plain collection all describe a list the same way, and the
+        /// ledger only wants the entries inside it.
+        /// </summary>
+        private static IEnumerable SourceOf(object source)
+        {
+            if (source == null)
+            {
+                return null;
+            }
+
+            IListSource listSource = source as IListSource;
+            if (listSource != null)
+            {
+                return listSource.GetList();
+            }
+
+            IEnumerable sequence = source as IEnumerable;
+            if (sequence == null)
+            {
+                throw new ArgumentException("A FluentLogView data source has to be a collection or a list provider.", "value");
+            }
+
+            return sequence;
+        }
+
+        // ------------------------------------------------------------------ ledger writes from the collection
+
+        internal List<FluentLogEntry> Store
+        {
+            get { return _entries; }
+        }
+
+        internal bool Bound
+        {
+            get { return _dataSource != null; }
+        }
+
+        /// <summary>The guard every write path of the ledger collection passes through.</summary>
+        internal void EntriesWrite()
+        {
+            if (Bound)
+            {
+                throw new InvalidOperationException("Entries collection cannot be modified when the DataSource property is set.");
+            }
+        }
+
+        /// <summary>
+        /// Adopts whatever the collection put into the list. Rows are keyed to their order, so the whole
+        /// ledger is renumbered rather than only the changed tail, and the ceiling is applied afterwards.
+        /// </summary>
+        internal void EntriesChanged()
+        {
+            EnsureMetrics();
+            for (int i = 0; i < _entries.Count; i++)
+            {
+                _entries[i].Sequence = _headSequence + i;
+            }
+
+            _nextSequence = _headSequence + _entries.Count;
+            int dropped = 0;
+            while (_entries.Count > _maxEntries)
+            {
+                DropOldest();
+                dropped++;
+            }
+
+            Rebuild();
+            if (_autoScroll)
+            {
+                _offsetY = MaxOffsetY;
+                _offsetX = 0;
+            }
+
+            if (dropped > 0)
+            {
+                RaiseTrimmed();
+            }
+
+            InvalidateToolbarCount();
+        }
+
+        internal void RaiseEntryAdded(FluentLogEntry entry)
+        {
+            EventHandler<FluentLogEntryEventArgs> added = EntryAdded;
+            if (added != null)
+            {
+                added(this, new FluentLogEntryEventArgs(entry));
             }
         }
 
@@ -704,6 +1020,231 @@ namespace WinformUi.Controls
                 _newEntriesFormat = wanted;
                 Invalidate();
             }
+        }
+
+        /// <summary>
+        /// Caption inside the filter box. Left unset it follows the user interface culture, which is how
+        /// the strip reads in Chinese and in English without the host writing anything.
+        /// </summary>
+        [Category("Localization")]
+        [Localizable(true)]
+        [Description("Caption inside the filter box; unset follows the UI culture.")]
+        public string FilterHint
+        {
+            get { return _filterHint ?? DefaultText("filter", "筛选"); }
+            set
+            {
+                if (_filterHint == value)
+                {
+                    return;
+                }
+
+                _filterHint = value;
+                ApplyCaptions();
+            }
+        }
+
+        /// <summary>True once the filter caption was set by hand.</summary>
+        public bool ShouldSerializeFilterHint()
+        {
+            return _filterHint != null;
+        }
+
+        /// <summary>Caption inside the level picker.</summary>
+        [Category("Localization")]
+        [Localizable(true)]
+        [Description("Caption inside the level picker; unset follows the UI culture.")]
+        public string LevelsHint
+        {
+            get { return _levelsHint ?? DefaultText("levels", "级别"); }
+            set
+            {
+                if (_levelsHint == value)
+                {
+                    return;
+                }
+
+                _levelsHint = value;
+                ApplyCaptions();
+            }
+        }
+
+        /// <summary>True once the level picker caption was set by hand.</summary>
+        public bool ShouldSerializeLevelsHint()
+        {
+            return _levelsHint != null;
+        }
+
+        /// <summary>Caption of the follow switch while it keeps the newest entry on screen.</summary>
+        [Category("Localization")]
+        [Localizable(true)]
+        [Description("Caption of the follow switch while it keeps the newest entry on screen.")]
+        public string FollowOnText
+        {
+            get { return _followOnText ?? DefaultText("follow", "跟随"); }
+            set
+            {
+                if (_followOnText == value)
+                {
+                    return;
+                }
+
+                _followOnText = value;
+                ApplyCaptions();
+            }
+        }
+
+        /// <summary>True once the follow caption was set by hand.</summary>
+        public bool ShouldSerializeFollowOnText()
+        {
+            return _followOnText != null;
+        }
+
+        /// <summary>Caption of the follow switch while the tail is released.</summary>
+        [Category("Localization")]
+        [Localizable(true)]
+        [Description("Caption of the follow switch while the tail is released.")]
+        public string FollowOffText
+        {
+            get { return _followOffText ?? DefaultText("paused", "已暂停"); }
+            set
+            {
+                if (_followOffText == value)
+                {
+                    return;
+                }
+
+                _followOffText = value;
+                ApplyCaptions();
+            }
+        }
+
+        /// <summary>True once the paused caption was set by hand.</summary>
+        public bool ShouldSerializeFollowOffText()
+        {
+            return _followOffText != null;
+        }
+
+        /// <summary>Caption of the button that copies the highlighted range.</summary>
+        [Category("Localization")]
+        [Localizable(true)]
+        [Description("Caption of the button that copies the highlighted range.")]
+        public string CopyText
+        {
+            get { return _copyText ?? DefaultText("Copy", "复制"); }
+            set
+            {
+                if (_copyText == value)
+                {
+                    return;
+                }
+
+                _copyText = value;
+                ApplyCaptions();
+            }
+        }
+
+        /// <summary>True once the copy caption was set by hand.</summary>
+        public bool ShouldSerializeCopyText()
+        {
+            return _copyText != null;
+        }
+
+        /// <summary>Caption of the button that empties the ledger.</summary>
+        [Category("Localization")]
+        [Localizable(true)]
+        [Description("Caption of the button that empties the ledger.")]
+        public string ClearText
+        {
+            get { return _clearText ?? DefaultText("Clear", "清空"); }
+            set
+            {
+                if (_clearText == value)
+                {
+                    return;
+                }
+
+                _clearText = value;
+                ApplyCaptions();
+            }
+        }
+
+        /// <summary>True once the clear caption was set by hand.</summary>
+        public bool ShouldSerializeClearText()
+        {
+            return _clearText != null;
+        }
+
+        /// <summary>Caption of the button that writes the listed view to a file.</summary>
+        [Category("Localization")]
+        [Localizable(true)]
+        [Description("Caption of the button that writes the listed view to a file.")]
+        public string ExportText
+        {
+            get { return _exportText ?? DefaultText("Export", "导出"); }
+            set
+            {
+                if (_exportText == value)
+                {
+                    return;
+                }
+
+                _exportText = value;
+                ApplyCaptions();
+            }
+        }
+
+        /// <summary>True once the export caption was set by hand.</summary>
+        public bool ShouldSerializeExportText()
+        {
+            return _exportText != null;
+        }
+
+        /// <summary>Pushes every caption into the strip and gives the buttons their room back.</summary>
+        private void ApplyCaptions()
+        {
+            if (_search != null)
+            {
+                _search.PlaceholderText = FilterHint;
+            }
+
+            if (_levels != null)
+            {
+                _levels.PlaceholderText = LevelsHint;
+            }
+
+            if (_follow != null)
+            {
+                _follow.OnContent = FollowOnText;
+                _follow.OffContent = FollowOffText;
+            }
+
+            if (_copy != null)
+            {
+                _copy.Text = CopyText;
+            }
+
+            if (_clear != null)
+            {
+                _clear.Text = ClearText;
+            }
+
+            if (_export != null)
+            {
+                _export.Text = ExportText;
+            }
+
+            LayoutToolbar();
+            Invalidate();
+        }
+
+        /// <summary>
+        /// The wording a control of this family defaults to, chosen from the culture the interface is
+        /// running in. A host that sets the caption owns it, whatever the culture says.
+        /// </summary>
+        private static string DefaultText(string english, string chinese)
+        {
+            return CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh" ? chinese : english;
         }
 
         /// <summary>Text of the highlighted range, rows separated as they are on screen.</summary>
@@ -1143,7 +1684,18 @@ namespace WinformUi.Controls
         {
             // A bound source is re-read whole: following individual moves and replacements costs more
             // than one pass over a list the ceiling keeps to a few thousand entries.
+            List<FluentLogEntry> taken = ReadSource(_dataSource);
+            int trimmedBefore = _trimmed;
+            _entries.Clear();
+            _lines.Clear();
+            _activeSequence = -1;
+            SetSelection(Endpoint.None, Endpoint.None);
+            Adopt(taken);
             Rebuild();
+            if (_trimmed != trimmedBefore)
+            {
+                RaiseTrimmed();
+            }
             if (_autoScroll)
             {
                 _offsetY = MaxOffsetY;
@@ -1979,7 +2531,9 @@ namespace WinformUi.Controls
             int selFrom = selecting ? RowIndexOf(first.Sequence, first.Part) : -1;
             int selTo = selecting ? RowIndexOf(last.Sequence, last.Part) : -1;
             int from = Math.Max(0, _offsetY / Math.Max(1, _rowHeight));
-            int to = Math.Min(_lines.Count - 1, (ViewportHeight - _offsetY + RowsTop) / Math.Max(1, _rowHeight));
+            // A row is painted while its top edge sits above the bottom of the viewport, so the offset
+            // adds to the visible span rather than subtracting from it.
+            int to = Math.Min(_lines.Count - 1, Math.Max(0, ViewportHeight + _offsetY - 1) / Math.Max(1, _rowHeight));
 
             for (int i = from; i <= to; i++)
             {
@@ -2074,7 +2628,7 @@ namespace WinformUi.Controls
                     new Point(line.HintX, top));
             }
 
-            using (var brush = new SolidBrush(ink))
+            using (var brush = new SolidBrush(BarInkOf(line.Level, p, line.ExceptionLine, ink)))
             {
                 g.FillRectangle(brush, 0, y, Scale(LevelBarWidth), _rowHeight);
             }
@@ -2106,13 +2660,20 @@ namespace WinformUi.Controls
 
         /// <summary>
         /// Colour one row is drawn in. The level decides it, except that a folded trace belongs to a
-        /// failure and reads as one even when the message above it was only a warning.
+        /// failure and reads as one even when the message above it was only a warning. An override of the
+        /// level wins over the token it would have read, and only over that level.
         /// </summary>
         private Color InkOf(FluentLogLevel level, FluentPalette p, bool exceptionLine)
         {
             if (exceptionLine)
             {
                 return p.SystemFillCritical;
+            }
+
+            Color wanted;
+            if (_levelColors != null && _levelColors.TryForeground(level, out wanted))
+            {
+                return wanted;
             }
 
             switch (level)
@@ -2129,6 +2690,29 @@ namespace WinformUi.Controls
                 default:
                     return p.TextFillPrimary;
             }
+        }
+
+        /// <summary>The bar beside a row takes its own override, and the row colour when it has none.</summary>
+        private Color BarInkOf(FluentLogLevel level, FluentPalette p, bool exceptionLine, Color ink)
+        {
+            if (exceptionLine)
+            {
+                return ink;
+            }
+
+            Color wanted;
+            if (_levelColors != null && _levelColors.TryBar(level, out wanted))
+            {
+                return wanted;
+            }
+
+            return ink;
+        }
+
+        /// <summary>Overrides are read while painting, so a change only needs a repaint.</summary>
+        private void OnLevelColorsChanged()
+        {
+            Invalidate();
         }
 
         private static string Slice(Line line, int start, int length)
@@ -2211,7 +2795,6 @@ namespace WinformUi.Controls
         {
             _search = new FluentSearchBar
             {
-                PlaceholderText = "filter",
                 SearchMode = FluentSearchMode.Suggest,
                 TabStop = true
             };
@@ -2222,7 +2805,6 @@ namespace WinformUi.Controls
             // plus the count of the rest is what the strip has room for.
             _levels = new FluentCheckComboBox
             {
-                PlaceholderText = "levels",
                 Separator = " ",
                 MaxSelectedItemsDisplay = 1
             };
@@ -2233,14 +2815,14 @@ namespace WinformUi.Controls
 
             _levels.CheckedItemsChanged += OnToolbarLevelsChanged;
 
-            _follow = new FluentToggleSwitch { Checked = true, OnContent = "follow", OffContent = "paused" };
+            _follow = new FluentToggleSwitch { Checked = true };
             _follow.CheckedChanged += OnToolbarFollowChanged;
 
-            _copy = new FluentButton { Text = "Copy", AutoSize = false };
+            _copy = new FluentButton { AutoSize = false };
             _copy.Click += OnToolbarCopy;
-            _clear = new FluentButton { Text = "Clear", AutoSize = false };
+            _clear = new FluentButton { AutoSize = false };
             _clear.Click += OnToolbarClear;
-            _export = new FluentButton { Text = "Export", AutoSize = false };
+            _export = new FluentButton { AutoSize = false };
             _export.Click += OnToolbarExport;
 
             _bar = new FluentScrollBar { Orientation = Orientation.Vertical, Dynamic = true, TabStop = false };
@@ -2253,6 +2835,7 @@ namespace WinformUi.Controls
             Controls.Add(_clear);
             Controls.Add(_export);
             Controls.Add(_bar);
+            ApplyCaptions();
             SyncLevelChecks();
             ApplyToolbarVisibility();
         }

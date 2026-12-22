@@ -155,7 +155,7 @@ namespace WinformUi.Gallery
             }));
 
             AddSection("Log view");
-            AddDescription("Structured ledger: level bar, timestamp, source and message on one monospaced row. Filters stay virtualized, the tail follows until you scroll up, and the ceiling keeps a long run from growing.");
+            AddDescription("Structured ledger: level bar, timestamp, source and message on one monospaced row. Filters stay virtualized, the tail follows until you scroll up, and the ceiling keeps a long run from growing. In the designer the smart tag edits the rows and the level colours without any code.");
             var logRow = AddRow();
             var log = new FluentLogView { Size = new Size(620, 230), Margin = new Padding(0, 0, 16, 8) };
             log.Info("worker started", "host");
@@ -191,11 +191,27 @@ namespace WinformUi.Gallery
                 followState.Text = "Following: " + log.IsAutoScroll + " · unread " + log.PendingCount;
             };
 
-            var copy = new FluentButton { Text = "Copy all", AutoSize = false, Size = new Size(110, 30) };
+            var copy = new FluentButton { Text = "Copy all", AutoSize = false, Size = new Size(110, 30), Margin = new Padding(0, 0, 12, 8) };
             copy.Click += (s, e) => copy.Text = log.CopyAll() ? "Copied" : "Nothing";
+            var tones = new FluentButton { Text = "Recolour levels", AutoSize = false, Size = new Size(150, 30) };
+            bool overridden = false;
+            tones.Click += (s, e) =>
+            {
+                log.LevelColors.Clear();
+                if (!overridden)
+                {
+                    log.LevelColors.Add(new FluentLogLevelColor(FluentLogLevel.Warn, Color.FromArgb(0, 120, 215), Color.FromArgb(0, 120, 215)));
+                    log.LevelColors.Add(new FluentLogLevelColor(FluentLogLevel.Error, Color.FromArgb(0x6b, 0x2f, 0x8a), Color.FromArgb(0x6b, 0x2f, 0x8a)));
+                }
+
+                overridden = !overridden;
+                tones.Text = overridden ? "Back to the theme" : "Recolour levels";
+            };
+
             logButtons.Controls.Add(feed);
             logButtons.Controls.Add(pin);
             logButtons.Controls.Add(copy);
+            logButtons.Controls.Add(tones);
             logButtons.Controls.Add(followState);
 
             AddSection("Console");

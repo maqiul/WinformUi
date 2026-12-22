@@ -965,7 +965,7 @@ A `[Flags]` value deciding which fields `SearchText` is compared against: `Messa
 
 One record in the ledger. Newlines inside the message take up the rows they need, so the host does not have to split them first; `ExceptionText` stays folded behind the type name until a reader opens it.
 
-Four constructors: `FluentLogEntry()`, `FluentLogEntry(string message)`, `FluentLogEntry(string message, FluentLogLevel level)`, `FluentLogEntry(string message, FluentLogLevel level, string source)`. The parameterless one stamps the current local time, sets the level to `Info` and leaves the message, source and exception text as empty strings.
+Four constructors: `FluentLogEntry()`, `FluentLogEntry(string message)`, `FluentLogEntry(string message, FluentLogLevel level)`, `FluentLogEntry(string message, FluentLogLevel level, string source)`. The parameterless one stamps the current local time, sets the level to `Info` and leaves the message, source and exception text as empty strings; the three-argument one is the shape the designer writes into generated code.
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -978,6 +978,58 @@ Four constructors: `FluentLogEntry()`, `FluentLogEntry(string message)`, `Fluent
 | Tag | object | null | A hook for the host; the control never reads or writes it |
 | ExceptionType | string | read-only | The first non-empty line of ExceptionText, i.e. the exception type name; empty when there is no stack |
 
+`Timestamp`/`Source`/`Message`/`Level`/`ExceptionText`/`Expanded` all implement `INotifyPropertyChanged` (the `PropertyChanged` event names whichever property changed). The view deliberately does not keep a permanent listener on every entry - appending is the hot path and subscribing per entry charges every line - so only the collection editor watches the rows, while it is open, and releases them when it closes. That is why changing a row in the editor's settings pane repaints the ledger at once, while a property changed elsewhere still needs `RefreshEntries` or a structural edit to repaint.
+
+`ToString()` yields "level - source - first line of the message", with an ellipsis when the message spans lines, which is exactly the row label the collection editor has room for.
+
+## FluentLogEntryCollection
+
+The type of `FluentLogView.Entries`, i.e. the ledger itself. Reads answer from the rows the view actually holds and every write goes through the view, so an entry added here is numbered, trimmed and re-listed the same way one handed over by `Append` is. Besides generic `IList<T>` it implements the non-generic `IList`, which is what lets the designer write each row as one `Add` against the collection instead of replacing it.
+
+| Member | Description |
+| --- | --- |
+| `this[int index]` | The entry at a position, oldest first; setting replaces it in place |
+| Count | How many entries the ledger holds, filtered rows included |
+| IsBound | Whether `DataSource` owns the ledger; while true every write throws `InvalidOperationException` |
+| IsReadOnly | Same as `IsBound`, for callers that only see `ICollection<T>` |
+| `Add(FluentLogEntry)` | Appends one entry, numbering and tail following handled by the view |
+| `AddRange(IEnumerable<FluentLogEntry>)` | Appends a batch, renumbering once and repainting once |
+| `Insert(int, FluentLogEntry)` | Inserts in the middle; later entries are renumbered |
+| `Remove` / `RemoveAt` / `Clear` | Takes entries out; `Clear` resets the counters like the view's own `Clear()` |
+| `Contains` / `IndexOf` / `CopyTo` / enumeration | Answer in ledger order |
+
+A null entry throws `ArgumentException`. Writes while bound fail with the same wording the native list controls use: `Entries collection cannot be modified when the DataSource property is set.`
+
+## FluentLogLevelColor
+
+The colours one severity is drawn with, overriding the theme tokens it would otherwise read: `Foreground` is the ink of the row, `Bar` is the colour bar at its head. A field left as `Color.Empty` keeps following the palette, so pinning `Warn` does not freeze the other levels against the current theme. All three properties implement `INotifyPropertyChanged`, so a shade chosen in the editor changes the affected rows while the reader is still picking it.
+
+| Member | Type | Description |
+| --- | --- | --- |
+| Level | FluentLogLevel | Which severity these colours belong to |
+| Foreground | Color | Ink of the text; `Color.Empty` follows the theme |
+| Bar | Color | Colour of the row bar; `Color.Empty` follows the theme |
+| PropertyChanged | event | Raised when the severity or either colour changes |
+
+Three constructors: parameterless (for `Info`), `FluentLogLevelColor(FluentLogLevel level)` and `FluentLogLevelColor(FluentLogLevel level, Color foreground, Color bar)`; the last one is the shape generated code carries. `ToString()` yields the level name.
+
+## FluentLogLevelColorCollection
+
+The type of `FluentLogView.LevelColors` and `FluentConsole.LevelColors`: an override table with at most one row per severity - adding an override for a level that already has one replaces it, which keeps the editor from offering two answers to the same question.
+
+| Member | Description |
+| --- | --- |
+| `this[FluentLogLevel level]` | The override configured for a severity, or null when that level follows the palette |
+| `this[int index]` | The row at a position in insertion order |
+| Count / IsReadOnly | How many rows; the collection itself is always writable |
+| `Add(FluentLogLevelColor)` | Adds an override; the one already configured for that level is replaced |
+| `Add(FluentLogLevel)` | Gets or creates the override of one severity and returns it, so a caller can fill in the colours |
+| `Insert(int, FluentLogLevelColor)` | Inserts a row at a position |
+| `Remove(FluentLogLevelColor)` / `Remove(FluentLogLevel)` / `RemoveAt` / `Clear` | Takes overrides away; those severities follow the theme again |
+| `Contains` / `IndexOf` / `CopyTo` / enumeration | Answer in insertion order |
+
+A colour changed inside a row takes effect at once: the ledger reads its ink from the current overrides and repaints, the console replays its document - because the console bakes colour into the rich text, and without a replay the old ink stays.
+
 ## FluentLogView
 
 The log ledger: a virtualised, entirely self-drawn list of entries. Every row carries four parts - level colour bar, timestamp, source, message - aligned on a monospace character grid; even after filtering only the visible rows are composed, tail following is read from the real scroll position, selection reaches down to the character and a copy yields exactly the text the reader highlighted. Default size 560x300, monospaced 9 pt, IBeam cursor, minimum 160x60; default property `MaxEntries`, default event `EntryActivated`.
@@ -988,7 +1040,9 @@ Entries live in a ring, so the control holds `MaxEntries` of them however long t
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| Entries | IEnumerable&lt;FluentLogEntry&gt; | empty ledger | The ledger content, oldest first. Assigning it has binding semantics: hand it an ObservableCollection and later adds, removes and replacements flow in through the change notification without another word. For streaming use the append family - those touch only the rows that changed |
+| Entries | FluentLogEntryCollection | read-only collection | The ledger itself, oldest first. `Add`/`Insert`/`Remove`/`Clear` travel the same path as the append family, with the same numbering, ceiling and filtering; streaming appends still belong to the append family, which touches only the rows that changed. The designer edits it through the collection editor behind the smart tag |
+| DataSource | object | null | The binding path: hand it the host's own collection - an array, a `List`, a `BindingSource` or an ObservableCollection all work. Assigning takes over whatever it holds now, and when the collection notifies of changes every later change is re-read and re-filtered without another word from the host. Setting it back to null releases the source and leaves the ledger empty, because those entries belong to the caller. A value that is not a FluentLogEntry throws `ArgumentException` and leaves the ledger exactly as it stood |
+| LevelColors | FluentLogLevelColorCollection | read-only collection | Per-severity overrides of the row bar and the ink; a colour left unset keeps following the theme. The smart tag opens the editor in the designer |
 | MaxEntries | int | 5000 | Ring ceiling, values below 1 are treated as 1; the oldest entry is dropped on overflow |
 | TrimmedCount | int | 0 | Read-only. Entries the ceiling has dropped since the ring filled or the ledger was cleared |
 | PendingCount | int | 0 | Read-only. Entries that arrived while the view was off the bottom, which is the number on the unread badge |
@@ -1008,6 +1062,13 @@ Entries live in a ring, so the control holds `MaxEntries` of them however long t
 | SelectedText | string | read-only | Text of the highlighted range, rows separated as they look on screen; fold markers never reach the clipboard |
 | HasSelection | bool | read-only | Whether a non-empty highlight exists |
 | ActiveEntry | FluentLogEntry | read-only | The entry the current row is anchored to; null when the ledger is empty |
+| FilterHint | string | follows the UI language | Caption inside the toolbar's filter box; unset it reads English or Chinese according to the UI culture |
+| LevelsHint | string | follows the UI language | Caption inside the level picker |
+| FollowOnText | string | follows the UI language | Caption of the follow switch while it keeps the newest entry on screen |
+| FollowOffText | string | follows the UI language | Caption of the follow switch while the tail is released |
+| CopyText | string | follows the UI language | Caption of the copy button |
+| ClearText | string | follows the UI language | Caption of the clear button |
+| ExportText | string | follows the UI language | Caption of the export button |
 
 ### Events
 
@@ -1073,13 +1134,39 @@ feed.Click += (s, e) =>
 };
 
 // Bind the host's own collection: collection edits flow into the view by themselves
-log.Entries = viewModel.entries;   // ObservableCollection<FluentLogEntry>
+log.DataSource = viewModel.entries;   // ObservableCollection<FluentLogEntry>
+
+// Or write the ledger directly - the same path the append family takes
+log.Entries.Add(new FluentLogEntry("restored from disk", FluentLogLevel.Info, "store"));
+log.Entries.AddRange(viewModel.backup);
+
+// Only the warnings turn amber; the other levels keep following the theme
+log.LevelColors.Add(new FluentLogLevelColor(FluentLogLevel.Warn,
+    Color.FromArgb(0x9D, 0x5D, 0x00), Color.FromArgb(0x9D, 0x5D, 0x00)));
 
 // Only errors and fatal, and the message must contain timeout
 log.VisibleLevels = FluentLogLevels.Error | FluentLogLevels.Fatal;
 log.SearchIn = FluentLogSearchIn.Message;
 log.SearchText = "timeout";
 ```
+
+### Designer
+
+Selecting the control reveals its smart tag, which offers these items (the labels follow the interface language; the English keys are used below):
+
+| Item | Description |
+| --- | --- |
+| Use Data Bound Entries | Switches between the host's collection and entries the ledger owns. Ticked, the tag shows Choose Data Source; unticked, it shows Edit Entries... again |
+| Choose Data Source | While bound, picks the source from the collections on the form, which writes `DataSource` |
+| Edit Entries... | Opens the entry collection editor |
+| Edit Level Colours... | Opens the per-severity colour collection editor |
+| Show Toolbar / Follow the Tail | Write `ShowToolbar` and `IsAutoScroll` directly |
+
+Both editors are the same Fluent-styled, self-drawn dialog: the left side lists the rows the collection holds, a row of buttons along its bottom (Add, Delete, Colour...) and a categorized settings pane on the right, which edits whichever row is selected. The entry editor labels its rows with `FluentLogEntry.ToString()`; Add hands over one empty record built by the parameterless constructor, which becomes a ledger row as soon as it is filled in, and Delete works on the selected row. The colour editor has the same shape with one row per severity, where `Foreground` and `Bar` can be typed into the settings pane or chosen with the Colour... button, which opens the native colour dialog for the colour setting selected there - pressing it while a non-colour property is selected does nothing, and the entry editor leaves the button out altogether because none of its rows carries a colour.
+
+Edits reach the control while the dialog is still open: the dialog temporarily listens to `PropertyChanged` on the rows and unsubscribes when it closes, the ledger through `RefreshEntries()` and the console through a document replay, so a row changes colour while the shade is still being picked. Cancel undoes everything: opening the dialog records every row together with all of its writable property values, and restoring puts those values back, including rows added or removed in the meantime. The dialog is shown through the designer's editor service and disappears with the host.
+
+While a data source owns the ledger the entry editor refuses to open at all, and writes to `Entries` throw, exactly as with the native list controls. As for generated code: both `Entries` and `LevelColors` serialize as content, so the designer writes one `Add` per row rather than replacing the collection object; `Entries` only reaches the code when the ledger is non-empty and unbound, and `LevelColors` only when overrides were actually configured. The seven caption properties are localizable, so one entry per language in a .resx is enough.
 
 ### Notes
 
@@ -1091,6 +1178,8 @@ log.SearchText = "timeout";
 - A folded stack takes part in neither the selection nor a copy: the marker at the end of a row belongs to the interaction, not to the log text.
 - Copying and exporting read the listed view, so filtered-out content never leaves quietly; for the whole ledger walk `Entries` yourself.
 - The control is a self-drawn surface with the Document accessibility role and announces itself as read-only plus selectable; it takes Tab focus, arrow keys together with PageUp/PageDown/Home/End move the active entry (holding Shift extends the selection), Left/Right scroll horizontally by 32 DIP, Enter activates, Escape clears the selection, Ctrl+A selects all and Ctrl+C copies the selection.
+- Toolbar captions read their default from the UI culture: a Chinese interface shows the filter, level, follow, paused, copy, clear and export captions in Chinese, every other culture in English. A caption the host named itself wins and survives a culture change; only captions that were set by hand reach generated code.
+- Level colours change only the ink and the bar that are drawn, never the entry itself: `Level` still decides filtering, the unread badge and an export, and clearing the overrides hands every severity back to the theme tokens.
 
 ## FluentConsole
 
@@ -1117,6 +1206,7 @@ The cost, stated plainly: every character lands in one document, which is comfor
 | AnsiRendering | FluentAnsiRendering | Parse | How ANSI escape sequences are treated |
 | Level | FluentLogLevel | Info | Which level colours output that carries none |
 | AutoDetectLevel | bool | false | Reads the level from the first word of a line so output that already says INFO/WARN/ERROR/EXCEPTION does not have to be re-stated |
+| LevelColors | FluentLogLevelColorCollection | read-only collection | Per-severity overrides of the ink the window writes with; a colour left unset keeps following the theme. Changing an override replays the window, so lines already written recolour too |
 | LineCount | int | read-only | Lines currently held, including an unfinished last line |
 
 ### Events
@@ -1163,6 +1253,12 @@ proc.BeginOutputReadLine();
 Console.SetOut(console.AsTextWriter());
 ```
 
+### Designer
+
+The window's smart tag carries one item less than the ledger's, because there is nothing to bind: Show Timestamp, ANSI Handling, Follow the Tail, and Edit Level Colours... which opens the same per-severity colour collection editor. The three switches write `ShowTimestamp`, `AnsiRendering` and `IsAutoScroll` respectively, and each change replays the window so the effect is visible immediately.
+
+Generated code carries only what was actually changed: `LevelColors` serializes as content, one line per override as `fluentConsole1.LevelColors.Add(new FluentLogLevelColor(FluentLogLevel.Error, Color.FromArgb(...), Color.FromArgb(...)))`, and an empty override table never appears in `.Designer.cs`.
+
 ### Notes
 
 - ANSI covers SGR basic 16 colours (foreground 30-37, background 40-47, bright 90-97 and 100-107), the 6x6x6 cube and grey ramp of `38;5;n`/`48;5;n` (232-255 start at 8 and step by 10; an out-of-range index wraps modulo 16), `38;2;r;g;b`/`48;2;r;g;b` truecolour, `1`/`22` for bold, `39`/`49` to reset the foreground/background and `0` to reset everything. A parameter that will not parse is read as 0. OSC sequences (`ESC ]` up to a BEL or `ESC \`) are swallowed whole, a bare `ESC X` pair is swallowed and `\r` is dropped - a progress line does not pile control characters across the screen. Unknown sequences are swallowed the same way, so nothing lands as a tofu box.
@@ -1179,7 +1275,7 @@ All three routes come with no external package and can be mixed freely.
 
 ### One: the public API and a collection
 
-The controls never go and read an external source. Either call `Info/Warn/Error/Fatal/Debug/Trace`, `Append` or `AppendLines` directly, or hand your own collection to `FluentLogView.Entries` - when it implements `INotifyCollectionChanged`, later changes flow into the view and get re-filtered by themselves. Pair it with `EntryAdded` to write a file or refresh a status bar as each entry lands.
+The controls never go and read an external source. Either call `Info/Warn/Error/Fatal/Debug/Trace`, `Append` or `AppendLines` directly, add to `FluentLogView.Entries` yourself, or hand your own collection to `FluentLogView.DataSource` - when it implements `INotifyCollectionChanged`, later changes flow into the view and get re-filtered by themselves, and `Entries` turns read-only while the source is set. Pair it with `EntryAdded` to write a file or refresh a status bar as each entry lands.
 
 ### Two: FluentLogTextWriter
 
