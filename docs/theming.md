@@ -191,6 +191,7 @@ public class MyPanel : Panel
 | --- | --- | --- |
 | FluentListBox / FluentCheckedListBox / FluentDropDownList | List | — |
 | FluentListView / FluentGridView | Table | — |
+| FluentLogView | Document | 只读；列出条目时可选 |
 | FluentTreeView / FluentTreeGrid / FluentNavigationView | Outline | — |
 | FluentComboBox / FluentCheckComboBox / 各日期时间选择器 | ComboBox | 弹出时 Expanded |
 | FluentTabControl / FluentTabView / FluentRibbon / FluentPagination | PageTabList | — |

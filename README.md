@@ -13,7 +13,7 @@
   可绑 DataTable / DataSet / BindingSource / 对象列表;设计器智能标记与原生 ComboBox 同款:
   "使用数据绑定项"勾选切换绑定 / 未绑定模式,未绑定模式提供"编辑项..."字符串集合编辑器,
   绑定模式提供"选择数据源"下拉与成员字段(.NET Framework 与 .NET 进程外设计器均支持)
-- 工具箱清单收录 110 项,按「按钮 / 基础 / 输入 / 日期时间 / 集合 / 导航 / 容器 / 反馈 / 展示 / 菜单」
+- 工具箱清单收录 112 项,按「按钮 / 基础 / 输入 / 日期时间 / 集合 / 导航 / 容器 / 反馈 / 展示 / 菜单」
   分十个分类挂进 Visual Studio 工具箱;属性网格按 Data / Appearance / Layout / Behavior / Fluent 归类,
   集合类属性提供与设计器同款的集合编辑器
 - 附带 Gallery 演示程序,覆盖全部控件与两种主题
@@ -28,7 +28,7 @@
 | [控件·按钮与基础](docs/controls-buttons.md) | Button / Toggle / Hyperlink / Split / DropDown / Label / Separator / Rating / ButtonGroup / ProgressButton / Shield / GotoTop / Tag | [en](docs/en/controls-buttons.md) |
 | [控件·输入](docs/controls-inputs.md) | TextBox / PasswordBox / NumberBox / AutoSuggestBox / CheckBox / RadioButton / ToggleSwitch / Slider / ComboBox / SearchBar / CheckComboBox / PinBox / RangeSlider / TimeBar | [en](docs/en/controls-inputs.md) |
 | [控件·日期时间颜色](docs/controls-datetime.md) | Calendar / CalendarDatePicker / DatePicker / DateTimePicker / TimePicker / ColorPicker / Clock / FlipClock / CalendarWithClock | [en](docs/en/controls-datetime.md) |
-| [控件·集合](docs/controls-collections.md) | ListBox / ListView / TreeView / DataGridView / Transfer / Pagination / PropertyGrid / Timeline | [en](docs/en/controls-collections.md) |
+| [控件·集合](docs/controls-collections.md) | ListBox / ListView / TreeView / DataGridView / Transfer / Pagination / PropertyGrid / Timeline / LogView / Console | [en](docs/en/controls-collections.md) |
 | [控件·导航与容器](docs/controls-navigation.md) | NavigationView / TabControl / BreadcrumbBar / StatusBar / Card / Expander / ScrollViewer | [en](docs/en/controls-navigation.md) |
 | [控件·小组件](docs/controls-widgets.md) | Icon / PictureBox / CodeBlock / RichTextBox / ScrollBar / ToolStrip / NotifyIcon / Toast / Carousel / CoverFlow / CoverView / GifImage / CompareSlider / ChatBubble / Sparkline | [en](docs/en/controls-widgets.md) |
 | [控件·布局与窗口](docs/controls-layouts.md) | TabView / GridView / TreeGrid / WrapPanel / UniformGrid / FlexPanel / RelativePanel / CirclePanel / HoneycombPanel / WaterfallPanel / ElementGroup / TitleBar / ClientAreaBorder | [en](docs/en/controls-layouts.md) |
@@ -205,7 +205,7 @@ Color text = ApplicationThemeManager.Palette.TextFillPrimary;
 | 基础 | `FluentLabel`、`FluentSeparator`、`FluentAnchor`、`FluentIcon`、`FluentPictureBox`、`FluentScrollBar`、`FluentCodeBlock` |
 | 输入 | `FluentTextBox`、`FluentRichTextBox`、`FluentMaskedTextBox`、`FluentPasswordBox`、`FluentNumberBox`、`FluentAutoSuggestBox`、`FluentCheckBox`、`FluentRadioButton`、`FluentToggleSwitch`、`FluentSlider`、`FluentComboBox`、`FluentDropDownList`、`FluentRatingControl`、`FluentThumbRate`、`FluentSearchBar`、`FluentCheckComboBox`、`FluentPinBox`、`FluentRangeSlider`(双拇指区间)、`FluentTimeBar` |
 | 日期 / 时间 / 颜色 | `FluentCalendar`、`FluentCalendarDatePicker`、`FluentDatePicker`、`FluentDateTimePicker`、`FluentTimePicker`、`FluentColorPicker`、`FluentClock`、`FluentFlipClock`、`FluentCalendarWithClock` |
-| 集合 | `FluentListBox`、`FluentCheckedListBox`、`FluentListView`、`FluentTreeView`、`FluentDataGridView`、`FluentGridView`、`FluentTreeGrid`、`FluentTransfer`、`FluentPagination`、`FluentPropertyGrid`、`FluentTimeline`(状态节点 + 竖轴) |
+| 集合 | `FluentListBox`、`FluentCheckedListBox`、`FluentListView`、`FluentTreeView`、`FluentDataGridView`、`FluentGridView`、`FluentTreeGrid`、`FluentTransfer`、`FluentPagination`、`FluentPropertyGrid`、`FluentTimeline`(状态节点 + 竖轴)、`FluentLogView`(日志台账)、`FluentConsole`(输出窗口) |
 | 布局面板 | `FluentWrapPanel`、`FluentUniformGrid`、`FluentFlexPanel`(方向 / 对齐 / 换行)、`FluentRelativePanel`(链式相对约束)、`FluentCirclePanel`、`FluentHoneycombPanel`、`FluentWaterfallPanel`、`FluentElementGroup`、`FluentTransitioningContentControl`、`FluentWatermark` |
 | 展示 / 媒体 | `FluentCarousel`、`FluentCoverFlow`、`FluentCoverView`、`FluentGifImage`、`FluentCompareSlider`、`FluentPreviewSlider`、`FluentChatBubble`、`FluentSparkline`(迷你折线 / 面积 / 柱状) |
 | 导航 / 容器 | `FluentNavigationView`、`FluentPage`、`FluentFrame`、`FluentTabControl`、`FluentTabPage`、`FluentTabView`、`FluentBreadcrumbBar`、`FluentStatusBar`、`FluentStatusStrip`、`FluentSplitContainer`、`FluentCard`、`FluentCardAction`、`FluentCardColor`、`FluentExpander`、`FluentCardExpander`、`FluentScrollViewer`、`FluentTitleBar`、`FluentClientAreaBorder` |
@@ -242,6 +242,31 @@ Gallery 左侧导航覆盖全部控件分类,Settings 页可切换浅色 / 深�
 自定义强调色、切换窗口背景类型,所有页面两种主题均经过验证。
 
 ## 版本说明
+
+### 1.11.0
+
+补上两个日志控件:一个是留得住、查得到的台账,一个是看得清刚发生什么的窗口。
+
+- **`FluentLogView` 日志台账**:虚拟化、全自绘的条目列表,一行四段(级别色条 / 时间戳 / 来源 / 消息)在等宽字符网格上对齐。
+  `MaxEntries`(默认 5000)环形裁剪配 `TrimmedCount` 与 `EntriesTrimmed`;`VisibleLevels` + `SearchText` + `SearchIn` 过滤之后
+  仍然只合成视口内的行;跟随底部按**真实滚动位置**判定,脱离时右下角亮「N new」未读角标,回到底部自动重新咬住;选择精确到
+  字符,`CopySelected` / `CopyAll` / `ExportTo` 都走列出视图,过滤掉的内容不会被悄悄带出去;异常堆栈折在行末 `>>`,行宽超出
+  视口时标记缩成箭头钉在右缘且照样可点;工具条按重要性让位;非 UI 线程调用追加系列自行封送并合批,宿主不用自己 Invoke。
+- **`FluentConsole` 输出窗口**:派生自 `FluentRichTextBox` 的流式面板,`Write` / `WriteLine` 逐行按级别着色,`MaxLines`
+  (默认 2000)按批从头裁。`AnsiRendering { Off, Strip, Parse }` 默认 `Parse`:SGR 基础 16 色、`38;5;n` 的 6×6×6 色立方与
+  灰阶、`38;2;r;g;b` 真彩与加粗都认,OSC 与未知序列整段吞掉、不落方块;文本里没有转义时这条路径零开销。背景色只在 ANSI
+  真的指定时才写进文档,否则跟着面板走——悬停、聚焦、换主题都不会在文字底下留下一块旧底色;主题切换按行记录重放整个窗口,
+  时间戳沿用行原来的时刻。
+- **选型口径写进手册**:要按级别与关键字过滤、要留两万条、要选一段复制,用 `FluentLogView`;要接进程输出、要认 ANSI 颜色、
+  只想看刚打印了什么,用 `FluentConsole`——字符都落在同一个文档里,几千行很舒服,十万行就重。
+- **三条接入通道,全部零外部依赖**:公开 API + `Entries` 集合(实现 `INotifyCollectionChanged` 的集合改动自动流入并重筛)+
+  `EntryAdded`;`AsTextWriter()` 交给 `Console.SetOut` 或 `process.StandardOutput`,按 `\n` 拆行、半行缓冲、`AutoDetectLevel`
+  按行首单词归类;`AsTraceListener()` 返回一个 `System.Diagnostics.TraceListener`,`net46` 起可用,并保留 `TraceWarning` /
+  `TraceError` 自己声明的事件类型级别。**不引 Microsoft.Extensions.Logging**——引入即污染九套目标框架的依赖树,手册改给宿主侧
+  的适配器示例。
+- 工具箱清单由 110 项增至 112 项;Gallery 的 Collections 页补齐两控件的可交互演示;新增 `log26` harness 覆盖 121 项行为断言
+  (级别配色、过滤、环形裁剪、跟随判定、字符级选择与复制、折叠命中、ANSI 解析、主题重放、头裁与记录镜像);中英手册同步;
+  九个目标框架构建 0 error 0 warning。
 
 ### 1.10.0
 
@@ -477,6 +502,40 @@ FluentWrapPanel / FluentUniformGrid / FluentGridView / FluentTreeGrid / FluentTi
 Gallery 补充小组件与布局页,工具箱清单与中英文参考手册同步。
 
 ## Release notes
+
+### 1.11.0
+
+Two log controls: a ledger that keeps everything and lets you look it up, and a window that shows clearly what just happened.
+
+- **`FluentLogView`, the log ledger.** A virtualised, entirely self-drawn list of entries where each row carries four parts -
+  level colour bar, timestamp, source, message - aligned on a monospace character grid. `MaxEntries` (5000 by default) trims the
+  ring and reports `TrimmedCount` and `EntriesTrimmed`; `VisibleLevels` plus `SearchText` and `SearchIn` filter the view while
+  still composing only the rows inside the viewport; tail following is read from the **real scroll position**, so scrolling up
+  releases it and lights an "N new" badge in the corner, and reaching the bottom re-engages it. Selection reaches down to the
+  character, and `CopySelected` / `CopyAll` / `ExportTo` all read the listed view, so filtered-out content never leaves quietly.
+  An attached stack stays folded behind a `>>` marker; when the row is wider than the viewport the marker shrinks to an arrow,
+  pins itself to the right edge and stays clickable. The toolbar gives way by importance, and calls from a background thread
+  marshal and coalesce themselves so the host never has to Invoke.
+- **`FluentConsole`, the output window.** A streaming pane derived from `FluentRichTextBox` that colours each line by level and
+  trims the head in batches against `MaxLines` (2000 by default). `AnsiRendering { Off, Strip, Parse }` defaults to `Parse`: SGR
+  basic 16 colours, the 6x6x6 cube and grey ramp of `38;5;n`, `38;2;r;g;b` truecolour and bold are honoured, while OSC sequences
+  and unknown ones are swallowed whole so nothing lands as a tofu box - and text that carries no escape costs nothing on this
+  path. A background is written into the document only when ANSI actually asks for one, so hovering, focus and theme changes
+  never leave an old panel colour sitting under the text, and a theme change replays the window from the line records with each
+  line keeping its original timestamp.
+- **The selection criteria are in the manual.** Filter by level and keyword, keep twenty thousand records, or copy a selection -
+  that is `FluentLogView`. Take process output, honour ANSI colour, or simply watch what printed last - that is
+  `FluentConsole`, whose characters all land in one document and therefore get heavy past a few thousand lines.
+- **Three ingestion routes, none of them an external dependency.** The public API plus the `Entries` collection (changes to a
+  collection implementing `INotifyCollectionChanged` flow in and re-filter by themselves) plus `EntryAdded`; `AsTextWriter()` for
+  `Console.SetOut` or `process.StandardOutput`, splitting at `\n`, holding a half line, and classifying by the first word of a
+  line through `AutoDetectLevel`; and `AsTraceListener()`, a `System.Diagnostics.TraceListener` available from `net46` that keeps
+  the event type declared by `TraceWarning` / `TraceError`. **Microsoft.Extensions.Logging is deliberately not bridged** - taking
+  that package would pollute the dependency tree of all nine target frameworks, so the manual shows a host-side adapter instead.
+- The toolbox manifest grows from 110 to 112 items; the Gallery Collections page demos both controls interactively; a new `log26`
+  harness grades 121 behaviour assertions (level colouring, filtering, ring trimming, follow detection, character-level selection
+  and copy, fold hit-testing, ANSI parsing, theme replay, head trimming and record mirroring); the Chinese manual and its English
+  mirror are updated in step, and the Release build is clean on all nine target frameworks.
 
 ### 1.10.0
 

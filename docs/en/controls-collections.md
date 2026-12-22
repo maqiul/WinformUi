@@ -1,6 +1,6 @@
 ﻿# Collection and Data Controls Reference
 
-This document covers the nine collection/data-display controls in WinformUi: `FluentListBox`, `FluentCheckedListBox`, `FluentListView`, `FluentTreeView` (including the node class `FluentTreeNode`), `FluentDataGridView`, the two-column picker `FluentTransfer`, the page selector strip `FluentPagination`, the reflective property editor `FluentPropertyGrid` and the vertical timeline `FluentTimeline` (with its entry class `FluentTimelineItem`). All of them live in the `WinformUi.Controls` namespace and automatically reskin with the theme of `ApplicationThemeManager`. Properties, events and default values all follow the source code; the example snippets can be placed directly in form or page code (you need to import namespaces such as `System`, `System.Drawing`, `System.Windows.Forms`, `WinformUi.Controls`, `WinformUi.Theming`).
+This document covers the eleven collection/data-display controls in WinformUi: `FluentListBox`, `FluentCheckedListBox`, `FluentListView`, `FluentTreeView` (including the node class `FluentTreeNode`), `FluentDataGridView`, the two-column picker `FluentTransfer`, the page selector strip `FluentPagination`, the reflective property editor `FluentPropertyGrid`, the vertical timeline `FluentTimeline` (with its entry class `FluentTimelineItem`), the log ledger `FluentLogView` (with its entry class `FluentLogEntry`) and the streaming output window `FluentConsole`. All of them live in the `WinformUi.Controls` namespace and automatically reskin with the theme of `ApplicationThemeManager`. Properties, events and default values all follow the source code; the example snippets can be placed directly in form or page code (you need to import namespaces such as `System`, `System.Drawing`, `System.Windows.Forms`, `WinformUi.Controls`, `WinformUi.Theming`).
 
 ## FluentListBox
 
@@ -948,3 +948,317 @@ Controls.Add(compact);
 - The node glyph is sized off the box it has to fit rather than the icon font's own point size; the soft grey disc of a Default node keeps a 1-pixel hairline so it never vanishes on a white card, and the Current halo ring is about 3 DIP wide and DPI-scaled.
 - The three text lines have fixed sizes and colors: Label uses Caption, Header uses the cached 13.5-point bold font (about 18 DIP), Description uses Body; an empty Label or Description hides the whole line instead of leaving placeholder height.
 - Entries that no longer fit inside the control are neither scrolled nor painted: either turn on AutoHeight or make sure the height is enough yourself.
+
+## FluentLogLevel
+
+How loud a record is, from quietest to loudest: `Trace`, `Debug`, `Info`, `Warn`, `Error`, `Fatal`. The level decides the colour bar at the head of the row and the ink of the whole row: `Trace`/`Debug` use the secondary and muted inks, `Info` uses body text, `Warn` uses the caution colour and `Error`/`Fatal` use the critical colour.
+
+## FluentLogLevels
+
+A `[Flags]` combination used by `FluentLogView.VisibleLevels`: `None = 0`, `Trace = 1`, `Debug = 2`, `Info = 4`, `Warn = 8`, `Error = 16`, `Fatal = 32`, `All = Trace|Debug|Info|Warn|Error|Fatal`.
+
+## FluentLogSearchIn
+
+A `[Flags]` value deciding which fields `SearchText` is compared against: `Message = 1`, `Source = 2`, `All = Message|Source`.
+
+## FluentLogEntry
+
+One record in the ledger. Newlines inside the message take up the rows they need, so the host does not have to split them first; `ExceptionText` stays folded behind the type name until a reader opens it.
+
+Four constructors: `FluentLogEntry()`, `FluentLogEntry(string message)`, `FluentLogEntry(string message, FluentLogLevel level)`, `FluentLogEntry(string message, FluentLogLevel level, string source)`. The parameterless one stamps the current local time, sets the level to `Info` and leaves the message, source and exception text as empty strings.
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| Timestamp | DateTime | Local time at construction | Value shown in the timestamp column; the view's TimestampFormat decides how it is printed |
+| Source | string | "" | Source column; names wider than the view's SourceChars are truncated with an ellipsis |
+| Message | string | "" | Message body; embedded newlines spread across rows, each row keeping the same colour and level |
+| Level | FluentLogLevel | Info | Decides the colour bar and the ink of the whole row |
+| ExceptionText | string | "" | Stack text; when non-empty a fold marker appears at the end of the row, and expanding appends the stack indented under the message |
+| Expanded | bool | false | Whether the stack is open; setting this property does not repaint on its own, use `FluentLogView.SetExpanded` |
+| Tag | object | null | A hook for the host; the control never reads or writes it |
+| ExceptionType | string | read-only | The first non-empty line of ExceptionText, i.e. the exception type name; empty when there is no stack |
+
+## FluentLogView
+
+The log ledger: a virtualised, entirely self-drawn list of entries. Every row carries four parts - level colour bar, timestamp, source, message - aligned on a monospace character grid; even after filtering only the visible rows are composed, tail following is read from the real scroll position, selection reaches down to the character and a copy yields exactly the text the reader highlighted. Default size 560x300, monospaced 9 pt, IBeam cursor, minimum 160x60; default property `MaxEntries`, default event `EntryActivated`.
+
+Entries live in a ring, so the control holds `MaxEntries` of them however long the process runs. Calls to the append family from a background thread marshal themselves onto the UI thread and coalesce, so the host neither has to Invoke nor pays one invalidation per line.
+
+### Properties
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| Entries | IEnumerable&lt;FluentLogEntry&gt; | empty ledger | The ledger content, oldest first. Assigning it has binding semantics: hand it an ObservableCollection and later adds, removes and replacements flow in through the change notification without another word. For streaming use the append family - those touch only the rows that changed |
+| MaxEntries | int | 5000 | Ring ceiling, values below 1 are treated as 1; the oldest entry is dropped on overflow |
+| TrimmedCount | int | 0 | Read-only. Entries the ceiling has dropped since the ring filled or the ledger was cleared |
+| PendingCount | int | 0 | Read-only. Entries that arrived while the view was off the bottom, which is the number on the unread badge |
+| VisibleEntryCount | int | 0 | Read-only. Entries currently listed after filtering |
+| RowCount | int | 0 | Read-only. Rows currently listed after filtering and expansion; multi-line messages and open stacks count as rows |
+| IsAutoScroll | bool | true | Whether the view bites the newest entry. Scrolling up releases the follow and the badge starts counting; returning to the bottom re-engages it. The decision comes from the real scroll position, not a guess. Setting true also scrolls to the newest |
+| VisibleLevels | FluentLogLevels | All | Which levels are listed; the others are filtered out but stay in the ledger |
+| SearchText | string | "" | Case-insensitive substring an entry must hit to be listed; an empty string lists everything |
+| SearchIn | FluentLogSearchIn | All | Fields SearchText is compared against: message, source, or both |
+| ShowTimestamp | bool | true | Whether the timestamp column is painted |
+| TimestampFormat | string | "HH:mm:ss" | DateTime format string for the timestamp column |
+| ShowLevelTags | bool | true | Whether a `[LEVEL]` tag is painted between source and message |
+| ShowSource | bool | true | Whether the source column is painted |
+| SourceChars | int | 12 | Character width of the source column; longer names are truncated with an ellipsis |
+| ShowToolbar | bool | true | Whether the strip above the rows is shown: filter box, level multi-select, follow switch, copy, clear, export and the count |
+| NewEntriesFormat | string | "{0} new" | Format for the unread badge, where {0} is how many lines were missed; an empty string behaves like "{0}" |
+| SelectedText | string | read-only | Text of the highlighted range, rows separated as they look on screen; fold markers never reach the clipboard |
+| HasSelection | bool | read-only | Whether a non-empty highlight exists |
+| ActiveEntry | FluentLogEntry | read-only | The entry the current row is anchored to; null when the ledger is empty |
+
+### Events
+
+| Event | Description |
+| --- | --- |
+| SelectionChanged | Raised when the highlighted range changes, including when it is cleared |
+| EntryActivated | Raised when a double-click or Enter activates the entry under the pointer or the focus, carrying it; the host can jump to source from here |
+| EntryAdded | Raised every time an entry enters the ledger, carrying that entry |
+| EntriesTrimmed | Raised when the ceiling drops entries |
+
+`SelectionChanged` and `EntriesTrimmed` use a plain `EventHandler`; `EntryActivated` and `EntryAdded` use `FluentLogEntryEventArgs`, whose single member `Entry` (FluentLogEntry) is the entry the event is about and may be null when the ledger is empty.
+
+### Methods
+
+| Method | Description |
+| --- | --- |
+| `Trace/Debug/Info/Warn/Error/Fatal(string message)` | Appends one entry at the given level with an empty source |
+| `Trace/Debug/Info/Warn/Error/Fatal(string message, string source)` | Appends one entry at the given level and stamps its source |
+| `Append(string message, FluentLogLevel level, string source)` | Appends one record with an explicit level and source |
+| `Append(string message, string source, Exception exception)` | Appends an error and attaches the exception's ToString as its stack, folded behind the type name by default |
+| `Append(FluentLogEntry entry)` | Appends a ready-made entry |
+| `AppendLines(IEnumerable<FluentLogEntry> entries)` | Appends many entries at once with a single repaint |
+| `AppendLines(IEnumerable<string> messages, FluentLogLevel level)` | Appends many messages at the same level with a single repaint |
+| `AsTextWriter()` | Returns a TextWriter you can hand to `Console.SetOut` or `process.StandardOutput`; splits on `\n` and holds a half line until its other half arrives |
+| `AsTextWriter(string source, FluentLogLevel level)` | Same, but stamps every line with a source and a default level |
+| `AsTraceListener()` | Returns a `System.Diagnostics.TraceListener` attached to this ledger |
+| `Clear()` | Empties the ledger and resets the counters |
+| `RefreshEntries()` | Recomposes every listed row. Rows carry copies of the entries, so changing the message, level, source or expansion of an entry already in the ledger needs this call; for expansion alone, SetExpanded is cheaper |
+| `ScrollToEnd()` | Scrolls to the newest entry and restores following |
+| `ScrollToEntry(FluentLogEntry entry)` | Scrolls the first row of an entry into the viewport and makes it active; scrolls only, leaves the selection alone |
+| `SetExpanded(FluentLogEntry entry, bool expanded)` | Opens or folds an entry's stack and repaints the affected rows |
+| `ClearSelection()` / `SelectAll()` | Clears the highlight / highlights every listed row (same as Ctrl+A) |
+| `CopySelected()` | Copies the highlighted text; returns false when there is no selection. Also returns false when another process holds the clipboard, in which case the highlight stays so the reader can retry |
+| `CopyAll()` | Copies the whole listed view: each row carries the columns as laid out on screen (timestamp, source, tag, message with their gaps), rows separated by newlines; the filter applies, so this is what the reader sees rather than the whole ledger |
+| `ExportTo(string path)` | Writes the listed entries as four tab-separated columns (timestamp down to the millisecond, level name, source, message flattened to one line) with stacks indented under their entry; the file is UTF-8 with a BOM; the filter applies as well |
+
+### Example
+
+```csharp
+var log = new FluentLogView { Size = new Size(620, 230) };
+log.Info("worker started", "host");
+log.Warn("queue depth above 40", "scheduler");
+log.Append("checkout rejected", FluentLogLevel.Error, "gateway");
+log.Append(new FluentLogEntry("the file handle was already closed", FluentLogLevel.Fatal, "io")
+{
+    ExceptionText = "System.IO.IOException: the handle is invalid\n   at Stream.Read()\n   at Worker.Pump()",
+    Timestamp = DateTime.Now
+});
+log.Debug("cache miss for key WO-2481", "cache");
+
+var state = new FluentLabel { Text = "Double-click a row to activate it", AutoSize = true };
+log.EntryActivated += (s, e) =>
+    state.Text = e.Entry == null ? "Double-click a row" : e.Entry.Level + " · " + e.Entry.Message;
+
+// 50 lines in one go, a single repaint; safe from a background thread too
+var feed = new FluentButton { Text = "Feed 50 lines", Size = new Size(140, 30) };
+feed.Click += (s, e) =>
+{
+    for (int i = 0; i < 50; i++)
+    {
+        log.Info("generated line " + i, "producer");
+    }
+};
+
+// Bind the host's own collection: collection edits flow into the view by themselves
+log.Entries = viewModel.entries;   // ObservableCollection<FluentLogEntry>
+
+// Only errors and fatal, and the message must contain timeout
+log.VisibleLevels = FluentLogLevels.Error | FluentLogLevels.Fatal;
+log.SearchIn = FluentLogSearchIn.Message;
+log.SearchText = "timeout";
+```
+
+### Notes
+
+- Rows are addressed by sequence: every entry carries an internal sequence number, and multi-line messages plus open stacks are laid out as one ordered row table keyed by `sequence + row index within the entry`. Selection endpoints, expansion state, filtering and ring trimming all resolve with a binary search on that table, so appending one row never means rebuilding the table.
+- Monospace character grid: the cell width is measured from the character `M` and the row height is the larger of the text height plus padding and 17 DIP. Rows of pure ASCII are flagged as grid rows, so character-to-pixel is a direct conversion; rows containing wide characters are recorded with measured widths, and horizontal scrolling and selection stay exact there too.
+- The fold marker `>>` sits right after the message. When the row is wider than the viewport the marker shrinks to an arrow and pins itself to the right edge (on a patch of the row's own background) and remains clickable, while scrolling sideways still reveals the full type name. Once open, the marker becomes `<<` and the same click spot folds it back.
+- The toolbar gives way by importance: when width runs short the follow switch goes first, then the level multi-select, then the clear button; the filter box and the commands that move text out of the control - copy and export - stay. The selection summary of the level multi-select reads as "first level +N" rather than truncating the name into `TRA...`.
+- The unread badge only appears in the lower-right corner while the view is off the follow, and clears as soon as the bottom is reached; `PendingCount` reports the same number.
+- A folded stack takes part in neither the selection nor a copy: the marker at the end of a row belongs to the interaction, not to the log text.
+- Copying and exporting read the listed view, so filtered-out content never leaves quietly; for the whole ledger walk `Entries` yourself.
+- The control is a self-drawn surface with the Document accessibility role and announces itself as read-only plus selectable; it takes Tab focus, arrow keys together with PageUp/PageDown/Home/End move the active entry (holding Shift extends the selection), Left/Right scroll horizontally by 32 DIP, Enter activates, Escape clears the selection, Ctrl+A selects all and Ctrl+C copies the selection.
+
+## FluentConsole
+
+The streaming output window: process output, unstructured logs, build consoles. Lines are coloured by level as they arrive and the pane honours ANSI colour carried by the text itself. It derives from `FluentRichTextBox` and is read-only on construction, with URL detection off, word wrap off, monospaced 9 pt and a default size of 560x260; default property `MaxLines`, default event `LineWritten`; editing and selection properties come from the base class.
+
+The cost, stated plainly: every character lands in one document, which is comfortable for a few thousand lines and heavy at a hundred thousand. If you need "keep twenty thousand records, filter by level, copy a selection", use `FluentLogView` - it composes only the rows you can see.
+
+### FluentAnsiRendering
+
+| Member | Description |
+| --- | --- |
+| Off | Prints escape characters verbatim as ordinary text |
+| Strip | Removes escape sequences and keeps the console's own level colours |
+| Parse | Colours according to the sequences (default) |
+
+### Properties
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| IsAutoScroll | bool | true | Whether the newest line stays on screen. Scrolling up releases it, reaching the bottom re-engages it |
+| MaxLines | int | 2000 | Line ceiling; above it lines are cut off the head in batches. 0 keeps everything |
+| ShowTimestamp | bool | false | Prefixes every line with a timestamp |
+| TimestampFormat | string | "HH:mm:ss" | Timestamp format string |
+| AnsiRendering | FluentAnsiRendering | Parse | How ANSI escape sequences are treated |
+| Level | FluentLogLevel | Info | Which level colours output that carries none |
+| AutoDetectLevel | bool | false | Reads the level from the first word of a line so output that already says INFO/WARN/ERROR/EXCEPTION does not have to be re-stated |
+| LineCount | int | read-only | Lines currently held, including an unfinished last line |
+
+### Events
+
+| Event | Description |
+| --- | --- |
+| LineWritten | Raised once per completed line, carrying the line text with escape sequences removed and the level it was resolved to |
+
+`FluentConsoleLineEventArgs` has two read-only members: `Text` (string) and `Level` (FluentLogLevel).
+
+### Methods
+
+| Method | Description |
+| --- | --- |
+| `Write(string text)` | Appends text; the newlines inside it close lines and the part without one stays on the current line to be continued |
+| `Write(string text, FluentLogLevel level)` | Appends at an explicit level, split into lines at newlines |
+| `WriteLine(string text)` / `WriteLine(FluentLogLevel level, string text)` | Appends one line |
+| `Newline()` | Closes the currently unfinished line, for starting a fresh line after a streaming prompt |
+| `ScrollToEnd()` | Scrolls to the newest line |
+| `Clear()` | Empties the window and the counters |
+| `CopyAll()` | Copies everything the window currently holds |
+| `AsTextWriter()` | Returns a TextWriter you can hand to `Console.SetOut` or `process.StandardOutput`; a line that never got its newline still shows up |
+| `AsTraceListener()` | Returns a `System.Diagnostics.TraceListener` attached to this window |
+
+### Example
+
+```csharp
+var console = new FluentConsole { Size = new Size(620, 180) };
+console.Write("build started\n", FluentLogLevel.Info);
+console.Write("\x1b[32m  restored 4 projects\x1b[0m in 1.4s\n");
+console.Write("\x1b[38;5;208m  warning CS0618: obsolete member\x1b[0m\n");
+console.Write("\x1b[1;31m  error CS1002: } expected\x1b[0m\n");
+console.WriteLine(FluentLogLevel.Info, "exit code 1");
+
+var count = new FluentLabel { Text = "Lines: " + console.LineCount, AutoSize = true };
+console.LineWritten += (s, e) => count.Text = "Lines: " + console.LineCount;
+
+// Take over a process directly
+var proc = Process.Start(psi);
+proc.OutputDataReceived += (s, e) => { if (e.Data != null) console.WriteLine(e.Data); };
+proc.BeginOutputReadLine();
+
+// Or take over Console
+Console.SetOut(console.AsTextWriter());
+```
+
+### Notes
+
+- ANSI covers SGR basic 16 colours (foreground 30-37, background 40-47, bright 90-97 and 100-107), the 6x6x6 cube and grey ramp of `38;5;n`/`48;5;n` (232-255 start at 8 and step by 10; an out-of-range index wraps modulo 16), `38;2;r;g;b`/`48;2;r;g;b` truecolour, `1`/`22` for bold, `39`/`49` to reset the foreground/background and `0` to reset everything. A parameter that will not parse is read as 0. OSC sequences (`ESC ]` up to a BEL or `ESC \`) are swallowed whole, a bare `ESC X` pair is swallowed and `\r` is dropped - a progress line does not pile control characters across the screen. Unknown sequences are swallowed the same way, so nothing lands as a tofu box.
+- When the text carries no escape at all this path costs nothing: the parser yields a single unstyled segment and the colour still comes from the level ink.
+- A background is baked into the document only when ANSI actually asks for one; lines without a background colour carry none and follow the pane - hovering, focus and theme changes never leave an old panel colour sitting under the text.
+- Colours are written into the document rather than looked up at paint time, so a theme change replays the whole window: levels and colours are recomputed from the records as they arrived (escapes included), timestamps keep the moment of the original line and `LineWritten` does not fire again during the replay. Lines the ceiling cut are removed from the records too, so the replay cannot resurrect them.
+- Head trimming runs in batches: cutting one line per arrival would keep shuffling the whole document, so the overflow accumulates and one pass removes it (at least 16 lines, or one eighth of the ceiling, whichever is larger).
+- Calls to the Write family from a background thread marshal themselves onto the UI thread; while the control has no handle yet, early text is parked in an internal buffer and written when the pane first appears, so the first line of a startup sequence is not lost.
+- With `MaxLines` set to 0 everything is kept, and the editing cost of a long document becomes the host's own.
+
+## Three ways to feed the log
+
+All three routes come with no external package and can be mixed freely.
+
+### One: the public API and a collection
+
+The controls never go and read an external source. Either call `Info/Warn/Error/Fatal/Debug/Trace`, `Append` or `AppendLines` directly, or hand your own collection to `FluentLogView.Entries` - when it implements `INotifyCollectionChanged`, later changes flow into the view and get re-filtered by themselves. Pair it with `EntryAdded` to write a file or refresh a status bar as each entry lands.
+
+### Two: FluentLogTextWriter
+
+What `AsTextWriter()` returns, meant for `Console.SetOut(...)` or `process.StandardOutput`.
+
+| Member | Description |
+| --- | --- |
+| Encoding | Reports UTF-8 always |
+| Level | Level for lines that declare none |
+| AutoDetectLevel | Whether the level is read from the first word of the line |
+| Source | Source stamped on every line, for the view that has a source column |
+| `Write(string)` / `Write(char)` / `WriteLine()` / `WriteLine(string)` | Deliver the stream split at `\n`; a half line is held in the buffer until its other half |
+| `Flush()` | Hands over a line that never got a newline - this is what makes a prompt appear |
+
+Level detection skips leading brackets, dashes and spaces, so `[ERROR]`, `- Error -` and `WARN disk is almost full` all land correctly; anything unrecognised falls back to the configured level.
+
+### Three: FluentLogTraceListener
+
+A direct subclass of `System.Diagnostics.TraceListener`, available from `net46` up with no extension package. The three constructors take a `FluentLogView`, a `FluentConsole`, or an `Action<string, FluentLogLevel>` callback; the public properties are `Level`, `AutoDetectLevel` and `Source`.
+
+`TraceEvent`, `TraceData` (single and array) and `Fail` are all overridden, so structured calls such as `Trace.TraceWarning(...)` and `Trace.TraceError(...)` keep the severity they declare instead of losing it in a format string. `TraceEventType` maps to levels as `Critical` to Fatal, `Error` to Error, `Warning` to Warn, `Information` to Info, `Verbose` to Debug and anything else to Trace; plain `Write`/`WriteLine` calls, which carry no event type, still go through `Level` and `AutoDetectLevel`; `Fail` records an assertion failure as Error, joining the detail text with ` | ` when there is one.
+
+```csharp
+var view = new FluentLogView();
+var listener = new FluentLogTraceListener(view) { AutoDetectLevel = true };
+Trace.Listeners.Add(listener);
+Trace.WriteLine("WARN disk is almost full");
+```
+
+### When you need Microsoft.Extensions.Logging
+
+The library does not take that package: once it is referenced, the dependency trees of all nine target frameworks from `net46` to `net10.0-windows` are polluted by it. If you really need it, an adapter in the host project is enough - it only depends on the control library you already reference:
+
+```csharp
+internal sealed class WinformUiLogger : ILogger
+{
+    private readonly FluentLogView _view;
+    private readonly string _category;
+
+    public WinformUiLogger(FluentLogView view, string category) { _view = view; _category = category; }
+    public IDisposable BeginScope<TState>(TState state) => null;
+    public bool IsEnabled(LogLevel level) => true;
+
+    public void Log<TState>(LogLevel level, EventId id, TState state, Exception error,
+        Func<TState, Exception, string> formatter)
+    {
+        if (!IsEnabled(level)) return;
+        var severity = level <= LogLevel.Warning ? FluentLogLevel.Info : FluentLogLevel.Error;
+        if (level == LogLevel.Warning) severity = FluentLogLevel.Warn;
+        if (level == LogLevel.Debug || level == LogLevel.Trace) severity = FluentLogLevel.Debug;
+        _view.Append(formatter(state, error), severity, _category);
+        if (error != null) _view.Append(string.Empty, _category, error);
+    }
+}
+
+internal sealed class WinformUiLoggerProvider : ILoggerProvider
+{
+    private readonly FluentLogView _view;
+    public WinformUiLoggerProvider(FluentLogView view) { _view = view; }
+    public ILogger CreateLogger(string category) => new WinformUiLogger(_view, category);
+    public void Dispose() { }
+}
+
+// Registration: logging.AddProvider(new WinformUiLoggerProvider(logView));
+```
+
+## Ledger or window
+
+| Need | Which one |
+| --- | --- |
+| Structured records with level, source and timestamp in aligned columns | FluentLogView |
+| Process output, build logs, unstructured character streams | FluentConsole |
+| Filter by level and keyword while scrolling stays smooth | FluentLogView |
+| Honour ANSI colour | FluentConsole |
+| Run for hours without growing, keep twenty thousand entries | FluentLogView (MaxEntries) |
+| A few thousand lines, and you mainly want what just printed | FluentConsole (MaxLines) |
+| Fold an exception stack behind the row and open it on demand | FluentLogView (ExceptionText) |
+| Select a span of characters, or export a table | FluentLogView |
+| `Console.SetOut` directly, or redirect StandardOutput | Both work; the window is less effort |
+
+In one line: `FluentLogView` is the ledger - it keeps everything and lets you look it up; `FluentConsole` is the window - it shows what just happened clearly. Both offer `AsTextWriter()` and `AsTraceListener()`, so the same output can feed them side by side.
+

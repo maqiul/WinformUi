@@ -1,6 +1,6 @@
 ﻿# 集合与数据控件参考
 
-本文档覆盖 WinformUi 中集合/数据展示相关的九个控件:`FluentListBox`、`FluentCheckedListBox`、`FluentListView`、`FluentTreeView`(含节点类 `FluentTreeNode`)、`FluentDataGridView`,以及双列互选的 `FluentTransfer`、页码导航条 `FluentPagination`、反射式属性编辑网格 `FluentPropertyGrid` 和垂直时间线 `FluentTimeline`(含条目类 `FluentTimelineItem`)。全部位于命名空间 `WinformUi.Controls`,随 `ApplicationThemeManager` 的主题自动换肤。属性、事件与默认值均以源码为准,示例片段可直接放入窗体或页面代码中(需自行引入 `System`、`System.Drawing`、`System.Windows.Forms`、`WinformUi.Controls`、`WinformUi.Theming` 等命名空间)。
+本文档覆盖 WinformUi 中集合/数据展示相关的十一个控件:`FluentListBox`、`FluentCheckedListBox`、`FluentListView`、`FluentTreeView`(含节点类 `FluentTreeNode`)、`FluentDataGridView`,以及双列互选的 `FluentTransfer`、页码导航条 `FluentPagination`、反射式属性编辑网格 `FluentPropertyGrid`、垂直时间线 `FluentTimeline`(含条目类 `FluentTimelineItem`)、日志台账 `FluentLogView`(含条目类 `FluentLogEntry`)和流式输出窗口 `FluentConsole`。全部位于命名空间 `WinformUi.Controls`,随 `ApplicationThemeManager` 的主题自动换肤。属性、事件与默认值均以源码为准,示例片段可直接放入窗体或页面代码中(需自行引入 `System`、`System.Drawing`、`System.Windows.Forms`、`WinformUi.Controls`、`WinformUi.Theming` 等命名空间)。
 
 ## FluentListBox
 
@@ -948,3 +948,316 @@ Controls.Add(compact);
 - 节点内图形按节点盒子换算字号绘制;Default 状态的软灰点在白卡片上靠 1 像素细描边兜底不会隐形,Current 的光晕环宽约 3 DIP 且随 DPI 缩放。
 - 文本三行的字号与颜色固定:Label 用 Caption、Header 用缓存表里的 13.5 磅加粗字体(约 18 DIP)、Description 用 Body;Label/Description 为空串时整行隐藏,不保留占位高度。
 - 超出控件高度的记录既不滚动也不绘制,要么开 AutoHeight,要么自己保证高度够。
+
+## FluentLogLevel
+
+条目严重级别,从静到响:`Trace`、`Debug`、`Info`、`Warn`、`Error`、`Fatal`。级别决定行首色条与整行墨色:`Trace`/`Debug` 走次要与安静色,`Info` 用正文色,`Warn` 用警示色,`Error`/`Fatal` 用严重色。
+
+## FluentLogLevels
+
+`[Flags]` 组合,给 `FluentLogView.VisibleLevels` 用:`None = 0`、`Trace = 1`、`Debug = 2`、`Info = 4`、`Warn = 8`、`Error = 16`、`Fatal = 32`、`All = Trace|Debug|Info|Warn|Error|Fatal`。
+
+## FluentLogSearchIn
+
+`[Flags]`,决定 `SearchText` 比对哪些字段:`Message = 1`、`Source = 2`、`All = Message|Source`。
+
+## FluentLogEntry
+
+台账里的一条记录。消息里的换行会占满对应的行,宿主不必先拆;`ExceptionText` 默认折在类型名后面,读者点开才展开。
+
+四个构造函数:`FluentLogEntry()`、`FluentLogEntry(string message)`、`FluentLogEntry(string message, FluentLogLevel level)`、`FluentLogEntry(string message, FluentLogLevel level, string source)`。无参构造把时间戳定为当前本地时间、级别定为 `Info`、消息与来源与异常文本置为空串。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Timestamp | DateTime | 构造时的本地时间 | 行首时间戳列的取值,格式由视图的 TimestampFormat 决定 |
+| Source | string | "" | 来源列;超过视图 SourceChars 的宽度会被截断并补点 |
+| Message | string | "" | 消息正文;内嵌换行按行铺开,每行同色同级别 |
+| Level | FluentLogLevel | Info | 决定色条与整行墨色 |
+| ExceptionText | string | "" | 堆栈文本;非空时行末出现折叠标记,展开后按缩进追加在消息之下 |
+| Expanded | bool | false | 堆栈是否展开;改这个属性不会自动重绘,请用 `FluentLogView.SetExpanded` |
+| Tag | object | null | 宿主自用的挂点,控件不读不写 |
+| ExceptionType | string | 只读 | ExceptionText 的第一行非空文本,即异常类型名;没有堆栈时为空串 |
+
+## FluentLogView
+
+日志台账:虚拟化、全自绘的条目列表。一行四段——级别色条、时间戳、来源、消息,等宽字符网格对齐;过滤后仍然只合成看得见的行,尾部跟随按真实滚动位置判定,选择精确到字符,复制出来的就是读者划到的那段。默认尺寸 560×300、等宽 9 磅、IBeam 指针、最小 160×60;默认属性 `MaxEntries`,默认事件 `EntryActivated`。
+
+条目住在环形缓冲里,进程跑多久都只留 `MaxEntries` 条。后台线程调用追加系列会自行封送到 UI 线程并合批,宿主既不用 Invoke,也不会每行吃一次重绘。
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| Entries | IEnumerable&lt;FluentLogEntry&gt; | 空台账 | 台账内容,旧到新。赋值即绑定语义:交给它一个 ObservableCollection,之后集合的增删改会通过变更通知重读重筛,不需要再叫任何一声。流式追加请用追加系列——它们只碰变化的那几行 |
+| MaxEntries | int | 5000 | 环形上限,低于 1 按 1 处理;超出即丢最旧 |
+| TrimmedCount | int | 0 | 只读。自填满或清空以来被上限丢掉的条目数 |
+| PendingCount | int | 0 | 只读。视图脱离底部期间到达的条目数,即未读角标上的数字 |
+| VisibleEntryCount | int | 0 | 只读。过滤后当前列出的条目数 |
+| RowCount | int | 0 | 只读。过滤并展开后当前列出的行数;多行消息与展开的堆栈都按行计 |
+| IsAutoScroll | bool | true | 是否咬住最新条目。向上滚开即脱离跟随,角标开始计数;滚回底部自动重新咬住。判定来自真实滚动位置,不是猜。置 true 会顺带滚到最新 |
+| VisibleLevels | FluentLogLevels | All | 列出哪些级别;其余级别被过滤掉,条目仍在台账里 |
+| SearchText | string | "" | 不区分大小写的子串,条目必须命中才列出;空串列出全部 |
+| SearchIn | FluentLogSearchIn | All | SearchText 比对的字段:消息、来源,或两者 |
+| ShowTimestamp | bool | true | 是否绘制时间戳列 |
+| TimestampFormat | string | "HH:mm:ss" | 时间戳列的 DateTime 格式串 |
+| ShowLevelTags | bool | true | 是否在来源与消息之间绘制 `[LEVEL]` 标签 |
+| ShowSource | bool | true | 是否绘制来源列 |
+| SourceChars | int | 12 | 来源列的字符宽度,超出的名字截断补点 |
+| ShowToolbar | bool | true | 是否显示行首上方的工具条:过滤框、级别多选、跟随开关、复制、清空、导出与计数 |
+| NewEntriesFormat | string | "{0} new" | 未读角标的格式串,{0} 是漏掉的条数;空串按 "{0}" 处理 |
+| SelectedText | string | 只读 | 高亮范围的文本,行按屏幕上的样子分隔;折叠标记不会进剪贴板 |
+| HasSelection | bool | 只读 | 是否存在非空高亮范围 |
+| ActiveEntry | FluentLogEntry | 只读 | 行当前锚定的条目,台账为空时为 null |
+
+### 事件
+
+| 事件 | 说明 |
+| --- | --- |
+| SelectionChanged | 高亮范围变化时触发,包括被清空 |
+| EntryActivated | 双击或回车激活指针/焦点所在条目时触发,携带条目;宿主可借此跳到源码 |
+| EntryAdded | 每次有条目进台账都触发,携带该条目 |
+| EntriesTrimmed | 上限丢掉条目时触发 |
+
+`SelectionChanged` 与 `EntriesTrimmed` 使用普通 `EventHandler`;`EntryActivated` 与 `EntryAdded` 使用 `FluentLogEntryEventArgs`,其唯一成员 `Entry`(FluentLogEntry)表示事件所指的条目,台账为空时可为 null。
+
+### 方法
+
+| 方法 | 说明 |
+| --- | --- |
+| `Trace/Debug/Info/Warn/Error/Fatal(string message)` | 按级别追加一条,来源为空 |
+| `Trace/Debug/Info/Warn/Error/Fatal(string message, string source)` | 按级别追加一条并盖来源 |
+| `Append(string message, FluentLogLevel level, string source)` | 追加一条指定级别与来源的记录 |
+| `Append(string message, string source, Exception exception)` | 追加一条错误并把异常的 ToString 作为堆栈附上,默认折叠在类型名后 |
+| `Append(FluentLogEntry entry)` | 追加一条现成条目 |
+| `AppendLines(IEnumerable<FluentLogEntry> entries)` | 一次追加多条,只重绘一次 |
+| `AppendLines(IEnumerable<string> messages, FluentLogLevel level)` | 一次追加多条同级别消息,只重绘一次 |
+| `AsTextWriter()` | 返回一个 TextWriter,可交给 `Console.SetOut` 或 `process.StandardOutput`;按 `\n` 拆行,半行等它的后半 |
+| `AsTextWriter(string source, FluentLogLevel level)` | 同上,但给每行盖来源与默认级别 |
+| `AsTraceListener()` | 返回一个挂到本台账的 `System.Diagnostics.TraceListener` |
+| `Clear()` | 清空台账并复位计数 |
+| `RefreshEntries()` | 重新合成全部列出的行。已在台账里的条目是拷贝进行里的,事后改了消息/级别/来源/展开状态要调它;只改展开用更便宜的 SetExpanded |
+| `ScrollToEnd()` | 滚到最新条目并恢复跟随 |
+| `ScrollToEntry(FluentLogEntry entry)` | 把条目的首行滚进视口并设为活动条目;只滚动,不改选择 |
+| `SetExpanded(FluentLogEntry entry, bool expanded)` | 展开或折叠某条的堆栈,并重绘受影响的行 |
+| `ClearSelection()` / `SelectAll()` | 清空高亮 / 高亮全部列出的行(等价 Ctrl+A) |
+| `CopySelected()` | 复制高亮文本;没有选择时返回 false。剪贴板被别的进程占住时同样返回 false,高亮保留,读者可以再试 |
+| `CopyAll()` | 复制整个列出视图:每行带上屏幕排布的列(时间戳、来源、标签、消息连同列间距),行之间用换行分隔;过滤生效,复制的是读者看到的,不是整本台账 |
+| `ExportTo(string path)` | 把列出的条目写成制表符分隔的四列(完整到毫秒的时间戳、级别名、来源、消息压成一行),堆栈按缩进附在所属条目下;文件为带 BOM 的 UTF-8;过滤同样生效 |
+
+### 示例
+
+```csharp
+var log = new FluentLogView { Size = new Size(620, 230) };
+log.Info("worker started", "host");
+log.Warn("queue depth above 40", "scheduler");
+log.Append("checkout rejected", FluentLogLevel.Error, "gateway");
+log.Append(new FluentLogEntry("the file handle was already closed", FluentLogLevel.Fatal, "io")
+{
+    ExceptionText = "System.IO.IOException: the handle is invalid\n   at Stream.Read()\n   at Worker.Pump()",
+    Timestamp = DateTime.Now
+});
+log.Debug("cache miss for key WO-2481", "cache");
+
+var state = new FluentLabel { Text = "Double-click a row to activate it", AutoSize = true };
+log.EntryActivated += (s, e) =>
+    state.Text = e.Entry == null ? "Double-click a row" : e.Entry.Level + " · " + e.Entry.Message;
+
+// 一次灌 50 行,只重绘一次;后台线程同样安全
+var feed = new FluentButton { Text = "Feed 50 lines", Size = new Size(140, 30) };
+feed.Click += (s, e) =>
+{
+    for (int i = 0; i < 50; i++)
+    {
+        log.Info("generated line " + i, "producer");
+    }
+};
+
+// 绑定宿主自己的集合:集合改动会自己流进视图
+log.Entries = viewModel.entries;   // ObservableCollection<FluentLogEntry>
+
+// 只要错误和致命,且消息里含 timeout
+log.VisibleLevels = FluentLogLevels.Error | FluentLogLevels.Fatal;
+log.SearchIn = FluentLogSearchIn.Message;
+log.SearchText = "timeout";
+```
+
+### 备注
+
+- 行按序列号寻址:每条条目带一个内部序号,多行消息与展开的堆栈按 `序号 + 行内序号` 排成一条有序行表。选择端点、展开状态、过滤与环形裁剪全部通过二分在这张表上定位,所以追加一行不等于重建整表。
+- 等宽字符网格:单元格宽度按字符 `M` 量得,行高取文本高加内边距与 17 DIP 的较大者。纯 ASCII 行标记为等宽行,字符↔像素是直接换算;含宽字符的行按实测宽度记账,横向滚动与选择同样精确。
+- 折叠标记 `>>` 紧跟消息末尾;行宽超出视口时标记缩成箭头并钉在右边缘(背后垫一块本色底),照样可点,横向滚过去仍能看到完整类型名。展开后标记变成 `<<`,同一个点击位置负责折回。
+- 工具条按重要性让位:宽度不够时先隐藏跟随开关,再隐藏级别多选,再隐藏清空;过滤框与负责把文本送出去的复制、导出留下。级别多选的选中摘要显示为「首个级别 +N」,而不是把名字截成 `TRA…`。
+- 未读角标只在脱离跟随时出现在右下角,回到底部即清零;`PendingCount` 给出同一个数。
+- 折叠的堆栈不进选择也不进复制:行末标记属于交互件,不属于日志文本。
+- 复制与导出走的是列出视图,所以过滤掉的内容不会被悄悄带出去;要整本台账请自己遍历 `Entries`。
+- 控件是文档角色(Document)的自绘面,对读屏器申报「只读 + 可选」;键盘可 Tab 聚焦,方向键与 PageUp/PageDown/Home/End 移动活动条目(按住 Shift 同时扩选),左右键横向滚动 32 DIP,回车激活,Esc 清空选择,Ctrl+A 全选,Ctrl+C 复制选择。
+
+## FluentConsole
+
+流式输出窗口:接进程输出、无结构日志、构建控制台。逐行按级别着色,并认得文本里自带的 ANSI 颜色。它派生自 `FluentRichTextBox`,构造即只读、关闭 URL 检测、关闭自动换行、等宽 9 磅、默认尺寸 560×260;默认属性 `MaxLines`,默认事件 `LineWritten`;编辑与选择相关的属性沿用基类。
+
+代价说清楚:字符都落在同一个文档里,几千行很舒服,十万行就重。要「留两万条、按级别过滤、选一段复制」,用 `FluentLogView`——它只合成看得见的行。
+
+### FluentAnsiRendering
+
+| 成员 | 说明 |
+| --- | --- |
+| Off | 把转义字符当普通文本原样打印 |
+| Strip | 去掉转义序列,保留控制台自己的级别配色 |
+| Parse | 按序列着色(默认) |
+
+### 属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| IsAutoScroll | bool | true | 是否把最新一行留在屏上。向上滚开即脱离,回到底部重新咬住 |
+| MaxLines | int | 2000 | 行数上限,超出即从头部成批裁掉;0 表示全留 |
+| ShowTimestamp | bool | false | 每行前加时间戳 |
+| TimestampFormat | string | "HH:mm:ss" | 时间戳格式串 |
+| AnsiRendering | FluentAnsiRendering | Parse | 对 ANSI 转义序列的处理方式 |
+| Level | FluentLogLevel | Info | 不带级别的输出用哪个级别着色 |
+| AutoDetectLevel | bool | false | 按行首单词判定级别,让本来就写着 INFO/WARN/ERROR/EXCEPTION 的输出不用重报 |
+| LineCount | int | 只读 | 当前行数,未写完的那半行也计入 |
+
+### 事件
+
+| 事件 | 说明 |
+| --- | --- |
+| LineWritten | 每写完一行触发一次,携带去掉转义序列后的行文本与判定出的级别 |
+
+`FluentConsoleLineEventArgs` 有两个只读成员:`Text`(string)与 `Level`(FluentLogLevel)。
+
+### 方法
+
+| 方法 | 说明 |
+| --- | --- |
+| `Write(string text)` | 追加文本;文本里的换行负责收尾,没有换行的部分留在当前行上继续接 |
+| `Write(string text, FluentLogLevel level)` | 按指定级别追加,按换行拆成多行 |
+| `WriteLine(string text)` / `WriteLine(FluentLogLevel level, string text)` | 追加一行 |
+| `Newline()` | 收尾当前未完成的行,用于流式提示符后另起一行 |
+| `ScrollToEnd()` | 滚到最新一行 |
+| `Clear()` | 清空窗口与计数 |
+| `CopyAll()` | 复制窗口当前持有的全部内容 |
+| `AsTextWriter()` | 返回一个 TextWriter,可交给 `Console.SetOut` 或 `process.StandardOutput`;没写完的行照样出现 |
+| `AsTraceListener()` | 返回一个挂到本窗口的 `System.Diagnostics.TraceListener` |
+
+### 示例
+
+```csharp
+var console = new FluentConsole { Size = new Size(620, 180) };
+console.Write("build started\n", FluentLogLevel.Info);
+console.Write("\x1b[32m  restored 4 projects\x1b[0m in 1.4s\n");
+console.Write("\x1b[38;5;208m  warning CS0618: obsolete member\x1b[0m\n");
+console.Write("\x1b[1;31m  error CS1002: } expected\x1b[0m\n");
+console.WriteLine(FluentLogLevel.Info, "exit code 1");
+
+var count = new FluentLabel { Text = "Lines: " + console.LineCount, AutoSize = true };
+console.LineWritten += (s, e) => count.Text = "Lines: " + console.LineCount;
+
+// 直接接管进程输出
+var proc = Process.Start(psi);
+proc.OutputDataReceived += (s, e) => { if (e.Data != null) console.WriteLine(e.Data); };
+proc.BeginOutputReadLine();
+
+// 或者接管 Console
+Console.SetOut(console.AsTextWriter());
+```
+
+### 备注
+
+- ANSI 支持 SGR 基础 16 色(前景 30–37、背景 40–47,亮色 90–97 与 100–107)、`38;5;n`/`48;5;n` 的 6×6×6 色立方与灰阶(232–255 从 8 起步、每级 +10;越界索引按 16 取模回绕)、`38;2;r;g;b`/`48;2;r;g;b` 真彩、`1`/`22` 加粗、`39`/`49` 复位前景/背景、`0` 全复位。参数无法解析时按 0 处理。OSC 序列(`ESC ]` 到 BEL 或 `ESC \`)整段吞掉,裸的 `ESC X` 成对吞掉,`\r` 丢弃——进度行不会堆出一屏控制字符。未知序列同样吃掉,不会落下方块。
+- 文本里没有任何转义时,这条路径零开销:解析器只产出一个无样式段,颜色仍走级别墨色。
+- 只有 ANSI 真的指定了背景色时,才把背景烘进文档;没有背景色的行不带背景,跟着面板走——悬停、聚焦、换主题都不会在文字底下留下一块旧底色。
+- 颜色是写进文档的,不是绘制时查的,所以主题切换会重放整个窗口:按记录的原样(含转义序列)重算级别与配色,时间戳沿用行原来的时刻,`LineWritten` 不在重放中重复触发。上限裁掉的行同样从记录里删掉,重放不会把裁掉的旧行又请回来。
+- 头部裁剪按批走:每次到达一行就删一行会让整篇文档反复搬家,所以攒够一批(至少 16 行或上限的八分之一)再一刀切掉。
+- 后台线程调用 Write 系列会自行封送到 UI 线程;控件句柄还没建时,先到的文本暂存在内部缓冲里,首次显示时补写进去,启动阶段的第一行不会丢。
+- `MaxLines` 为 0 时全留,此时长文档的编辑代价由宿主自己承担。
+
+## 日志接入的三条通道
+
+三条路都不引外部包,可以混用。
+
+### 一:公开 API 与集合
+
+控件从不主动读任何外部源。要么直接调 `Info/Warn/Error/Fatal/Debug/Trace`、`Append`、`AppendLines`,要么把宿主自己的集合交给 `FluentLogView.Entries`——集合实现 `INotifyCollectionChanged` 时,后续改动会自动流进视图并重新过滤。配合 `EntryAdded` 可以在每条落地时同步写文件、更新状态栏。
+
+### 二:FluentLogTextWriter
+
+`AsTextWriter()` 返回的 `TextWriter`,给 `Console.SetOut(...)` 或 `process.StandardOutput`。
+
+| 成员 | 说明 |
+| --- | --- |
+| Encoding | 固定报告 UTF-8 |
+| Level | 没有声明级别的行用哪个级别 |
+| AutoDetectLevel | 是否由行首单词判定级别 |
+| Source | 盖在每行上的来源,给带来源列的视图用 |
+| `Write(string)` / `Write(char)` / `WriteLine()` / `WriteLine(string)` | 按 `\n` 拆行交付;半行扣在缓冲里等它的后半 |
+| `Flush()` | 交出一个始终没等到换行的行——提示符正是靠它才显示出来 |
+
+级别判定会跳过行首的方括号、破折号与空格,所以 `[ERROR]`、`- Error -`、`WARN disk is almost full` 都能归位;认不出就用回退级别。
+
+### 三:FluentLogTraceListener
+
+`System.Diagnostics.TraceListener` 的直接子类,`net46` 起可用,不需要任何扩展包。三个构造分别接 `FluentLogView`、`FluentConsole`,或一个 `Action<string, FluentLogLevel>` 回调;公开属性同样是 `Level`、`AutoDetectLevel`、`Source`。
+
+`TraceEvent`、`TraceData`(单参与多参)、`Fail` 都被覆写,因此 `Trace.TraceWarning(...)`、`Trace.TraceError(...)` 这类结构化调用保留自己声明的级别,而不是被格式串抹平。`TraceEventType` 到级别的映射:`Critical` → Fatal、`Error` → Error、`Warning` → Warn、`Information` → Info、`Verbose` → Debug,其余为 Trace;`Write`/`WriteLine` 这类没有事件类型的调用仍走 `Level` 与 `AutoDetectLevel`;`Fail` 把断言失败按 Error 落账,带说明时用 ` | ` 拼在正文之后。
+
+```csharp
+var view = new FluentLogView();
+var listener = new FluentLogTraceListener(view) { AutoDetectLevel = true };
+Trace.Listeners.Add(listener);
+Trace.WriteLine("WARN disk is almost full");
+```
+
+### 需要 Microsoft.Extensions.Logging 时
+
+库本身不引这个包:一旦引入,`net46` 到 `net10.0-windows` 九套目标框架的依赖树都会被它污染。真要用,在宿主工程里写一个适配器就够了——它只依赖你已经引用的控件库:
+
+```csharp
+internal sealed class WinformUiLogger : ILogger
+{
+    private readonly FluentLogView _view;
+    private readonly string _category;
+
+    public WinformUiLogger(FluentLogView view, string category) { _view = view; _category = category; }
+    public IDisposable BeginScope<TState>(TState state) => null;
+    public bool IsEnabled(LogLevel level) => true;
+
+    public void Log<TState>(LogLevel level, EventId id, TState state, Exception error,
+        Func<TState, Exception, string> formatter)
+    {
+        if (!IsEnabled(level)) return;
+        var severity = level <= LogLevel.Warning ? FluentLogLevel.Info : FluentLogLevel.Error;
+        if (level == LogLevel.Warning) severity = FluentLogLevel.Warn;
+        if (level == LogLevel.Debug || level == LogLevel.Trace) severity = FluentLogLevel.Debug;
+        _view.Append(formatter(state, error), severity, _category);
+        if (error != null) _view.Append(string.Empty, _category, error);
+    }
+}
+
+internal sealed class WinformUiLoggerProvider : ILoggerProvider
+{
+    private readonly FluentLogView _view;
+    public WinformUiLoggerProvider(FluentLogView view) { _view = view; }
+    public ILogger CreateLogger(string category) => new WinformUiLogger(_view, category);
+    public void Dispose() { }
+}
+
+// 注册:logging.AddProvider(new WinformUiLoggerProvider(logView));
+```
+
+## 台账还是窗口
+
+| 需求 | 用哪个 |
+| --- | --- |
+| 结构化记录:级别、来源、时间戳分列对齐 | FluentLogView |
+| 进程输出、构建日志、无结构的字符流 | FluentConsole |
+| 要按级别与关键字过滤,过滤后仍要流畅滚动 | FluentLogView |
+| 要认 ANSI 颜色 | FluentConsole |
+| 挂几个小时不涨内存,留两万条 | FluentLogView(MaxEntries) |
+| 几千行以内、只想看刚打印了什么 | FluentConsole(MaxLines) |
+| 异常堆栈折在行末,点开再看 | FluentLogView(ExceptionText) |
+| 选一段字符复制、导出成表 | FluentLogView |
+| 直接 `Console.SetOut` 或重定向 StandardOutput | 两者都行,窗口更省事 |
+
+一句话:`FluentLogView` 是台账,负责留得住、查得到;`FluentConsole` 是窗口,负责看得清刚发生了什么。两者都提供 `AsTextWriter()` 与 `AsTraceListener()`,同一份输出可以并行喂给它们。

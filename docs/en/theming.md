@@ -209,6 +209,7 @@ every control a `FluentAccessibleObject` (in `WinformUi.Controls`) that reports 
 | --- | --- | --- |
 | FluentListBox / FluentCheckedListBox / FluentDropDownList | List | — |
 | FluentListView / FluentGridView | Table | — |
+| FluentLogView | Document | Read-only; Selectable while entries are listed |
 | FluentTreeView / FluentTreeGrid / FluentNavigationView | Outline | — |
 | FluentComboBox / FluentCheckComboBox / the date and time pickers | ComboBox | Expanded while dropped down |
 | FluentTabControl / FluentTabView / FluentRibbon / FluentPagination | PageTabList | — |

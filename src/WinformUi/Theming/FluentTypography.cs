@@ -16,9 +16,12 @@ namespace WinformUi.Theming
         public const string FallbackFamily = "Segoe UI";
         public const string IconFamily = "Segoe Fluent Icons";
         public const string IconFallbackFamily = "Segoe MDL2 Assets";
+        public const string MonoFamily = "Cascadia Mono";
+        public const string MonoFallbackFamily = "Consolas";
 
         private static string _resolvedFamily;
         private static string _resolvedIconFamily;
+        private static string _resolvedMonoFamily;
         // Fonts are handed out from one process-wide table, and controls can legitimately live on
         // more than one UI thread, so the lookups and the inserts below run under this gate.
         private static readonly Dictionary<string, Font> Cache = new Dictionary<string, Font>();
@@ -60,6 +63,25 @@ namespace WinformUi.Theming
             }
         }
 
+        /// <summary>
+        /// Face used for the columns of a log or a code listing, where a row has to line up one
+        /// character at a time. Cascadia Mono ships with Windows Terminal and the newer Windows
+        /// builds; Consolas is on every one this library targets, and Courier New is the last resort.
+        /// </summary>
+        public static string ResolvedMonoFamily
+        {
+            get
+            {
+                if (_resolvedMonoFamily == null)
+                {
+                    _resolvedMonoFamily = IsFontInstalled(MonoFamily) ? MonoFamily
+                        : IsFontInstalled(MonoFallbackFamily) ? MonoFallbackFamily : "Courier New";
+                }
+
+                return _resolvedMonoFamily;
+            }
+        }
+
         public static Font Caption => Get("Caption", 9f, FontStyle.Regular);          // 12 DIP
         public static Font Body => Get("Body", 10.5f, FontStyle.Regular);              // 14 DIP
         public static Font BodyStrong => Get("BodyStrong", 10.5f, FontStyle.Bold);
@@ -86,6 +108,12 @@ namespace WinformUi.Theming
         {
             System.Drawing.FontFamily family = FluentIconFonts.FilledFamily;
             return family != null ? GetPrivate("IconFilled_", sizePt, family) : Icon(sizePt);
+        }
+
+        /// <summary>Monospaced face for logs, terminals and any column that has to line up per character.</summary>
+        public static Font Mono(float sizePt = 9f)
+        {
+            return Get("Mono", sizePt, FontStyle.Regular, ResolvedMonoFamily);
         }
 
         private static Font GetPrivate(string keyPrefix, float sizePt, System.Drawing.FontFamily family)

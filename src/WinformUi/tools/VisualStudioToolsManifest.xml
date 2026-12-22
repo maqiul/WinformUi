@@ -55,6 +55,8 @@
       <Item Type="WinformUi.Controls.FluentColorPicker" />
     </ToolboxItems>
     <ToolboxItems UIFramework="WinForms" VSCategory="WinformUi 集合">
+      <Item Type="WinformUi.Controls.FluentLogView" />
+      <Item Type="WinformUi.Controls.FluentConsole" />
       <Item Type="WinformUi.Controls.FluentListBox" />
       <Item Type="WinformUi.Controls.FluentCheckedListBox" />
       <Item Type="WinformUi.Controls.FluentListView" />

@@ -153,6 +153,69 @@ namespace WinformUi.Gallery
                 AutoSize = true,
                 MaximumSize = new Size(220, 0)
             }));
+
+            AddSection("Log view");
+            AddDescription("Structured ledger: level bar, timestamp, source and message on one monospaced row. Filters stay virtualized, the tail follows until you scroll up, and the ceiling keeps a long run from growing.");
+            var logRow = AddRow();
+            var log = new FluentLogView { Size = new Size(620, 230), Margin = new Padding(0, 0, 16, 8) };
+            log.Info("worker started", "host");
+            log.Warn("queue depth above 40", "scheduler");
+            log.Append("checkout rejected", FluentLogLevel.Error, "gateway");
+            log.Append(new FluentLogEntry("the file handle was already closed", FluentLogLevel.Fatal, "io")
+            {
+                ExceptionText = "System.IO.IOException: the handle is invalid\n   at Stream.Read()\n   at Worker.Pump()",
+                Timestamp = DateTime.Now
+            });
+            log.Debug("cache miss for key WO-2481", "cache");
+            var logState = WithMargin(new FluentLabel { Text = "Double-click a row to activate it", AutoSize = true, MaximumSize = new Size(200, 0) });
+            log.EntryActivated += (s, e) => logState.Text = e.Entry == null ? "Double-click a row" : e.Entry.Level + " · " + e.Entry.Message;
+            logRow.Controls.Add(WithMargin(log, 16));
+            logRow.Controls.Add(logState);
+
+            var logButtons = AddRow();
+            var feed = new FluentButton { Text = "Feed 50 lines", AutoSize = false, Size = new Size(140, 30), Margin = new Padding(0, 0, 12, 8) };
+            int fed = 0;
+            feed.Click += (s, e) =>
+            {
+                for (int i = 0; i < 50; i++)
+                {
+                    log.Info("generated line " + (++fed), "producer");
+                }
+            };
+
+            var followState = new FluentLabel { Text = "Following: " + log.IsAutoScroll, AutoSize = true, Margin = new Padding(0, 6, 12, 8) };
+            var pin = new FluentButton { Text = "Follow the tail", AutoSize = false, Size = new Size(140, 30), Margin = new Padding(0, 0, 12, 8) };
+            pin.Click += (s, e) =>
+            {
+                log.IsAutoScroll = true;
+                followState.Text = "Following: " + log.IsAutoScroll + " · unread " + log.PendingCount;
+            };
+
+            var copy = new FluentButton { Text = "Copy all", AutoSize = false, Size = new Size(110, 30) };
+            copy.Click += (s, e) => copy.Text = log.CopyAll() ? "Copied" : "Nothing";
+            logButtons.Controls.Add(feed);
+            logButtons.Controls.Add(pin);
+            logButtons.Controls.Add(copy);
+            logButtons.Controls.Add(followState);
+
+            AddSection("Console");
+            AddDescription("Streaming pane for process output: colour comes from the level or from ANSI escapes in the text itself. It is the window, the ledger above is the book — past a few thousand lines keep the window short.");
+            var consoleRow = AddRow();
+            var console = new FluentConsole { Size = new Size(620, 180), Margin = new Padding(0, 0, 16, 8) };
+            console.Write("build started\n", FluentLogLevel.Info);
+            console.Write("\x1b[32m  restored 4 projects\x1b[0m in 1.4s\n");
+            console.Write("\x1b[38;5;208m  warning CS0618: obsolete member\x1b[0m\n");
+            console.Write("\x1b[1;31m  error CS1002: } expected\x1b[0m\n");
+            console.WriteLine(FluentLogLevel.Info, "exit code 1");
+            var consoleOut = WithMargin(new FluentLabel { Text = "Lines: " + console.LineCount, AutoSize = true });
+            console.LineWritten += (s, e) => consoleOut.Text = "Lines: " + console.LineCount;
+            var ansi = new FluentButton { Text = "Write coloured text", AutoSize = false, Size = new Size(160, 30), Margin = new Padding(0, 0, 12, 8) };
+            int step = 0;
+            ansi.Click += (s, e) => console.Write("\x1b[38;2;17;168;205mstep " + (++step)
+                + "\x1b[0m \x1b[4mcopied\x1b[0m from the stream\n");
+            consoleRow.Controls.Add(WithMargin(console, 16));
+            consoleRow.Controls.Add(consoleOut);
+            consoleRow.Controls.Add(ansi);
         }
     }
 
