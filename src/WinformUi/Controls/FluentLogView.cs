@@ -2545,9 +2545,20 @@ namespace WinformUi.Controls
                 PaintBadge(g, p, surface);
             }
 
-            if (Focused && ShowFocusCues)
+            if (Focused && ShowFocusCues && _activeSequence >= 0)
             {
-                FluentGraphics.DrawFocusVisual(g, new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f), 0f, p);
+                // A ring around the whole control would enclose the toolbar too, which reads as the
+                // panel itself being selected. The list and the tree mark the row they are on; so here.
+                int active = RowIndexOf(_activeSequence, 0);
+                if (active >= from && active <= to)
+                {
+                    int y = RowsTop + active * _rowHeight - _offsetY;
+                    // The ring starts after the severity bar, which is what tells the row apart at a
+                    // glance; a ring laid over it would hide the one thing the row is being read for.
+                    int left = Scale(LevelBarWidth) + 1;
+                    FluentGraphics.DrawFocusVisual(g, new RectangleF(left, y + 2, Width - left - 2, _rowHeight - 4),
+                        FluentGraphics.ControlCornerRadius, p);
+                }
             }
 
             // GDI writes a zero alpha wherever it lays a glyph, which a translucent backdrop reads as
