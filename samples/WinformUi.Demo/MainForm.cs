@@ -282,6 +282,7 @@ namespace WinformUi.Demo
             AddNavPageItem("反馈与通知", SymbolRegular.Alert24, typeof(FeedbackPage));
             AddNavPageItem("对话框与菜单", SymbolRegular.Document24, typeof(DialogPage));
             AddNavPageItem("代码与滚动", SymbolRegular.Code24, typeof(CodePage));
+            AddNavPageItem("日志与终端", SymbolRegular.Notepad24, typeof(LogPage));
             fluentNavigationView1.FooterMenuItems.Add(new NavigationViewItem("设置", SymbolRegular.Settings24, typeof(SettingsPage)));
             fluentNavigationView1.SelectionChanged += (s, e) =>
             {
@@ -1144,6 +1145,239 @@ namespace WinformUi.Demo
             var hbar = new FluentScrollBar { Orientation = Orientation.Horizontal, Size = new Size(300, 14), Maximum = 100, LargeChange = 20, Margin = new Padding(0, 50, 0, 0) };
             row4.Controls.Add(hbar);
             row4.Controls.Add(Note("← 水平条"));
+        }
+    }
+
+    internal sealed class LogPage : DemoPage
+    {
+        private readonly Random _rng = new Random(20261223);
+        private readonly Timer _ticker = new Timer { Interval = 700 };
+
+        public LogPage()
+            : base("日志与终端", "FluentLogView 结构化台账与 FluentConsole 流式输出:级别色条、虚拟滚动、拖选复制、ANSI 着色。")
+        {
+            var s1 = AddSection("FluentLogView", "用鼠标在文字上拖选,或点工具条上的按钮:焦点框只圈住当前活动行,不会把整块面板连工具条一起框住。");
+            var row1 = s1.AddRow();
+            var log = new FluentLogView
+            {
+                Size = new Size(812, 264),
+                Margin = new Padding(0, 0, 0, 10),
+                MaxEntries = 2000
+            };
+            log.Info("worker started", "host");
+            log.Warn("queue depth above 40", "scheduler");
+            log.Error("checkout rejected", "gateway");
+            log.Append(new FluentLogEntry("the file handle was already closed", FluentLogLevel.Fatal, "io")
+            {
+                ExceptionText = "System.IO.IOException: the handle is invalid\r\n   at Stream.Read()\r\n   at Worker.Pump()",
+                Timestamp = DateTime.Now
+            });
+            log.Debug("cache miss for key WO-2481", "cache");
+            row1.Controls.Add(log);
+
+            var row2 = s1.AddRow();
+            var state = new FluentLabel { Text = "双击一行把它的异常展开", AutoSize = true, Margin = new Padding(0, 6, 18, 0) };
+            var picked = new FluentLabel { Text = "选中 0 字", AutoSize = true, Margin = new Padding(0, 6, 18, 0) };
+            var counts = new FluentLabel { Text = "共 5 条", AutoSize = true, Margin = new Padding(0, 6, 0, 0) };
+            log.EntryActivated += (s, e) =>
+            {
+                state.Text = e.Entry == null
+                    ? "双击一行把它的异常展开"
+                    : "活动行: " + e.Entry.Level + " · " + e.Entry.Message;
+            };
+            log.SelectionChanged += (s, e) => picked.Text = "选中 " + log.SelectedText.Length + " 字";
+            row2.Controls.Add(state);
+            row2.Controls.Add(picked);
+            row2.Controls.Add(counts);
+
+            var row3 = s1.AddRow();
+            int fed = 5;
+            var feed = new FluentButton { Text = "灌 3000 行", Size = new Size(120, 32), Margin = new Padding(0, 8, 10, 0) };
+            feed.Click += (s, e) =>
+            {
+                var batch = new List<FluentLogEntry>();
+                for (int i = 0; i < 3000; i++)
+                {
+                    batch.Add(new FluentLogEntry("generated line " + (++fed) + " · payload " + _rng.Next(1000, 9999),
+                        PickLevel(_rng), "producer"));
+                }
+
+                log.AppendLines(batch);
+                counts.Text = "共 " + log.Entries.Count + " 条 · 裁掉 " + log.TrimmedCount + " 条";
+            };
+            var follow = new FluentButton { Text = "回到尾部", Size = new Size(120, 32), Margin = new Padding(0, 8, 10, 0) };
+            follow.Click += (s, e) =>
+            {
+                log.IsAutoScroll = true;
+                state.Text = "已跟随尾部,未读 " + log.PendingCount + " 条";
+            };
+            var live = new FluentCheckBox { Text = "持续输出", AutoSize = true, Margin = new Padding(6, 12, 20, 0) };
+            _ticker.Tick += (s, e) => log.Append("tick " + DateTime.Now.ToString("HH:mm:ss"), PickLevel(_rng), "clock");
+            live.CheckedChanged += (s, e) =>
+            {
+                if (live.Checked)
+                {
+                    _ticker.Start();
+                }
+                else
+                {
+                    _ticker.Stop();
+                }
+            };
+            var warnOnly = new FluentCheckBox { Text = "只看 Warn 以上", AutoSize = true, Margin = new Padding(6, 12, 20, 0) };
+            warnOnly.CheckedChanged += (s, e) => log.VisibleLevels = warnOnly.Checked
+                ? FluentLogLevels.Warn | FluentLogLevels.Error | FluentLogLevels.Fatal
+                : FluentLogLevels.All;
+            row3.Controls.Add(feed);
+            row3.Controls.Add(follow);
+            row3.Controls.Add(live);
+            row3.Controls.Add(warnOnly);
+
+            var row4 = s1.AddRow();
+            var copy = new FluentButton { Text = "复制全部", Size = new Size(120, 32), Margin = new Padding(0, 0, 10, 0) };
+            copy.Click += (s, e) => copy.Text = log.CopyAll() ? "已复制" : "没有内容";
+            var export = new FluentButton { Text = "导出到临时文件", Size = new Size(150, 32), Margin = new Padding(0, 0, 10, 0) };
+            export.Click += (s, e) =>
+            {
+                string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "winformui-demo.log");
+                log.ExportTo(path);
+                FluentToast.Show("已导出", path, InfoBarSeverity.Success);
+            };
+            var clear = new FluentButton { Text = "清空", Size = new Size(90, 32) };
+            clear.Click += (s, e) => log.Clear();
+            row4.Controls.Add(copy);
+            row4.Controls.Add(export);
+            row4.Controls.Add(clear);
+            row4.Controls.Add(Note("滚离底部后不再自动跟随,未读条数显示在工具条上。"));
+
+            var s2 = AddSection("文案与配色", "工具条文案没手工设置时跟随界面语言;级别色条整套可覆盖,深浅两套各给一个色。");
+            var row5 = s2.AddRow();
+            var english = new FluentCheckBox { Text = "工具条切成英文", AutoSize = true, Margin = new Padding(6, 0, 22, 0) };
+            english.CheckedChanged += (s, e) =>
+            {
+                log.FilterHint = english.Checked ? "filter" : null;
+                log.LevelsHint = english.Checked ? "levels" : null;
+                log.CopyText = english.Checked ? "Copy" : null;
+                log.ClearText = english.Checked ? "Clear" : null;
+                log.ExportText = english.Checked ? "Export" : null;
+            };
+            var recolour = new FluentCheckBox { Text = "Warn / Error 换配色", AutoSize = true, Margin = new Padding(6, 0, 22, 0) };
+            recolour.CheckedChanged += (s, e) =>
+            {
+                log.LevelColors.Clear();
+                if (recolour.Checked)
+                {
+                    log.LevelColors.Add(new FluentLogLevelColor(FluentLogLevel.Warn,
+                        Color.FromArgb(0xC7, 0x6F, 0x00), Color.FromArgb(0xF9, 0xA6, 0x3B)));
+                    log.LevelColors.Add(new FluentLogLevelColor(FluentLogLevel.Error,
+                        Color.FromArgb(0x6B, 0x2F, 0x8A), Color.FromArgb(0xB3, 0x8C, 0xD9)));
+                }
+            };
+            var columns = new FluentCheckBox { Text = "隐藏时间戳与来源", AutoSize = true, Margin = new Padding(6, 0, 0, 0) };
+            columns.CheckedChanged += (s, e) =>
+            {
+                log.ShowTimestamp = !columns.Checked;
+                log.ShowSource = !columns.Checked;
+            };
+            row5.Controls.Add(english);
+            row5.Controls.Add(recolour);
+            row5.Controls.Add(columns);
+
+            var s3 = AddSection("FluentConsole", "行是一条条流进来的:ANSI 转义可解析成颜色、剥掉只留本色,或原样打印。");
+            var row6 = s3.AddRow();
+            var console = new FluentConsole { Size = new Size(812, 186), Margin = new Padding(0, 0, 0, 10) };
+            console.Write("build started\n", FluentLogLevel.Info);
+            console.Write("\x1b[32m  restored 4 projects\x1b[0m in 1.4s\n");
+            console.Write("\x1b[38;5;208m  warning CS0618: obsolete member\x1b[0m\n");
+            console.Write("\x1b[1;31m  error CS1002: } expected\x1b[0m\n");
+            var lines = new FluentLabel { Text = "行数 4", AutoSize = true, Margin = new Padding(0, 12, 18, 0) };
+            console.LineWritten += (s, e) => lines.Text = "行数 " + console.LineCount + " · 末行 " + e.Level;
+            row6.Controls.Add(console);
+            var ansi = new FluentButton { Text = "写一段彩色输出", Size = new Size(150, 32), Margin = new Padding(0, 0, 10, 8) };
+            int step = 0;
+            ansi.Click += (s, e) => console.Write("\x1b[38;2;17;168;205mstep " + (++step)
+                + "\x1b[0m \x1b[4mcopied\x1b[0m from the stream\n");
+            var mode = new FluentButton { Text = "ANSI: 解析", Size = new Size(150, 32), Margin = new Padding(0, 0, 10, 8) };
+            mode.Click += (s, e) =>
+            {
+                console.AnsiRendering = console.AnsiRendering == FluentAnsiRendering.Parse
+                    ? FluentAnsiRendering.Strip
+                    : console.AnsiRendering == FluentAnsiRendering.Strip ? FluentAnsiRendering.Off : FluentAnsiRendering.Parse;
+                mode.Text = console.AnsiRendering == FluentAnsiRendering.Parse ? "ANSI: 解析"
+                    : console.AnsiRendering == FluentAnsiRendering.Strip ? "ANSI: 剥除" : "ANSI: 原样";
+                console.Clear();
+                console.Write("\x1b[32mgreen\x1b[0m · \x1b[1;31mbold red\x1b[0m · \x1b[4munderlined\x1b[0m\n");
+            };
+            row6.Controls.Add(ansi);
+            row6.Controls.Add(mode);
+            row6.Controls.Add(lines);
+
+            var s4 = AddSection("接到现成的日志出口", "AsTextWriter 接任意往 TextWriter 里写的代码,AsTraceListener 接 System.Diagnostics.Trace。");
+            var row7 = s4.AddRow();
+            var viaWriter = new FluentButton { Text = "经 TextWriter 写 50 行", Size = new Size(200, 32), Margin = new Padding(0, 0, 12, 0) };
+            int written = 0;
+            viaWriter.Click += (s, e) =>
+            {
+                var writer = log.AsTextWriter("writer", FluentLogLevel.Info);
+                for (int i = 0; i < 50; i++)
+                {
+                    writer.WriteLine("batch line " + (++written));
+                }
+
+                writer.Flush();
+                counts.Text = "共 " + log.Entries.Count + " 条 · 裁掉 " + log.TrimmedCount + " 条";
+            };
+            var viaTrace = new FluentButton { Text = "经 Trace 写一条", Size = new Size(160, 32), Margin = new Padding(0, 0, 12, 0) };
+            bool hooked = false;
+            viaTrace.Click += (s, e) =>
+            {
+                if (!hooked)
+                {
+                    hooked = true;
+                    System.Diagnostics.Trace.Listeners.Add(log.AsTraceListener());
+                }
+
+                System.Diagnostics.Trace.WriteLine("from System.Diagnostics.Trace " + DateTime.Now.ToString("HH:mm:ss"));
+            };
+            row7.Controls.Add(viaWriter);
+            row7.Controls.Add(viaTrace);
+            row7.Controls.Add(Note("桥接不引外部包,宿主侧 15 行适配器就够。"));
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _ticker.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+
+        private static FluentLogLevel PickLevel(Random rng)
+        {
+            int roll = rng.Next(100);
+            if (roll < 55)
+            {
+                return FluentLogLevel.Info;
+            }
+
+            if (roll < 78)
+            {
+                return FluentLogLevel.Debug;
+            }
+
+            if (roll < 90)
+            {
+                return FluentLogLevel.Warn;
+            }
+
+            if (roll < 98)
+            {
+                return FluentLogLevel.Error;
+            }
+
+            return FluentLogLevel.Trace;
         }
     }
 

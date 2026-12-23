@@ -1268,6 +1268,7 @@ Generated code carries only what was actually changed: `LevelColors` serializes 
 - Colours are written into the document rather than looked up at paint time, so a theme change replays the whole window: levels and colours are recomputed from the records as they arrived (escapes included), timestamps keep the moment of the original line and `LineWritten` does not fire again during the replay. Lines the ceiling cut are removed from the records too, so the replay cannot resurrect them.
 - Head trimming runs in batches: cutting one line per arrival would keep shuffling the whole document, so the overflow accumulates and one pass removes it (at least 16 lines, or one eighth of the ceiling, whichever is larger).
 - Calls to the Write family from a background thread marshal themselves onto the UI thread; while the control has no handle yet, early text is parked in an internal buffer and written when the pane first appears, so the first line of a startup sequence is not lost.
+- `ScrollToEnd()` goes through `RichTextBox.ScrollToCaret()`, and the rich edit on .NET Framework answers `E_FAIL` with a `COMException` while its document is still being laid out. Scrolling is cosmetic and the next write scrolls again, so that failure is swallowed where it happens - a view that refused to scroll should not drag the host into an unhandled exception.
 - With `MaxLines` set to 0 everything is kept, and the editing cost of a long document becomes the host's own.
 
 ## Three ways to feed the log

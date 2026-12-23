@@ -243,6 +243,14 @@ Gallery 左侧导航覆盖全部控件分类,Settings 页可切换浅色 / 深�
 
 ## 版本说明
 
+### 1.12.1
+
+外部报告里的一处焦点缺陷修掉了，另加一处滚动兜底；示例工程补上日志页。
+
+- **焦点框落在活动行上**：`FluentLogView` 原先把焦点框描在整个控件外圈，用鼠标拖选文字时工具条也被一起圈进「被选中」的样子。现在与 `FluentListBox`、`FluentTreeView` 同一套画法——只描当前活动行，从级别色条之后起画以免盖住色条，活动行滚出视口就不画（不出现指不到行的框）。判据仍是 `ShowFocusCues`，即框架报告的键盘提示状态；实测它并不对应焦点来源，鼠标点进来后照样可能为真，所以没有另加「仅键盘」标记。未获焦时活动行是一条淡底色，获焦后换成焦点框，行始终有标记。
+- **`FluentConsole` 的滚动不再打死宿主**：`ScrollToEnd()` 走 `RichTextBox.ScrollToCaret()`，.NET Framework 上 rich edit 在文档还没排好版时会回 `E_FAIL` 抛 `COMException`，一条装饰性的滚动足以把宿主拖进未处理异常。滚动下一次写入还会重做，因此就地吞掉，不再外抛。
+- 示例工程 `WinformUi.Demo` 新增「日志与终端」页：台账灌 3000 行看环形裁剪、跟随尾部与未读计数、级别过滤、工具条文案切英文、级别配色覆盖、隐藏时间戳与来源、`AsTextWriter` 与 `AsTraceListener` 两条桥接，终端给 ANSI 解析 / 剥除 / 原样三态。中英手册同步；九个目标框架 0 error 0 warning，20 个 harness 全绿。
+
 ### 1.12.0
 
 把两个日志控件接进设计器:不写一行代码也能配好台账与配色,工具条文案不再钉死英文。
@@ -513,6 +521,14 @@ FluentWrapPanel / FluentUniformGrid / FluentGridView / FluentTreeGrid / FluentTi
 Gallery 补充小组件与布局页,工具箱清单与中英文参考手册同步。
 
 ## Release notes
+
+### 1.12.1
+
+One focus defect from an external report is fixed, one scroll path is made harmless, and the sample application gains a log page.
+
+- **The focus mark sits on the active row.** `FluentLogView` used to ring the whole control, so dragging a selection with the mouse framed the toolbar into the "selected" look. It now draws the way `FluentListBox` and `FluentTreeView` draw: only the active row is ringed, the ring starts after the severity bar so the bar stays readable, and a row scrolled out of view gets no ring rather than one pointing at nothing. The condition is still `ShowFocusCues`, which is the framework's keyboard-cue state; measured, it does not track how the control gained focus - it can stay true after a mouse click - so no separate "keyboard only" flag was invented. An unfocused ledger marks that row with a quiet band and a focused one swaps it for the ring, so the row is never unmarked.
+- **A console scroll no longer takes the host down.** `ScrollToEnd()` calls `RichTextBox.ScrollToCaret()`, and on .NET Framework the rich edit answers with `E_FAIL` while its document is still being laid out, raising a `COMException` that reaches the host as an unhandled exception. The scroll is cosmetic and the next write repeats it, so the failure is swallowed there instead of escaping.
+- The `WinformUi.Demo` sample gains a 日志与终端 page: 3000 lines through the ring ceiling, tail following with the unread count, level filtering, English toolbar captions, per-level colour overrides, hidden timestamp and source columns, and both `AsTextWriter` and `AsTraceListener` bridges; the console shows the ANSI parse / strip / raw states. The Chinese manual and its English mirror are updated in step, the Release build is clean on all nine target frameworks, and all 20 harnesses pass.
 
 ### 1.12.0
 
@@ -893,7 +909,7 @@ dotnet pack src/WinformUi/WinformUi.csproj -c Release
 发布到 nuget.org(需要自己的账号与 API Key):
 
 ```bash
-dotnet nuget push src/WinformUi/bin/Release/WinformUi.1.12.0.nupkg \
+dotnet nuget push src/WinformUi/bin/Release/WinformUi.1.12.1.nupkg \
     --api-key <YOUR_API_KEY> --source https://api.nuget.org/v3/index.json
 ```
 

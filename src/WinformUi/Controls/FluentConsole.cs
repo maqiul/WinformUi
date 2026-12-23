@@ -665,7 +665,17 @@ namespace WinformUi.Controls
             RichTextBox inner = InnerRichTextBox;
             inner.SelectionStart = inner.TextLength;
             inner.SelectionLength = 0;
-            inner.ScrollToCaret();
+            try
+            {
+                inner.ScrollToCaret();
+            }
+            catch (ExternalException)
+            {
+                // Rich edit answers the caret scroll with E_FAIL while its document is still being
+                // laid out, which is common the moment a pane is created with text already queued.
+                // The scroll is cosmetic and the next write repeats it, so losing one is cheaper
+                // than taking down the host with it.
+            }
         }
 
         /// <summary>Empties the pane and its counters.</summary>
