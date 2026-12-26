@@ -13,8 +13,8 @@
   可绑 DataTable / DataSet / BindingSource / 对象列表;设计器智能标记与原生 ComboBox 同款:
   "使用数据绑定项"勾选切换绑定 / 未绑定模式,未绑定模式提供"编辑项..."字符串集合编辑器,
   绑定模式提供"选择数据源"下拉与成员字段(.NET Framework 与 .NET 进程外设计器均支持)
-- 工具箱清单收录 112 项,按「按钮 / 基础 / 输入 / 日期时间 / 集合 / 导航 / 容器 / 反馈 / 展示 / 菜单」
-  分十个分类挂进 Visual Studio 工具箱;属性网格按 Data / Appearance / Layout / Behavior / Fluent 归类,
+- 工具箱清单收录 125 项,按「按钮 / 基础 / 输入 / 日期时间 / 集合 / 导航 / 容器 / 反馈 / 展示 / 图表 / 菜单」
+  分十一个分类挂进 Visual Studio 工具箱;属性网格按 Data / Appearance / Layout / Behavior / Fluent 归类,
   集合类属性提供与设计器同款的集合编辑器
 - 附带 Gallery 演示程序,覆盖全部控件与两种主题
 
@@ -31,6 +31,7 @@
 | [控件·集合](docs/controls-collections.md) | ListBox / ListView / TreeView / DataGridView / Transfer / Pagination / PropertyGrid / Timeline / LogView / Console | [en](docs/en/controls-collections.md) |
 | [控件·导航与容器](docs/controls-navigation.md) | NavigationView / TabControl / BreadcrumbBar / StatusBar / Card / Expander / ScrollViewer | [en](docs/en/controls-navigation.md) |
 | [控件·小组件](docs/controls-widgets.md) | Icon / PictureBox / CodeBlock / RichTextBox / ScrollBar / ToolStrip / NotifyIcon / Toast / Carousel / CoverFlow / CoverView / GifImage / CompareSlider / ChatBubble / Sparkline | [en](docs/en/controls-widgets.md) |
+| [控件·图表](docs/controls-charts.md) | Line / Bar / Scatter / Candlestick / Boxplot / Pie / Radar / Gauge / Heatmap / TreeMap / Sunburst / Funnel / Sankey | [en](docs/en/controls-charts.md) |
 | [控件·布局与窗口](docs/controls-layouts.md) | TabView / GridView / TreeGrid / WrapPanel / UniformGrid / FlexPanel / RelativePanel / CirclePanel / HoneycombPanel / WaterfallPanel / ElementGroup / TitleBar / ClientAreaBorder | [en](docs/en/controls-layouts.md) |
 | [控件·进度与反馈](docs/controls-feedback.md) | ProgressBar / ProgressRing / InfoBar / Badge / Snackbar / LoadingScreen / StepBar / TaskbarProgress / EmptyState / Skeleton | [en](docs/en/controls-feedback.md) |
 | [控件·对话框与弹出](docs/controls-dialogs.md) | MessageBox / ContentDialog / Flyout / PopupForm / Drawer / ToolTip | [en](docs/en/controls-dialogs.md) |
@@ -208,6 +209,7 @@ Color text = ApplicationThemeManager.Palette.TextFillPrimary;
 | 集合 | `FluentListBox`、`FluentCheckedListBox`、`FluentListView`、`FluentTreeView`、`FluentDataGridView`、`FluentGridView`、`FluentTreeGrid`、`FluentTransfer`、`FluentPagination`、`FluentPropertyGrid`、`FluentTimeline`(状态节点 + 竖轴)、`FluentLogView`(日志台账)、`FluentConsole`(输出窗口) |
 | 布局面板 | `FluentWrapPanel`、`FluentUniformGrid`、`FluentFlexPanel`(方向 / 对齐 / 换行)、`FluentRelativePanel`(链式相对约束)、`FluentCirclePanel`、`FluentHoneycombPanel`、`FluentWaterfallPanel`、`FluentElementGroup`、`FluentTransitioningContentControl`、`FluentWatermark` |
 | 展示 / 媒体 | `FluentCarousel`、`FluentCoverFlow`、`FluentCoverView`、`FluentGifImage`、`FluentCompareSlider`、`FluentPreviewSlider`、`FluentChatBubble`、`FluentSparkline`(迷你折线 / 面积 / 柱状) |
+| 图表 | `FluentLineChart`、`FluentBarChart`、`FluentScatterChart`、`FluentCandlestickChart`、`FluentBoxplotChart`、`FluentPieChart`、`FluentRadarChart`、`FluentGaugeChart`、`FluentHeatmapChart`、`FluentTreeMapChart`、`FluentSunburstChart`、`FluentFunnelChart`、`FluentSankeyChart` |
 | 导航 / 容器 | `FluentNavigationView`、`FluentPage`、`FluentFrame`、`FluentTabControl`、`FluentTabPage`、`FluentTabView`、`FluentBreadcrumbBar`、`FluentStatusBar`、`FluentStatusStrip`、`FluentSplitContainer`、`FluentCard`、`FluentCardAction`、`FluentCardColor`、`FluentExpander`、`FluentCardExpander`、`FluentScrollViewer`、`FluentTitleBar`、`FluentClientAreaBorder` |
 | 进度 / 反馈 | `FluentProgressBar`、`FluentProgressRing`、`FluentArc`、`FluentInfoBar`、`FluentBadge`、`FluentInfoBadge`、`FluentSnackbar`、`FluentLoadingScreen`、`FluentErrorProvider`、`FluentStepBar`、`FluentToast`、`FluentNotifyIcon`、`FluentTaskbarProgress`(组件)、`FluentEmptyState`(空态占位)、`FluentSkeleton`(骨架屏) |
 | 对话框 / 弹出 | `FluentMessageBox`、`FluentContentDialog`、`FluentFlyout`、`FluentPopupForm`、`FluentDrawer`、`FluentToolTip` |
@@ -242,6 +244,17 @@ Gallery 左侧导航覆盖全部控件分类,Settings 页可切换浅色 / 深�
 自定义强调色、切换窗口背景类型,所有页面两种主题均经过验证。
 
 ## 版本说明
+
+### 1.13.0
+
+新增图表族：十三个纯 GDI+ 自绘图表控件一次性落地，中英手册、Gallery 图表页、设计器智能标记与集合编辑器、PNG 导出同步交付。
+
+- **直角坐标五控件**：`FluentLineChart`（面积渐变、Catmull-Rom 平滑、数值/百分比堆叠、双 Y 轴、类目或数值横轴、LTTB 抽稀）、`FluentBarChart`（分组/堆叠/百分比、直方图分箱、浮置区间甘特条、象形柱，纵横镜像）、`FluentScatterChart`（气泡按 `sqrt(值)` 映射半径、线性回归或滑动平均趋势线）、`FluentCandlestickChart`（空心阳线/实心阴线、按文化取涨跌色、成交量副图共享槽位、日线按周/月 OHLC 聚合、十字线）、`FluentBoxplotChart`（Inclusive=type-7 分位、Tukey 1.5·IQR 围栏、均值标记）。五者共享 `ZoomStart`/`ZoomEnd` 缩放窗口、滚轮/拖拽/双击缩放与 `Ctrl+0` 复位。
+- **角度与矩阵/层级/流向八控件**：`FluentPieChart`（等角/按值定角/等角不等径、间隙与外移、环形中心读数）、`FluentRadarChart`（共享或逐指标量程）、`FluentGaugeChart`（多指针多半径、分段色带、刻度与中心读数）、`FluentHeatmapChart`（行列表格、连续色阶、NaN 独立底色、右侧色阶条）、`FluentTreeMapChart`（Squarify 布局、父层压暗、面包屑）、`FluentSunburstChart`（父子角度守恒、悬停聚焦）、`FluentFunnelChart`（相对上一层的转化率：首层 100%，`[100,50,25]` 为 100/50/50）、`FluentSankeyChart`（最长路径分层、流量守恒、有环与超限抛 `InvalidOperationException`）。
+- **全族语义与可读性**：刻度只统计可见序列；柱状/箱线/K 线不降采样（折线用 LTTB 保形抽稀）；导出不含 tooltip。序列默认色从八个调色板令牌循环取用，第 9 条起改用虚线/点划线；连续色带按 sRGB 分量线性插值；八个序列色对浅深两套底色的对比度均不低于 3:1（数值断言）。
+- **交互、无障碍与导出**：图例点击显隐且 `LegendItemClicked.Cancel` 可否决；`PointClicked`/`PointHoverChanged` 回报序列、点、标签与坐标；tooltip 走库内 `FluentPopupForm` 浮层并按实际尺寸夹进屏幕工作区（`FluentPopupForm.OnShown` 新增工作区夹取，`FluentGaugeIndicator.RadiusRatio` 夹取到 0.2..1）；无障碍角色 `Chart`、`GetAccessibleSummary()`；`ToBitmap` 离屏 96 DPI、遵循缩放窗口、不画 tooltip 与焦点框，`SavePng` 宽高夹取 32..16384、非法路径抛 `ArgumentException`；入场动画 `1−(1−t)³`，设计模式或系统关闭动画时直接终态；四个视觉开关默认全开且可独立关闭：`ShowHoverVisual`（悬停时柱/扇区/节点等外框、散点圆环、折线引导线）、`ShowFocusVisual`（键盘焦点框）、`ShowToolTipBorder` 与 `ShowToolTipShadow`（提示浮层描边与系统投影）。
+- **设计器与工具箱**：十三控件带 `[ToolboxItem(true)]` 与 `[Description]`，工具箱清单新增「WinformUi 图表」分类（总 125 项、十一个分类）；`Series`、`Indicators`、`Nodes`、`Links`、`Cells`、`Root`、`ColorStops` 提供原生同款集合编辑器，智能标记含「编辑序列…」「套用演示数据」「重置缩放」「导出 PNG…」；Gallery 新增 Charts 页覆盖十三个控件。
+- 新增中英手册 `docs/controls-charts.md` 与 `docs/en/controls-charts.md`；`charts27` harness 30 项门禁、1578 条断言全绿；九个目标框架 Release 0 error 0 warning。
 
 ### 1.12.1
 
@@ -521,6 +534,17 @@ FluentWrapPanel / FluentUniformGrid / FluentGridView / FluentTreeGrid / FluentTi
 Gallery 补充小组件与布局页,工具箱清单与中英文参考手册同步。
 
 ## Release notes
+
+### 1.13.0
+
+The chart family lands: thirteen custom-drawn GDI+ chart controls in one release, with the bilingual manual, the Gallery charts page, designer smart tags and collection editors, and PNG export delivered alongside.
+
+- **Five Cartesian controls.** `FluentLineChart` (area gradient, Catmull-Rom smoothing, value/percent stacking, dual Y axes, category or value x axis, LTTB decimation), `FluentBarChart` (grouped/stacked/percent, histogram bins, floating Gantt ranges, pictorial bars, mirrored across orientations), `FluentScatterChart` (bubble radius mapped by `sqrt(value)`, linear regression or moving-average trend line), `FluentCandlestickChart` (hollow rising / solid falling bodies, culture-based rise/fall colors, a volume sub-panel sharing slots, daily-to-weekly/monthly OHLC aggregation, crosshair) and `FluentBoxplotChart` (Inclusive = type-7 quartiles, Tukey 1.5·IQR fences, mean marker). All five share the `ZoomStart`/`ZoomEnd` window, wheel/drag/double-click zoom and `Ctrl+0` reset.
+- **Eight angular, matrix, hierarchy and flow controls.** `FluentPieChart` (equal angle / value angle / value radius, gaps and explode, donut center readouts), `FluentRadarChart` (shared or per-indicator scale), `FluentGaugeChart` (multiple pointers and radii, color stops, ticks and center readout), `FluentHeatmapChart` (row-by-column grid, continuous ramp, dedicated NaN color, right color bar), `FluentTreeMapChart` (Squarify layout, darkened parents, breadcrumb), `FluentSunburstChart` (parent/child angle conservation, hover focus), `FluentFunnelChart` (conversion rate relative to the previous layer: first layer 100%, `[100,50,25]` gives 100/50/50) and `FluentSankeyChart` (longest-path layering, flow conservation, cycles and oversized graphs throw `InvalidOperationException`).
+- **Family semantics and readability.** Scale counts only visible series; bar, box plot and candlestick charts never downsample (Line uses shape-preserving LTTB); exports contain no tooltip. Default series colors cycle through eight palette tokens and switch to dashed/dash-dot patterns from the ninth series; continuous ramps interpolate linearly on sRGB components; all eight series colors reach at least 3:1 contrast against both light and dark surfaces (numeric assertions).
+- **Interaction, accessibility and export.** Legend clicks toggle visibility with `LegendItemClicked.Cancel` able to veto; `PointClicked`/`PointHoverChanged` report series, point, label and coordinates; tooltips use the in-library `FluentPopupForm` popup and clamp into the screen working area using their actual size (`FluentPopupForm.OnShown` now clamps to the working area, and `FluentGaugeIndicator.RadiusRatio` is coerced to 0.2..1); accessible role `Chart` and `GetAccessibleSummary()`; `ToBitmap` renders off-screen at 96 DPI honoring the zoom window and drawing no tooltip or focus ring, `SavePng` clamps sides to 32..16384 and throws `ArgumentException` on an invalid path; the entrance animation eases as `1−(1−t)³` and jumps to the end state in design mode or when UI animation is disabled; four visual switches are on by default and can be turned off independently: `ShowHoverVisual` (hover outline on bars/sectors/nodes, scatter and radar rings, line guide line), `ShowFocusVisual` (keyboard focus frame), `ShowToolTipBorder` and `ShowToolTipShadow` (tooltip popup stroke and system drop shadow).
+- **Designer and toolbox.** All thirteen controls carry `[ToolboxItem(true)]` and `[Description]`; the toolbox manifest gains a "WinformUi 图表" category (125 items in eleven categories); `Series`, `Indicators`, `Nodes`, `Links`, `Cells`, `Root` and `ColorStops` get native-style collection editors, and the smart tag offers "Edit Series...", "Apply Demo Data", "Reset Zoom" and "Export PNG..."; the Gallery gains a Charts page covering all thirteen controls.
+- New bilingual manuals `docs/controls-charts.md` and `docs/en/controls-charts.md`; the `charts27` harness passes all 30 gates with 1578 assertions; the Release build is clean on all nine target frameworks with 0 errors and 0 warnings.
 
 ### 1.12.1
 
@@ -909,7 +933,7 @@ dotnet pack src/WinformUi/WinformUi.csproj -c Release
 发布到 nuget.org(需要自己的账号与 API Key):
 
 ```bash
-dotnet nuget push src/WinformUi/bin/Release/WinformUi.1.12.1.nupkg \
+dotnet nuget push src/WinformUi/bin/Release/WinformUi.1.13.0.nupkg \
     --api-key <YOUR_API_KEY> --source https://api.nuget.org/v3/index.json
 ```
 
@@ -920,7 +944,7 @@ dotnet nuget push src/WinformUi/bin/Release/WinformUi.1.12.1.nupkg \
   多显示器混合缩放时保持清晰。
 - **设计器**:控件均标注了设计器特性,可加入 VS 工具箱拖拽使用;
   包内 `tools/VisualStudioToolsManifest.xml` 让 VS2017+ 工具箱按
-  "WinformUi 按钮 / 输入 / 导航 / 反馈…" 九个分类 tab 自动填充
+  "WinformUi 按钮 / 输入 / 导航 / 反馈 / 图表…" 十一个分类 tab 自动填充
   (需开启 工具→选项→Windows Forms 设计器→Automatically Populate Toolbox);
   主题在运行时由 `ApplicationThemeManager` 统一驱动。
 - **混用原生控件**:原生 WinForms 控件放在 Fluent 窗体上时,主题切换会自动

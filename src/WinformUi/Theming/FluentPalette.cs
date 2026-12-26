@@ -113,6 +113,24 @@ namespace WinformUi.Theming
         public Color SystemFillSolidAttentionBackground { get; internal set; }
         public Color SystemFillSolidNeutralBackground { get; internal set; }
 
+        // Charts
+        public Color ChartSeries1 { get; internal set; }
+        public Color ChartSeries2 { get; internal set; }
+        public Color ChartSeries3 { get; internal set; }
+        public Color ChartSeries4 { get; internal set; }
+        public Color ChartSeries5 { get; internal set; }
+        public Color ChartSeries6 { get; internal set; }
+        public Color ChartSeries7 { get; internal set; }
+        public Color ChartSeries8 { get; internal set; }
+        public Color ChartGridLine { get; internal set; }
+        public Color ChartAxisText { get; internal set; }
+        public Color ChartRising { get; internal set; }
+        public Color ChartFalling { get; internal set; }
+        public Color[] ChartRampSequential { get; internal set; }
+        public Color[] ChartRampSequentialLight { get; internal set; }
+        public Color[] ChartRampDiverging { get; internal set; }
+        public Color ChartEmptyCell { get; internal set; }
+
         // Accent (computed by ApplicationThemeManager)
         public Color SystemAccentColor { get; internal set; }
         public Color SystemAccentColorPrimary { get; internal set; }
@@ -244,6 +262,11 @@ namespace WinformUi.Theming
             // The accent block is otherwise only filled by ApplicationThemeManager, which leaves
             // anyone holding a palette from this factory with invisible accent surfaces.
             AccentColor.FillAccent(palette, AccentColor.Default);
+            FillCharts(palette,
+                C("#2E8B72"), C("#9C7A22"), C("#7C5FAD"), C("#0086A8"), C("#C9377F"), C("#C2541A"), C("#4A7D1E"),
+                new[] { C("#EDF5FD"), C("#2B7BDD"), C("#0F5EAA") },
+                new[] { C("#EDF5FD"), C("#A9D2F5"), C("#2B7BDD") },
+                new[] { C("#2B7BDD"), C("#F2F2F2"), C("#C42B1C") });
             return palette;
         }
 
@@ -350,7 +373,34 @@ namespace WinformUi.Theming
             };
 
             AccentColor.FillAccent(palette, AccentColor.Default);
+            FillCharts(palette,
+                C("#4FB89C"), C("#D6B44A"), C("#A98FD8"), C("#45B8DB"), C("#F06CA8"), C("#E8804A"), C("#7EC24A"),
+                new[] { C("#102A43"), C("#2B7BDD"), C("#9CCBF2") },
+                new[] { C("#16324E"), C("#4B93DA"), C("#BBDDF8") },
+                new[] { C("#3B9CEB"), C("#3A3A3A"), C("#E8665A") });
             return palette;
+        }
+
+        private static void FillCharts(FluentPalette palette,
+            Color series2, Color series3, Color series4, Color series5, Color series6, Color series7, Color series8,
+            Color[] sequential, Color[] sequentialLight, Color[] diverging)
+        {
+            palette.ChartSeries1 = palette.AccentFillDefault;
+            palette.ChartSeries2 = series2;
+            palette.ChartSeries3 = series3;
+            palette.ChartSeries4 = series4;
+            palette.ChartSeries5 = series5;
+            palette.ChartSeries6 = series6;
+            palette.ChartSeries7 = series7;
+            palette.ChartSeries8 = series8;
+            palette.ChartGridLine = palette.SurfaceStrokeDefault;
+            palette.ChartAxisText = palette.TextFillSecondary;
+            palette.ChartRising = palette.SystemFillSuccess;
+            palette.ChartFalling = palette.SystemFillCritical;
+            palette.ChartRampSequential = sequential;
+            palette.ChartRampSequentialLight = sequentialLight;
+            palette.ChartRampDiverging = diverging;
+            palette.ChartEmptyCell = palette.SubtleFillTertiary;
         }
     }
 }

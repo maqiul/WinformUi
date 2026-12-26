@@ -29,6 +29,7 @@ namespace WinformUi.Gallery
             _navigation.MenuItems.Add(new NavigationViewItem("Collections", SymbolRegular.List24, typeof(CollectionsPage)));
             _navigation.MenuItems.Add(new NavigationViewItem("Containers", SymbolRegular.Apps24, typeof(ContainersPage)));
             _navigation.MenuItems.Add(new NavigationViewItem("Dialogs", SymbolRegular.Alert24, typeof(DialogsPage)));
+            _navigation.MenuItems.Add(new NavigationViewItem("Charts", SymbolRegular.DataUsageToolbox24, typeof(ChartsPage)));
             _navigation.MenuItems.Add(new NavigationViewItem("Menus", SymbolRegular.Navigation24, typeof(MenusPage)));
             _navigation.MenuItems.Add(new NavigationViewItem("Widgets", SymbolRegular.ClipboardTextLtr24, typeof(WidgetsPage)));
             _navigation.MenuItems.Add(new NavigationViewItem("Media", SymbolRegular.Image24, typeof(MediaPage)));

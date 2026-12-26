@@ -20,6 +20,8 @@ namespace WinformUi.Controls
         private ThemeSubscription _themeSubscription;
         private Color _surface = Color.Empty;
         private Region _roundedRegion;
+        private bool _showBorder = true;
+        private bool _showShadow = true;
 
         public FluentPopupForm()
         {
@@ -38,6 +40,46 @@ namespace WinformUi.Controls
         [DefaultValue(false)]
         [Description("When true the popup keeps focus on its owner (used for suggestion lists while typing).")]
         public bool NoActivate { get; set; }
+
+        /// <summary>Draws the 1px rounded surface stroke around the popup.</summary>
+        [DefaultValue(true)]
+        [Description("Draws the 1px rounded surface stroke around the popup.")]
+        public bool ShowBorder
+        {
+            get { return _showBorder; }
+            set
+            {
+                if (_showBorder == value)
+                {
+                    return;
+                }
+
+                _showBorder = value;
+                Invalidate();
+            }
+        }
+
+        /// <summary>Adds the system drop shadow; changing it recreates the window handle because the style is fixed at creation.</summary>
+        [DefaultValue(true)]
+        [Description("Adds the system drop shadow; changing it recreates the window handle because the style is fixed at creation.")]
+        public bool ShowShadow
+        {
+            get { return _showShadow; }
+            set
+            {
+                if (_showShadow == value)
+                {
+                    return;
+                }
+
+                _showShadow = value;
+                if (IsHandleCreated)
+                {
+                    RecreateHandle();
+                    ApplyRoundedRegion();
+                }
+            }
+        }
 
         /// <summary>
         /// A popup that is meant to leave the caret where it is has to appear without taking it.
@@ -76,7 +118,11 @@ namespace WinformUi.Controls
             get
             {
                 CreateParams cp = base.CreateParams;
-                cp.ClassStyle |= 0x20000; // CS_DROPSHADOW
+                if (_showShadow)
+                {
+                    cp.ClassStyle |= 0x20000; // CS_DROPSHADOW
+                }
+
                 return cp;
             }
         }
@@ -84,6 +130,14 @@ namespace WinformUi.Controls
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
+            Rectangle work = Screen.FromRectangle(Bounds).WorkingArea;
+            int x = Math.Max(work.Left, Math.Min(Left, work.Right - Width));
+            int y = Math.Max(work.Top, Math.Min(Top, work.Bottom - Height));
+            if (x != Left || y != Top)
+            {
+                Location = new Point(x, y);
+            }
+
             ApplyRoundedRegion();
         }
 
@@ -115,9 +169,12 @@ namespace WinformUi.Controls
             ControlHelper.PaintFullBackground(this, e.Graphics);
             base.OnPaint(e);
             FluentGraphics.SetupGraphics(e.Graphics);
-            using (var pen = new Pen(ApplicationThemeManager.Palette.SurfaceStrokeDefault, 1f))
+            if (_showBorder)
             {
-                FluentGraphics.DrawRoundedRect(e.Graphics, pen, new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f), FluentGraphics.PopupCornerRadius);
+                using (var pen = new Pen(ApplicationThemeManager.Palette.SurfaceStrokeDefault, 1f))
+                {
+                    FluentGraphics.DrawRoundedRect(e.Graphics, pen, new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f), FluentGraphics.PopupCornerRadius);
+                }
             }
         }
 

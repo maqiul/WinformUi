@@ -283,6 +283,7 @@ namespace WinformUi.Demo
             AddNavPageItem("对话框与菜单", SymbolRegular.Document24, typeof(DialogPage));
             AddNavPageItem("代码与滚动", SymbolRegular.Code24, typeof(CodePage));
             AddNavPageItem("日志与终端", SymbolRegular.Notepad24, typeof(LogPage));
+            AddNavPageItem("图表", SymbolRegular.DataBarVertical24, typeof(ChartsPage));
             fluentNavigationView1.FooterMenuItems.Add(new NavigationViewItem("设置", SymbolRegular.Settings24, typeof(SettingsPage)));
             fluentNavigationView1.SelectionChanged += (s, e) =>
             {

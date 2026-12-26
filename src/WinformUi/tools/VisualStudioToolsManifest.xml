@@ -126,6 +126,21 @@
       <Item Type="WinformUi.Controls.FluentTagContainer" />
       <Item Type="WinformUi.Controls.FluentSparkline" />
     </ToolboxItems>
+    <ToolboxItems UIFramework="WinForms" VSCategory="WinformUi 图表">
+      <Item Type="WinformUi.Controls.FluentLineChart" />
+      <Item Type="WinformUi.Controls.FluentBarChart" />
+      <Item Type="WinformUi.Controls.FluentScatterChart" />
+      <Item Type="WinformUi.Controls.FluentCandlestickChart" />
+      <Item Type="WinformUi.Controls.FluentBoxplotChart" />
+      <Item Type="WinformUi.Controls.FluentPieChart" />
+      <Item Type="WinformUi.Controls.FluentRadarChart" />
+      <Item Type="WinformUi.Controls.FluentGaugeChart" />
+      <Item Type="WinformUi.Controls.FluentFunnelChart" />
+      <Item Type="WinformUi.Controls.FluentHeatmapChart" />
+      <Item Type="WinformUi.Controls.FluentTreeMapChart" />
+      <Item Type="WinformUi.Controls.FluentSunburstChart" />
+      <Item Type="WinformUi.Controls.FluentSankeyChart" />
+    </ToolboxItems>
     <ToolboxItems UIFramework="WinForms" VSCategory="WinformUi 菜单">
       <Item Type="WinformUi.Controls.FluentMenuStrip" />
       <Item Type="WinformUi.Controls.FluentToolStrip" />
